@@ -80,6 +80,9 @@ class Config:
     dlcap_bin: str = "dlcap"
     device: str = "0"
     queue_depth: int = 2
+    # Frames mpv may render ahead of the display. Each one adds a frame of delay (42 ms at 24 Hz);
+    # fewer leave the GPU less slack. 1 is fine when rendering takes well under a frame.
+    swapchain_depth: int = 2
 
     # Output (mpv). Vulkan direct display by default; OpenGL over DRM/GBM is the alternative.
     mpv_bin: str = "mpv"
@@ -147,7 +150,8 @@ class Config:
         # VPROC_DRM_MODE is the older name for VPROC_DISPLAY_MODE.
         if (v := get("DISPLAY_MODE") or get("DRM_MODE")) is not None:
             kw["display_mode"] = v.strip()
-        integers = {"PORT": "port", "QUEUE_DEPTH": "queue_depth", "VULKAN_DISPLAY": "vulkan_display", "UC_PORT": "uc_port"}
+        integers = {"PORT": "port", "QUEUE_DEPTH": "queue_depth", "SWAPCHAIN_DEPTH": "swapchain_depth",
+                    "VULKAN_DISPLAY": "vulkan_display", "UC_PORT": "uc_port"}
         for key, attr in integers.items():
             if (v := get(key)) is not None:
                 kw[attr] = _int(v, f"VPROC_{key}")
@@ -196,6 +200,8 @@ class Config:
             raise ConfigError(f"VPROC_LIPSYNC_OFFSET must be between {OFFSET_MIN} and {OFFSET_MAX} (ms)")
         if not 1 <= self.queue_depth <= 16:
             raise ConfigError("VPROC_QUEUE_DEPTH must be between 1 and 16")
+        if not 1 <= self.swapchain_depth <= 8:
+            raise ConfigError("VPROC_SWAPCHAIN_DEPTH must be between 1 and 8")
 
 
 def _is_size(value: str) -> bool:

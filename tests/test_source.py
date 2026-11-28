@@ -132,6 +132,10 @@ def test_lldv_settings():
     assert config.lldv and config.lldv_peak == 1390 and config.lldv_primaries == "bt2020"
     assert not Config.from_env({}).lldv
     assert Config.from_env({"VPROC_LLDV_PRIMARIES": "P3"}).lldv_primaries == "p3"
+    assert Config.from_env({}).swapchain_depth == 2
+    assert Config.from_env({"VPROC_SWAPCHAIN_DEPTH": "1"}).swapchain_depth == 1
+    with pytest.raises(ConfigError):
+        Config.from_env({"VPROC_SWAPCHAIN_DEPTH": "0"})
     with pytest.raises(ConfigError):
         Config.from_env({"VPROC_LLDV_PRIMARIES": "dci"})
     with pytest.raises(ConfigError):

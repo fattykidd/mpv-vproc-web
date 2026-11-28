@@ -436,6 +436,26 @@ def test_processing_latency_estimate(tmp_path, monkeypatch):
     run(scenario())
 
 
+def test_latency_counts_the_render_ahead_queue_when_rates_match(tmp_path, monkeypatch):
+    # At 23.976 Hz for a 23.976 source the GPU's render-ahead queue never drains: it's part of the delay.
+    monkeypatch.setenv("FAKE_MPV_DISPLAY_FPS", "23.976")
+    h = Harness(tmp_path, "nosignal:2;2160p23976:yuv10:sdr:100000", monkeypatch, swapchain_depth=1)
+    latency = lambda: h.processor.status()["output"]["latency_ms"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: latency() is not None, what="a latency estimate")
+            assert h.entries(event="start")[-1]["options"]["swapchain-depth"] == "1"
+            frame = 1000 / 23.976
+            # The frame arriving, one refresh and one queued frame; up to a full capture queue on top.
+            assert 3 * frame - 1 <= latency() <= 5 * frame + 1
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_reports_frame_accounting_and_the_source_clock(tmp_path, monkeypatch):
     h = Harness(tmp_path, "nosignal:2;2160p23976:yuv10:sdr:100000", monkeypatch)
     capture = lambda: h.processor.status()["capture"]  # noqa: E731

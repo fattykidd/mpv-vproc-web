@@ -154,6 +154,7 @@ def build_args(
     drm_device: str = "",
     drm_connector: str = "",
     log_level: str = "warn",
+    swapchain_depth: int = 2,
     options: dict[str, Any] | None = None,
     extra_args: Sequence[str] = (),
 ) -> list[str]:
@@ -179,6 +180,9 @@ def build_args(
         "--demuxer-readahead-secs=0",
         "--video-latency-hacks=yes",
         "--interpolation=no",
+        # How many frames the GPU may queue ahead of the display. Once the display runs at the
+        # source's rate, this queue stays full, so each frame here is a frame of delay.
+        f"--swapchain-depth={swapchain_depth}",
         # vproc tone-maps for the display itself, so mpv must not switch the
         # output to HDR or describe the picture to the display on its own.
         "--target-colorspace-hint=no",

@@ -46,6 +46,9 @@ OBSERVED = (
 # projector switches to another input: the NVIDIA driver stops completing frames on that
 # output ("Flip event timeout") without any hotplug event, and mpv waits forever.
 STALL_AFTER = 4.0
+# The display keeps pace with the source (or falls behind it) within this fraction:
+# 23.976 Hz for 23.976 or 24 fps, but not 59.94 Hz for 24 fps.
+RATE_MATCH = 0.002
 STALL_RETRY = 10.0  # minimum time between restarts while it stays frozen
 # HDMI link watch (see ddc.py): how often to read the display's lock state, how long a
 # freshly started output gets to lock, and how many unlocked readings in a row count.
@@ -392,6 +395,7 @@ class Processor:
                     drm_device=self.config.drm_device,
                     drm_connector=self.config.drm_connector,
                     log_level=self.config.mpv_log_level,
+                    swapchain_depth=self.config.swapchain_depth,
                     options={name: to_mpv(name, value) for name, value in self.store.values().items()},
                     extra_args=self.config.mpv_extra_args,
                 ),
@@ -678,8 +682,10 @@ class Processor:
 
         One source frame to arrive whole before the card hands it over, the frames
         waiting in dlcap's queue, then mpv rendering and presenting at the next
-        display refresh. It can't include the source's or the display's own
-        processing; measuring the whole chain needs a light sensor at the screen.
+        display refresh. When the display runs no faster than the source, the GPU's
+        render-ahead queue never drains, so its frames count too. It can't include
+        the source's or the display's own processing; measuring the whole chain
+        needs a light sensor at the screen.
         """
         segment = self._segment
         if not (self._signal and segment and self._loaded_segment is not None and segment.fps_num):
@@ -690,7 +696,10 @@ class Processor:
         queued = self._queue_avg.value()
         if queued is None:
             queued = self._capture_stats.get("queue", 0)
-        return round(frame_ms * (1 + queued) + refresh_ms)
+        latency = frame_ms * (1 + queued) + refresh_ms
+        if display_fps and display_fps <= segment.output_rate * (1 + RATE_MATCH):
+            latency += refresh_ms * self.config.swapchain_depth
+        return round(latency)
 
     def _playback_settled(self) -> bool:
         """A segment has been playing long enough that any skip would show on screen."""

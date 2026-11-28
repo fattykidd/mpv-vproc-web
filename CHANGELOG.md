@@ -10,22 +10,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Grab frame** (Tools): saves the current picture as a PNG, either as displayed (scaled and tone-mapped) or as
+  captured, and downloads it. The newest 20 are kept in the data volume's `grabs` folder. Taking one
+  may skip a frame or two.
+- **Download diagnostics** (Tools): one zip with a readable summary, the full status, settings, presets,
+  software versions and the recent log, to attach to a bug report. The API token is never included.
+- `POST /api/frame-grab`, `GET /api/frame-grabs`, `GET /api/frame-grabs/{name}` and `GET /api/diagnostics`.
+
+### Changed
+
+- **Render-ahead (frames)** (`VPROC_SWAPCHAIN_DEPTH`, System settings → Display): how many frames the graphics
+  card may prepare ahead of the display, now 2 instead of mpv's 3. Once the display runs at the source's rate
+  this queue stays full, so each frame in it is a frame of delay (42 ms for films). 1 suits systems whose
+  rendering takes well under a frame.
+- The processing latency estimate, and the lip-sync delay worked out from it, now include that queue when the
+  display runs at the source's rate.
+
 ### Fixed
 
 - When the display lacks the source's exact refresh rate (a 24.000 fps source on a projector with only
   23.976 Hz at 4K), vproc uses the nearest rate instead of falling back to 60 Hz, which made motion uneven all
   the time. Recent problems notes it, with how often a frame will repeat or skip.
 
-### Added
-
-- **Grab frame** (Tools): saves the current picture as a PNG, either as displayed (scaled and tone-mapped) or as
-  captured, and downloads it. The newest 20 are kept in the data volume's `grabs` folder.
-- **Download diagnostics** (Tools): one zip with a readable summary, the full status, settings, presets,
-  software versions and the recent log, to attach to a bug report. The API token is never included.
-- `POST /api/frame-grab`, `GET /api/frame-grabs`, `GET /api/frame-grabs/{name}` and `GET /api/diagnostics`.
-
 ### Documentation
 
+- Set the display's gamma to 2.4 to match `bt.1886`; gamma correction left off makes the picture too bright.
 - `ROADMAP.md` lists what's planned next.
 - Credits for outside projects are gathered in `THIRD_PARTY_NOTICES.md`.
 

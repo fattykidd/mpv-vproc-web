@@ -87,6 +87,10 @@ calibrated mode. Set *Display primaries* / *Display transfer* to the gamut and g
 (for example `bt.2020` + `gamma2.4` in a wide-gamut mode). Those three settings matter more than anything
 else. *Visualize curve* draws the tone curve and the measured peak over the picture.
 
+Set the display's own gamma to match. With the default *Display transfer* of `bt.1886`, set the projector or
+TV to gamma **2.4**. Many picture modes ship with gamma correction **off**, which leaves the panel's native
+response (often nearer 2.2): faces and mid-tones then look too bright and flat.
+
 **Refresh-rate matching.** With `VPROC_OUTPUT_SIZE` set, the display mode follows the source: 23.976 → 23.976 Hz,
 25 → 50 Hz, and so on (`VPROC_REFRESH_MAP`). Without a signal, or if the display rejects a mode, vproc
 uses the output size at its highest refresh rate (or `VPROC_DISPLAY_MODE` if set), not the display's own
@@ -187,6 +191,7 @@ The ones you're most likely to touch:
 | `VPROC_LIPSYNC_METHOD` | `POST` | HTTP method for those URLs: `POST`, `PUT` or `GET` |
 | `VPROC_DDC_DEVICE` | – | Host path of the display's DDC bus (`/dev/vproc-ddc`, set up by `scripts/enable-ddc.sh`): restarts the output when the display loses the HDMI lock |
 | `VPROC_DISPLAY_MODE` | `preferred` | Mode used when refresh matching doesn't apply; `preferred` means the output size at its highest rate, or the display's own preference without `VPROC_OUTPUT_SIZE` |
+| `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |
 | `VPROC_VULKAN_DISPLAY` | `0` | Which display, if the GPU has several connected |
 | `VPROC_GPU_API` / `VPROC_GPU_CONTEXT` | `vulkan` / `displayvk` | `opengl` / `drm` as an alternative |
 | `VPROC_API_TOKEN` | – | Protects the API |
@@ -196,7 +201,7 @@ The ones you're most likely to touch:
 **Reporting a problem?** In the web page under **Tools**, press **Download diagnostics** and attach the file to
 your GitHub issue. It holds a readable summary, the full status, your settings and presets, the software
 versions and the recent log, and never your API token. **Grab frame** saves the current picture as a PNG, which
-helps when the problem is something you can see. Grabs are kept in the `grabs` folder of vproc's data volume;
+helps when the problem is something you can see (taking one may skip a frame or two). Grabs are kept in the `grabs` folder of vproc's data volume;
 the newest 20 are kept.
 
 * **Black screen; the log shows "no video output came up"**: run the doctor. On NVIDIA, check that

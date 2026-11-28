@@ -109,7 +109,8 @@ class Reader(threading.Thread):
 class FakeMpv:
     def __init__(self, opts):
         self.opts = opts
-        self.props = {"current-vo": "gpu-next", "display-fps": 60.0, "vf": ""}
+        display_fps = float(os.environ.get("FAKE_MPV_DISPLAY_FPS", "60"))
+        self.props = {"current-vo": "gpu-next", "display-fps": display_fps, "vf": ""}
         for k, v in opts.items():
             self.props[k] = v
         self.observers = []
@@ -208,7 +209,8 @@ class FakeMpv:
     async def main(self):
         self.loop = asyncio.get_running_loop()
         mode = mode_label(self.opts)
-        record(event="start", mode=mode, options={k: v for k, v in self.opts.items() if k in {"target-peak", "scale"}})
+        record(event="start", mode=mode,
+               options={k: v for k, v in self.opts.items() if k in {"target-peak", "scale", "swapchain-depth"}})
         if mode in filter(None, os.environ.get("FAKE_MPV_BAD_MODES", "").split(",")):
             self.props["current-vo"] = None
         elif os.environ.get("FAKE_MPV_VO_DELAY"):
