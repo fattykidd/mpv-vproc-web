@@ -10,6 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- When the display lacks the source's exact refresh rate (a 24.000 fps source on a projector with only
+  23.976 Hz at 4K), vproc uses the nearest rate instead of falling back to 60 Hz, which made motion uneven all
+  the time. Recent problems notes it, with how often a frame will repeat or skip.
+
 ### Added
 
 - **Grab frame** (Tools): saves the current picture as a PNG, either as displayed (scaled and tone-mapped) or as

@@ -39,4 +39,12 @@ def test_find_mode():
     assert find_mode(modes, "1920x1080@23.976") is None          # monitors rarely do film rates
     assert find_mode(modes, "3840x2160@60") is None
     assert find_mode(modes, "garbage") is None
+    # A display without the exact rate: the nearest within 0.15 % stands in, nothing further.
+    projector = [DisplayMode(0, 4096, 2160, 24.0), DisplayMode(1, 3840, 2160, 23.976),
+                 DisplayMode(2, 3840, 2160, 59.94), DisplayMode(3, 3840, 2160, 50.0)]
+    assert find_mode(projector, "3840x2160@24") is None
+    assert find_mode(projector, "3840x2160@24", near=True).index == 1
+    assert find_mode(projector, "3840x2160@60", near=True).index == 2
+    assert find_mode(projector, "3840x2160@25", near=True) is None   # 50 Hz is not a stand-in for 25
+    assert find_mode(projector, "3840x2160@23.976", near=True).index == 1
     assert DisplayMode(1, 3840, 2160, 23.976).label == "3840x2160@23.976"

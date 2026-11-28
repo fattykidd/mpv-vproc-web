@@ -115,6 +115,7 @@ class Processor:
         self._loaded_at = 0.0
         self._vulkan_modes: list[DisplayMode] = []
         self._bad_modes: set[str] = set()
+        self._near_modes: set[str] = set()  # modes stood in for by a nearby rate (reported once each)
         self._display_mode = self._home_mode
         self._given_upto = 0  # highest segment id handed to an mpv reader
         self._loaded_segment: int | None = None
@@ -341,9 +342,15 @@ class Processor:
         self._vulkan_modes = await probe_vulkan_modes(self.config.mpv_bin, self.config.gpu_api, self.config.vulkan_display)
         if mode == "preferred" or not self._vulkan_modes:
             return None
-        found = find_mode(self._vulkan_modes, mode)
+        found = find_mode(self._vulkan_modes, mode, near=True)
         if found is None:
             raise LookupError(mode)
+        if find_mode(self._vulkan_modes, mode) is None and mode not in self._near_modes:
+            self._near_modes.add(mode)
+            rate = float(mode.partition("@")[2])
+            every = 1 / abs(found.refresh - rate)
+            self._error("output", f"the display has no {mode} mode; using the nearest, {found.label} "
+                                  f"(one frame repeats or skips about every {every:.0f} s)")
         return found.index
 
     def _display_lacks(self, mode: str) -> bool:
@@ -352,7 +359,7 @@ class Processor:
             self.config.gpu_context == "displayvk"
             and mode != "preferred"
             and bool(self._vulkan_modes)
-            and find_mode(self._vulkan_modes, mode) is None
+            and find_mode(self._vulkan_modes, mode, near=True) is None
         )
 
     def _reject_mode(self, mode: str) -> None:

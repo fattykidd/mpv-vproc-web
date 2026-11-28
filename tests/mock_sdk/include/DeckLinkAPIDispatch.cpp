@@ -5,7 +5,7 @@
 // MOCK_DECKLINK_SCRIPT   steps separated by ';', each one of
 //                          nosignal:<frames>
 //                          <mode>:<pixel>:<transfer>:<frames>[:<maxcll>]
-//                        mode  = 1080p60 | 1080i5994 | 2160p23976 | 2160p5994
+//                        mode  = 1080p60 | 1080i5994 | 2160p23976 | 2160p24 | 2160p5994
 //                        pixel = yuv8 | yuv10 | yuv12 | rgb8 | rgb10
 //                        transfer = sdr | pq | hlg | lldv (SDR-flagged BT.2020, as LLDV arrives)
 // MOCK_FRAME_INTERVAL_MS delay between frames (default 2)
@@ -73,6 +73,7 @@ const ModeInfo kModes[] = {
     {"1080p60", bmdModeHD1080p6000, "1080p60", 1920, 1080, 1000, 60000, bmdProgressiveFrame},
     {"1080i5994", bmdModeHD1080i5994, "1080i59.94", 1920, 1080, 1001, 30000, bmdUpperFieldFirst},
     {"2160p23976", bmdMode4K2160p2398, "2160p23.98", 3840, 2160, 1001, 24000, bmdProgressiveFrame},
+    {"2160p24", bmdMode4K2160p24, "2160p24", 3840, 2160, 1000, 24000, bmdProgressiveFrame},
     {"2160p5994", bmdMode4K2160p5994, "2160p59.94", 3840, 2160, 1001, 60000, bmdProgressiveFrame},
 };
 

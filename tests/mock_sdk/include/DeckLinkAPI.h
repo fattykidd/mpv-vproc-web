@@ -52,6 +52,7 @@ enum : uint32_t {
     bmdModeHD1080p5994 = mk4("Hp59"),
     bmdModeHD1080i5994 = mk4("Hi59"),
     bmdMode4K2160p2398 = mk4("4k23"),
+    bmdMode4K2160p24 = mk4("4k24"),
     bmdMode4K2160p5994 = mk4("4k59"),
 
     bmdFormat8BitYUV = mk4("2vuy"),

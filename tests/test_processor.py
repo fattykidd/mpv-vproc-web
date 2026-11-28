@@ -103,6 +103,28 @@ def test_mode_the_display_lacks_falls_back(tmp_path, monkeypatch):
     run(scenario())
 
 
+def test_nearest_rate_stands_in(tmp_path, monkeypatch):
+    # Like a projector with 3840x2160 at 23.976 Hz but not at 24.000: a 24 fps source plays at
+    # 23.976 Hz, not at 59.94 (which would make motion uneven all the time).
+    monkeypatch.setenv("FAKE_MPV_MODES", "4096x2160@24,3840x2160@23.976,3840x2160@59.94")
+    h = Harness(tmp_path, "2160p24:yuv10:sdr:100000", monkeypatch)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            status = h.processor.status()
+            assert [e["mode"] for e in h.entries(event="start")][-1] == "3840x2160@23.976"
+            assert status["output"]["unsupported_modes"] == []
+            notes = [e["message"] for e in status["errors"] if "nearest" in e["message"]]
+            assert notes == ["the display has no 3840x2160@24 mode; using the nearest, 3840x2160@23.976 "
+                             "(one frame repeats or skips about every 42 s)"]
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_drm_mode_that_fails_falls_back(tmp_path, monkeypatch):
     h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, bad_modes="3840x2160@23.976",
                 gpu_api="opengl", gpu_context="drm")

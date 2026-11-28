@@ -20,6 +20,10 @@ _SPEC = re.compile(r"^(\d+)x(\d+)(?:@([\d.]+))?$")
 
 # Two rates closer than this are the same mode (23.976 vs 23.9760239...).
 RATE_TOLERANCE = 0.02
+# A rate this close (as a fraction) is an acceptable stand-in when the display lacks the
+# exact one: 24 -> 23.976, 60 -> 59.94 (0.1 % apart). Far better than a different rate
+# altogether, which makes motion uneven all the time.
+NEAR_RATE = 0.0015
 
 
 @dataclass(frozen=True)
@@ -46,8 +50,11 @@ def parse_vulkan_modes(text: str, display: int = 0) -> list[DisplayMode]:
     return modes
 
 
-def find_mode(modes: list[DisplayMode], spec: str) -> DisplayMode | None:
-    """The first mode matching "WIDTHxHEIGHT" or "WIDTHxHEIGHT@RATE"."""
+def find_mode(modes: list[DisplayMode], spec: str, near: bool = False) -> DisplayMode | None:
+    """The first mode matching "WIDTHxHEIGHT" or "WIDTHxHEIGHT@RATE".
+
+    With near=True and no exact match, the closest rate within NEAR_RATE stands in.
+    """
     m = _SPEC.match(spec.strip())
     if not m:
         return None
@@ -56,7 +63,11 @@ def find_mode(modes: list[DisplayMode], spec: str) -> DisplayMode | None:
     candidates = [d for d in modes if d.width == width and d.height == height]
     if rate is None:
         return max(candidates, key=lambda d: d.refresh, default=None)
-    return next((d for d in candidates if abs(d.refresh - rate) < RATE_TOLERANCE), None)
+    exact = next((d for d in candidates if abs(d.refresh - rate) < RATE_TOLERANCE), None)
+    if exact or not near:
+        return exact
+    close = [d for d in candidates if abs(d.refresh - rate) <= rate * NEAR_RATE]
+    return min(close, key=lambda d: abs(d.refresh - rate), default=None)
 
 
 async def probe_vulkan_modes(mpv_bin: str, gpu_api: str, display: int = 0, timeout: float = 15.0) -> list[DisplayMode]:
