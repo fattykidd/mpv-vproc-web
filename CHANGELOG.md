@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-11-28
+
 ### Added
 
 - **Grab frame** (Tools): saves the current picture as a PNG, either as displayed (scaled and tone-mapped) or as
@@ -152,7 +154,8 @@ The first public release.
 - A hardware-free simulation (`compose.sim.yml`) for trying it without a capture card.
 - Container images built and published on GitHub.
 
-[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.2...v0.2.3
