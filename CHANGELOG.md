@@ -10,36 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-## [0.2.6] - 2026-11-28
-
 ### Added
 
-- **Black bars**: vproc finds the picture inside the frame (YCbCr sources) and shows its shape under Input and on
-  the remote's *Input signal* sensor, e.g. "picture 2.39:1". **Fill windowboxed pictures**
-  (`VPROC_FILL_WINDOWBOX`, System settings → Display, off by default) crops a picture with bars on all four sides
-  so it fills the screen; letterboxed and pillarboxed pictures are left alone. It decides from 30 seconds of
-  picture, so dark scenes aren't taken for bars, and uncrops at once when the picture grows. The status gains
-  `output.picture`.
-- **Display 3D LUT per preset** (Display tab): upload calibration LUTs (`.cube`, 3D) from the web page and choose
-  one for each preset; mpv applies it as the last step. Uploads are checked before they're kept, a preset's LUT
-  can't be deleted while it's in use, and a missing one is skipped with a warning instead of blanking the
-  picture. `GET /api/luts`, `PUT`/`DELETE /api/luts/{name}`.
-- **Test patterns** (Tools, and a *Test pattern* select on the Unfolded Circle Remote): black level, white
-  level, grey ramp, 75 % colour bars and a full white field, shown in place of the source and processed like
-  one, with a note on screen saying what to look for. They work with no source connected. `PUT /api/pattern`.
-- **First-run setup**: a short guided setup the first time the web page opens: output size (showing the refresh
-  rates the display offers at each size, and warning when it has no film rate), screen peak and contrast, display
-  gamma, lip sync and the Unfolded Circle Remote. Steps can be skipped; it can be run again from System settings,
-  and restarts vproc at the end when a setting needs it. `GET`/`PUT /api/setup`.
-- **Live view**: a graph of what the tone mapping measures over the last minute (each scene's peak and
-  average, in nits) against the display's and the source's peak, with the current values, and a button to show
-  the tone curve on screen. It needs an HDR source with dynamic peak detection on. The status gains
-  `output.scene`.
-- **Game mode**: a switch, in the web page and as a switch on the Unfolded Circle Remote, for less delay in games.
-  It renders one frame ahead, uses lighter scaling, skips the chroma shader and debanding, and makes HDR
-  brightness follow the picture quickly; each of these can be turned off. It lays its changes over the active
-  preset without editing it, and is remembered across restarts. Switching it restarts the output (about a second
-  of black), since render-ahead is fixed when the output starts. `PUT /api/game-mode`.
 - **Simple controls**: a new first tab with six sliders, *Brightness*, *Highlights*, *Shadows*, *Punch*, *Colour*
   and *Adaptation*, for tuning without knowing the tone-mapping settings. Each slider position sets one or more
   of the detailed settings (hovering over a slider's name shows which, and what the steps do), so the two
@@ -48,6 +20,47 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Display): your screen's measured peak and native contrast, where *Brightness* and *Shadows* start. They apply
   as soon as they're saved.
 - `GET /api/simple`: the Simple controls, their steps and mpv's defaults for the settings they move.
+- **Game mode**: a switch, in the web page and as a switch on the Unfolded Circle Remote, for less delay in games.
+  It renders one frame ahead, uses lighter scaling, skips the chroma shader and debanding, and makes HDR
+  brightness follow the picture quickly; each of these can be turned off. It lays its changes over the active
+  preset without editing it, and is remembered across restarts. Switching it restarts the output (about a second
+  of black), since render-ahead is fixed when the output starts. `PUT /api/game-mode`.
+- **Live view**: a graph of what the tone mapping measures over the last minute (each scene's peak and
+  average, in nits) against the display's and the source's peak, with the current values, and a button to show
+  the tone curve on screen. It needs an HDR source with dynamic peak detection on. The status gains
+  `output.scene`.
+- **First-run setup**: a short guided setup the first time the web page opens: output size (showing the refresh
+  rates the display offers at each size, and warning when it has no film rate), screen peak and contrast, display
+  gamma, lip sync and the Unfolded Circle Remote. Steps can be skipped; it can be run again from System settings,
+  and restarts vproc at the end when a setting needs it. `GET`/`PUT /api/setup`.
+- **Test patterns** (Tools, and a *Test pattern* select on the Unfolded Circle Remote): black level, white
+  level, grey ramp, 75 % colour bars and a full white field, shown in place of the source and processed like
+  one, with a note on screen saying what to look for. They work with no source connected. `PUT /api/pattern`.
+- **Display 3D LUT per preset** (Display tab): upload calibration LUTs (`.cube`, 3D) from the web page and choose
+  one for each preset; mpv applies it as the last step. Uploads are checked before they're kept, a preset's LUT
+  can't be deleted while it's in use, and a missing one is skipped with a warning instead of blanking the
+  picture. `GET /api/luts`, `PUT`/`DELETE /api/luts/{name}`.
+- **Black bars**: vproc finds the picture inside the frame (YCbCr sources) and shows its shape under Input and on
+  the remote's *Input signal* sensor, e.g. "picture 2.39:1". **Fill windowboxed pictures**
+  (`VPROC_FILL_WINDOWBOX`, System settings → Display, off by default) crops a picture with bars on all four sides
+  so it fills the screen; letterboxed and pillarboxed pictures are left alone. It decides from 30 seconds of
+  picture, so dark scenes aren't taken for bars, and uncrops at once when the picture grows. The status gains
+  `output.picture`.
+
+### Fixed
+
+- Readings the web page rounds to whole numbers could lose their trailing zeros, e.g. a target of 99.8 nits
+  showed as "1 nits" instead of "100 nits".
+
+### Documentation
+
+- A project page (`docs/index.html`, published with GitHub Pages): what vproc does, a tour of the web page, and
+  what you need.
+
+## [0.2.6] - 2026-11-28
+
+### Added
+
 - **Grab frame** (Tools): saves the current picture as a PNG, either as displayed (scaled and tone-mapped) or as
   captured, and downloads it. The newest 20 are kept in the data volume's `grabs` folder. Taking one
   may skip a frame or two.
@@ -66,16 +79,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Readings the web page rounds to whole numbers could lose their trailing zeros, e.g. a target of 99.8 nits
-  showed as "1 nits" instead of "100 nits".
 - When the display lacks the source's exact refresh rate (a 24.000 fps source on a projector with only
   23.976 Hz at 4K), vproc uses the nearest rate instead of falling back to 60 Hz, which made motion uneven all
   the time. Recent problems notes it, with how often a frame will repeat or skip.
 
 ### Documentation
 
-- A project page (`docs/index.html`, published with GitHub Pages): what vproc does, a tour of the web page, and
-  what you need.
 - Set the display's gamma to 2.4 to match `bt.1886`; gamma correction left off makes the picture too bright.
 - `ROADMAP.md` lists what's planned next.
 - Credits for outside projects are gathered in `THIRD_PARTY_NOTICES.md`.
