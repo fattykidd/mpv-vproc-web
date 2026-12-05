@@ -40,6 +40,18 @@
       </article>
     </section>
 
+    <section class="panel live" aria-label="Live view">
+      <div class="live-head">
+        <div class="panel-label">Live view</div>
+        <button type="button" class="ghost small" id="live-curve" hidden>Show curve on screen</button>
+      </div>
+      <dl class="live-facts" id="live-facts"></dl>
+      <canvas id="live-graph" height="180" aria-label="Measured scene brightness over the last minute"></canvas>
+      <p class="hint" id="live-hint">What the tone mapping measures, frame by frame: each scene's peak (what it
+        maps against) and average, over the last minute, with your display's peak and the source's brightest pixel
+        for comparison. It needs an HDR source and <i>Dynamic peak detection</i> on.</p>
+    </section>
+
     <section class="panel errors" id="errors" hidden>
       <div class="panel-label">Recent problems</div>
       <ul id="error-list"></ul>

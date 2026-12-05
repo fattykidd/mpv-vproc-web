@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Live view**: a graph of what the tone mapping measures over the last minute (each scene's peak and
+  average, in nits) against the display's and the source's peak, with the current values, and a button to show
+  the tone curve on screen. It needs an HDR source with dynamic peak detection on. The status gains
+  `output.scene`.
 - **Game mode**: a switch, in the web page and as a switch on the Unfolded Circle Remote, for less delay in games.
   It renders one frame ahead, uses lighter scaling, skips the chroma shader and debanding, and makes HDR
   brightness follow the picture quickly; each of these can be turned off. It lays its changes over the active
@@ -45,6 +49,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Readings the web page rounds to whole numbers could lose their trailing zeros, e.g. a target of 99.8 nits
+  showed as "1 nits" instead of "100 nits".
 - When the display lacks the source's exact refresh rate (a 24.000 fps source on a projector with only
   23.976 Hz at 4K), vproc uses the nearest rate instead of falling back to 60 Hz, which made motion uneven all
   the time. Recent problems notes it, with how often a frame will repeat or skip.

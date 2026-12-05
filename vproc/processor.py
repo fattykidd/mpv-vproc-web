@@ -27,6 +27,7 @@ from .diagnostics import GRAB_KINDS, grab_path, prune_grabs
 from .game import GameMode
 from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
+from .live import scene_sample
 from .integrations import RemoteIntegration
 from .source import Colorimetry, Segment, UnsupportedSignal, describe, display_mode_for, load_options, video_filter
 from .timing import STARTUP_GRACE, FrameAccount, QueueAverage, source_clock
@@ -34,6 +35,8 @@ from .timing import STARTUP_GRACE, FrameAccount, QueueAverage, source_clock
 log = logging.getLogger("vproc.processor")
 
 OVERLAY_ID = 1
+SCENE_INTERVAL = 0.25  # seconds between Live view samples
+
 OBSERVED = (
     "video-out-params",
     "video-target-params",
@@ -133,6 +136,7 @@ class Processor:
         self._applied: dict[str, Value] = {}
         self._props: dict[str, Any] = {}
         self._overlay: str | None = None
+        self._scene: dict[str, float] | None = None  # the latest measured peak and average, for Live view
 
         self._errors: deque[dict[str, Any]] = deque(maxlen=20)
         self.remote = RemoteIntegration(config, on_change=self._notify)
@@ -148,6 +152,7 @@ class Processor:
             asyncio.create_task(self._supervise_output(), name="output"),
             asyncio.create_task(self._supervise_capture(), name="capture"),
             asyncio.create_task(self._broadcast(), name="broadcast"),
+            asyncio.create_task(self._sample_scene(), name="scene"),
         ]
         if self._ddc:
             self._tasks.append(asyncio.create_task(self._watch_hdmi_link(), name="hdmi-link"))
@@ -198,6 +203,7 @@ class Processor:
                 "target_params": self._props.get("video-target-params"),
                 "hdmi_link": dict(self._link),
                 "latency_ms": self._processing_latency_ms(),
+                "scene": self._scene,
             },
             "lipsync": self.lipsync.status(),
             "capture": {
@@ -898,6 +904,21 @@ class Processor:
                         queue.get_nowait()  # slow client: keep only the newest state
                 queue.put_nowait(snapshot)
             await asyncio.sleep(0.25)
+
+    async def _sample_scene(self) -> None:
+        """Reads the tone mapping's measurement of the picture a few times a second, for Live view.
+
+        mpv doesn't announce these changes (they change every frame), so they're read rather than observed.
+        """
+        while True:
+            sample = None
+            if self._output_ready and self._loaded_segment is not None and self._mpv and self._mpv.client.connected:
+                with contextlib.suppress(MpvError):
+                    sample = scene_sample(await self._mpv.client.get("video-out-params"))
+            if sample != self._scene:
+                self._scene = sample
+                self._notify()
+            await asyncio.sleep(SCENE_INTERVAL)
 
     def _persist(self) -> None:
         """Saves presets shortly after the last change (slider drags send many)."""

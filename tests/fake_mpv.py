@@ -154,6 +154,11 @@ class FakeMpv:
             prop = args[0]
             if prop.startswith("option-info/") and prop.endswith("/default-value"):
                 return "success", MPV_DEFAULTS.get(prop.split("/")[1], "default")
+            if prop == "video-out-params" and self.reader:
+                # A measured picture that changes from frame to frame, as with dynamic peak detection on.
+                frames = self.reader.frames
+                return "success", {"max-pq-y": 0.55 + 0.1 * (frames // 50 % 3), "avg-pq-y": 0.3,
+                                   "max-luma": 1000.0}
             if prop in self.props:
                 return "success", self.props[prop]
             return "property unavailable", None

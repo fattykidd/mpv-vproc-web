@@ -100,6 +100,11 @@ calibrated mode. Set *Display primaries* / *Display transfer* to the gamut and g
 (for example `bt.2020` + `gamma2.4` in a wide-gamut mode). Those three settings matter more than anything
 else. *Visualize curve* draws the tone curve and the measured peak over the picture.
 
+**Live view** graphs what the tone mapping measures over the last minute while an HDR source plays: each
+scene's peak (what it maps down to your display) and average, against your display's peak and the source's
+brightest pixel. It shows how a film's brightness moves and what Brightness, Highlights and Adaptation do to it.
+*Show curve on screen* turns on *Visualize curve* for the active preset.
+
 Set the display's own gamma to match. With the default *Display transfer* of `bt.1886`, set the projector or
 TV to gamma **2.4**. Many picture modes ship with gamma correction **off**, which leaves the panel's native
 response (often nearer 2.2): faces and mid-tones then look too bright and flat.

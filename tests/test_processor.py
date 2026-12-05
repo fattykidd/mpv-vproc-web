@@ -584,3 +584,18 @@ def test_game_mode_lays_over_the_preset_and_restarts_for_render_ahead(tmp_path, 
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_live_view_samples_the_measured_scene(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+    scene = lambda: h.processor.status()["output"]["scene"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(scene, what="a scene sample")
+            assert 100 < scene()["peak"] < 1000 and 0 < scene()["average"] < scene()["peak"]
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

@@ -150,8 +150,9 @@ function debounce(fn, ms) {
 
 function fmt(value, digits = 3) {
   if (value == null) return "—";
-  if (typeof value === "number") return Number.isInteger(value) ? String(value) : value.toFixed(digits).replace(/\.?0+$/, "");
-  return String(value);
+  if (typeof value !== "number") return String(value);
+  const text = value.toFixed(digits);
+  return text.includes(".") ? text.replace(/\.?0+$/, "") : text;  // 2.50 -> 2.5, but 10 stays 10
 }
 
 function facts(target, rows, tips = {}) {
@@ -230,8 +231,113 @@ function renderStatus(s) {
 
   renderInputs(cap);
   renderPresets(s.presets);
+  renderLive(s);
   if (s.game) renderGame(s.game);
   renderIntegrations(s.integrations || {});
+}
+
+// ------------------------------------------------------------------ live view
+
+const LIVE_SECONDS = 60;
+const LIVE_RANGE = [0.5, 10000];  // nits, on a log scale
+
+function renderLive(s) {
+  const o = s.output;
+  const scene = o.scene;
+  const now = Date.now();
+  state.live = (state.live || []).filter((p) => now - p.t <= LIVE_SECONDS * 1000);
+  state.live.push({ t: now, peak: scene?.peak ?? null, average: scene?.average ?? null });
+
+  const c = s.signal.colorimetry;
+  const displayPeak = (o.target_params || {})["max-luma"] ?? null;
+  const sourcePeak = c && c.kind !== "sdr" ? (c.max_cll || c.mastering?.max_luminance || null) : null;
+  const nits = (v, digits = 0) => v == null ? "—" : `${fmt(v, digits)} nits`;
+  facts($("#live-facts"), [
+    ["Scene peak", nits(scene?.peak)],
+    ["Scene average", nits(scene?.average, scene?.average < 10 ? 1 : 0)],
+    ["Display peak", nits(displayPeak)],
+    ["Source peak", nits(sourcePeak)],
+  ], LIVE_TIPS);
+  $("#live-hint").hidden = Boolean(scene);
+
+  const curve = $("#live-curve");
+  const preset = s.presets.presets[s.presets.active] || {};
+  curve.hidden = !o.playing;
+  curve.dataset.on = preset["tone-mapping-visualize"] ? "1" : "";
+  curve.textContent = preset["tone-mapping-visualize"] ? "Hide curve on screen" : "Show curve on screen";
+
+  drawLive($("#live-graph"), state.live, now, displayPeak, sourcePeak);
+}
+
+const LIVE_TIPS = {
+  "Scene peak": "The brightest part of the picture, as the tone mapping measures it after Peak percentile. "
+    + "This is what it maps down to your display's peak.",
+  "Scene average": "The picture's average brightness. Dark scenes sit low; a cut to daylight jumps.",
+  "Display peak": "The brightness the tone mapping aims at (Display peak, or Brightness under Simple).",
+  "Source peak": "The source's brightest pixel (MaxCLL), or its mastering display's peak when MaxCLL isn't sent.",
+};
+
+function drawLive(canvas, points, now, displayPeak, sourcePeak) {
+  const ratio = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width) return;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const g = canvas.getContext("2d");
+  g.scale(ratio, ratio);
+
+  const css = getComputedStyle(document.documentElement);
+  const color = (name) => css.getPropertyValue(name).trim();
+  const left = 46, right = 8, top = 8, bottom = 18;
+  const plotW = width - left - right, plotH = height - top - bottom;
+  const [lo, hi] = LIVE_RANGE.map(Math.log10);
+  const y = (v) => top + plotH * (1 - (Math.log10(Math.max(v, LIVE_RANGE[0])) - lo) / (hi - lo));
+  const x = (t) => left + plotW * (1 - (now - t) / (LIVE_SECONDS * 1000));
+
+  g.font = "11px " + getComputedStyle(document.body).fontFamily;
+  g.textBaseline = "middle";
+  g.lineWidth = 1;
+  for (const v of [1, 10, 100, 1000, 10000]) {
+    g.strokeStyle = color("--line");
+    g.beginPath(); g.moveTo(left, y(v)); g.lineTo(width - right, y(v)); g.stroke();
+    g.fillStyle = color("--muted");
+    g.textAlign = "right";
+    g.fillText(v >= 1000 ? `${v / 1000}k` : String(v), left - 8, y(v));
+  }
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  g.fillText("−60 s", left, height - 4);
+  g.textAlign = "right";
+  g.fillText("now", width - right, height - 4);
+
+  const level = (v, name, label) => {
+    if (v == null) return;
+    g.setLineDash([4, 4]);
+    g.strokeStyle = color(name);
+    g.beginPath(); g.moveTo(left, y(v)); g.lineTo(width - right, y(v)); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = color(name);
+    g.textAlign = "left";
+    g.fillText(label, left + 6, y(v) - 4);
+  };
+  level(sourcePeak, "--hdr", "Source peak");
+  level(displayPeak, "--ok", "Display peak");
+
+  const line = (key, name, width_) => {
+    g.strokeStyle = color(name);
+    g.lineWidth = width_;
+    g.beginPath();
+    let drawing = false;
+    for (const p of points) {
+      if (p[key] == null) { drawing = false; continue; }
+      if (drawing) g.lineTo(x(p.t), y(p[key])); else g.moveTo(x(p.t), y(p[key]));
+      drawing = true;
+    }
+    g.stroke();
+  };
+  line("average", "--muted", 1.5);
+  line("peak", "--accent", 2);
 }
 
 // ------------------------------------------------------------------ game mode
@@ -314,6 +420,10 @@ function bindInputs() {
 }
 
 function bindIntegrations() {
+  const curve = $("#live-curve");
+  curve.addEventListener("click", () => run(() =>
+    api("PATCH", "/api/settings", { values: { "tone-mapping-visualize": !curve.dataset.on } })));
+
   const game = $("#game-enabled");
   game.addEventListener("change", async () => {
     const on = game.checked;
