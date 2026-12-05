@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>mpv-vproc-web · an open-source HDR video processor</title>
+  <meta name="description" content="A headless HDR video processor built from a DeckLink capture card, mpv and libplacebo:
+    tone mapping you can see, plain picture controls, game mode, calibration LUTs and lip sync. Open source, MIT.">
+  <style>
+    :root {
+      --bg: #0b0d10; --panel: #13161b; --panel-2: #191d23; --line: #262b33;
+      --text: #e7e9ec; --muted: #8b929c; --accent: #e8b04a; --accent-ink: #1a1408; --hdr: #b18cff; --ok: #4cc38a;
+      --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+      font-family: Inter, -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.55;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    a { color: var(--accent); }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+    header.top { border-bottom: 1px solid var(--line); }
+    header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--text); text-decoration: none; }
+    .brand-mark { width: 18px; height: 18px; border-radius: 5px; background: linear-gradient(135deg, var(--accent), var(--hdr)); }
+    header.top nav { display: flex; gap: 20px; font-size: 15px; }
+    header.top nav a { color: var(--muted); text-decoration: none; }
+    header.top nav a:hover { color: var(--text); }
+
+    .hero { padding-top: 72px; padding-bottom: 40px; }
+    .hero h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.1; margin: 0 0 18px; letter-spacing: -0.02em; max-width: 16ch; }
+    .hero h1 em { font-style: normal; color: var(--accent); }
+    .hero p.lead { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 28px; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+    .button { display: inline-block; padding: 11px 18px; border-radius: 9px; font-weight: 600; text-decoration: none;
+      border: 1px solid var(--line); color: var(--text); background: var(--panel-2); }
+    .button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .chain { margin-top: 34px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+    .chain b { color: var(--text); font-weight: 500; }
+
+    figure.shot { margin: 0; }
+    figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+    figure.shot figcaption { color: var(--muted); font-size: 14px; margin-top: 10px; }
+    .hero-shot { margin-top: 8px; }
+
+    section { padding: 56px 0; border-top: 1px solid var(--line); }
+    section h2 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.01em; }
+    section > .wrap > p.intro { color: var(--muted); margin: 0 0 32px; max-width: 64ch; }
+
+    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .feature { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+    .feature h3 { margin: 0 0 6px; font-size: 17px; }
+    .feature p { margin: 0; color: var(--muted); font-size: 15px; }
+
+    .split { display: grid; grid-template-columns: 3fr 2fr; gap: 36px; align-items: center; }
+    .split.flip { grid-template-columns: 2fr 3fr; }
+    .split + .split { margin-top: 48px; }
+    .split h3 { font-size: 21px; margin: 0 0 10px; }
+    .split p { color: var(--muted); margin: 0 0 12px; }
+    @media (max-width: 820px) { .split, .split.flip { grid-template-columns: 1fr; } header.top nav { display: none; } }
+
+    ol.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; max-width: 760px; }
+    ol.steps li { counter-increment: step; position: relative; padding: 16px 18px 16px 58px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+    ol.steps li::before { content: counter(step); position: absolute; left: 18px; top: 15px; width: 26px; height: 26px;
+      border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); text-align: center;
+      font-size: 14px; line-height: 24px; color: var(--accent); }
+    ol.steps b { display: block; margin-bottom: 2px; }
+    ol.steps span { color: var(--muted); font-size: 15px; }
+    code { font-family: var(--mono); font-size: 0.9em; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+
+    .needs { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+    .needs div { border-left: 2px solid var(--accent); padding: 2px 0 2px 14px; }
+    .needs b { display: block; }
+    .needs span { color: var(--muted); font-size: 15px; }
+    .note { margin-top: 24px; color: var(--muted); font-size: 15px; max-width: 76ch; }
+
+    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
+    footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="#"><span class="brand-mark" aria-hidden="true"></span>mpv-vproc-web</a>
+      <nav aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#tour">Tour</a>
+        <a href="#start">Get started</a>
+        <a href="https://github.com/fattykidd/mpv-vproc-web">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <h1>HDR that fits your screen, <em>tuned in plain words.</em></h1>
+      <p class="lead">An open-source video processor for projectors and TVs. HDMI goes in through a capture card;
+        out comes tone-mapped, high-quality scaled video at your display's own refresh rate. You set it up from
+        a web page in a few minutes, and tune it with controls that say what they do.</p>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/fattykidd/mpv-vproc-web/blob/main/docs/INSTALL.md">Install guide</a>
+        <a class="button" href="https://github.com/fattykidd/mpv-vproc-web/releases/latest">Latest release</a>
+        <a class="button" href="https://github.com/fattykidd/mpv-vproc-web">Source on GitHub</a>
+      </div>
+      <div class="chain">source <b>→</b> HDMI <b>→</b> DeckLink capture <b>→</b> mpv + libplacebo on your GPU <b>→</b> HDMI <b>→</b> display</div>
+    </div>
+
+    <div class="wrap hero-shot">
+      <figure class="shot">
+        <img src="assets/status-live-view.png" width="1058" height="595"
+          alt="The web page: input signal, output and capture status, and Live view graphing the measured scene peak and average against the display peak">
+        <figcaption>A 4K HDR10 film playing. Live view graphs what the tone mapping measures, scene by scene, against
+          your display's peak and the film's brightest pixel.</figcaption>
+      </figure>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <h2>What it does</h2>
+        <p class="intro">Everything runs on one Linux machine with a graphics card and a DeckLink capture card. No
+          desktop, no keyboard: you drive it from a web page, its HTTP API or an Unfolded Circle remote.</p>
+        <div class="features">
+          <div class="feature"><h3>Dynamic tone mapping</h3><p>HDR10, HLG and player-led Dolby Vision are measured
+            frame by frame and mapped to your screen's real brightness, with the HDR metadata read straight from
+            the HDMI signal.</p></div>
+          <div class="feature"><h3>Six simple controls</h3><p>Brightness, Highlights, Shadows, Punch, Colour and
+            Adaptation. Hover over any of them to see exactly which detailed settings it moves.</p></div>
+          <div class="feature"><h3>Live view</h3><p>See the scene peak and average the tone mapping is working
+            with, against your display's peak, and the effect of every adjustment as you make it.</p></div>
+          <div class="feature"><h3>Matched refresh rate</h3><p>The display follows the source: 23.976 Hz for
+            films, 50 Hz for European TV. Frames are counted end to end, so you know when one is dropped.</p></div>
+          <div class="feature"><h3>Game mode</h3><p>One switch, from the web page or a remote activity: one frame
+            of render-ahead, lighter processing and quick adaptation, laid over your preset without changing it.</p></div>
+          <div class="feature"><h3>Lip sync, automatically</h3><p>vproc works out its own delay for each signal and
+            tells your audio processor to match it, so lips stay in sync at every frame rate.</p></div>
+          <div class="feature"><h3>Calibration built in</h3><p>Test patterns for black level, white level, gamma and
+            colour, and a calibration 3D LUT per preset, uploaded from the web page.</p></div>
+          <div class="feature"><h3>Black bars</h3><p>Finds the picture's real shape, and fills the screen with a
+            windowboxed picture, carefully: it waits for proof before cropping anything.</p></div>
+          <div class="feature"><h3>Open and documented</h3><p>MIT licensed, built on mpv, libplacebo and FFmpeg,
+            with a step-by-step install guide and every setting explained in plain language.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tour">
+      <div class="wrap">
+        <h2>A quick tour</h2>
+        <p class="intro">The web page is the whole interface. Everything you change applies live and is saved.</p>
+
+        <div class="split">
+          <figure class="shot"><img src="assets/simple-controls.png" width="876" height="556"
+            alt="The Simple tab: sliders for Brightness, Highlights, Shadows, Punch and Colour, with a tooltip explaining Shadows"></figure>
+          <div>
+            <h3>Tune by eye, understand by hovering</h3>
+            <p>Six sliders cover what most people want to change. 0 is the recommended starting point, and Brightness
+              and Shadows start from your own screen's measured peak and contrast.</p>
+            <p>Each slider moves ordinary settings, the same ones the detailed tabs show, so the two views always
+              agree, and the tooltip names them.</p>
+          </div>
+        </div>
+
+        <div class="split flip">
+          <div>
+            <h3>Set up in a few minutes</h3>
+            <p>The first time you open the page, a short setup asks about your display, your screen's brightness and
+              contrast, lip sync and the remote. It shows the refresh rates your display really offers, and warns if
+              films can't play at their own rate.</p>
+            <p>Every step can be skipped, and it can be run again any time.</p>
+          </div>
+          <figure class="shot"><img src="assets/setup.png" width="560" height="308"
+            alt="The first-run setup: choosing the output size, with the refresh rates the display offers"></figure>
+        </div>
+
+        <div class="split">
+          <figure class="shot"><img src="assets/game-mode.png" width="720" height="468"
+            alt="The Game mode panel, listing the changes it makes"></figure>
+          <div>
+            <h3>Games without the wait</h3>
+            <p>Game mode trims the delay for play, then puts your film settings back exactly when you're done. Put
+              it in your remote's game activity and forget about it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="start">
+      <div class="wrap">
+        <h2>What you need</h2>
+        <p class="intro">Ordinary PC parts and one capture card.</p>
+        <div class="needs">
+          <div><b>A 64-bit Linux machine</b><span>A server install without a desktop is ideal. Ubuntu, Debian,
+            Fedora and RHEL are covered step by step.</span></div>
+          <div><b>A graphics card with Vulkan</b><span>Developed on an NVIDIA RTX 5060 Ti; recent NVIDIA cards
+            should all work.</span></div>
+          <div><b>A Blackmagic DeckLink HDMI capture card</b><span>With Blackmagic's Desktop Video driver
+            installed on the machine.</span></div>
+          <div><b>Your display on the graphics card</b><span>The source goes into the capture card; audio is taken
+            off before it, in your AV receiver or processor.</span></div>
+        </div>
+        <p class="note">DeckLink cards don't accept HDCP-protected signals, so sources that protect their output show
+          no signal. Game consoles and PCs can usually turn HDCP off; check your player before buying hardware.</p>
+
+        <h2 style="margin-top: 48px">Get started</h2>
+        <p class="intro">It runs as a Docker container, built and published on GitHub.</p>
+        <ol class="steps">
+          <li><b>Install the drivers</b><span>The graphics driver, Blackmagic Desktop Video, Docker and the NVIDIA
+            Container Toolkit.</span></li>
+          <li><b>Download two files and run the helper</b><span><code>compose.yml</code> and your settings file;
+            <code>setup-env.sh</code> finds your graphics card, display and capture card and fills the settings in.</span></li>
+          <li><b>Start it</b><span><code>docker compose pull &amp;&amp; docker compose up -d</code>, then open the web page
+            on port 8000 and follow the setup.</span></li>
+        </ol>
+        <p class="note">The <a href="https://github.com/fattykidd/mpv-vproc-web/blob/main/docs/INSTALL.md">install
+          guide</a> walks through every step from a fresh Linux install, and
+          <a href="https://github.com/fattykidd/mpv-vproc-web/blob/main/docs/SETTINGS.md">the settings guide</a>
+          explains every picture setting.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>mpv-vproc-web · MIT licence · built on mpv, libplacebo and FFmpeg</span>
+      <span><a href="https://github.com/fattykidd/mpv-vproc-web/blob/main/THIRD_PARTY_NOTICES.md">Credits and
+        licences</a> · <a href="https://github.com/fattykidd/mpv-vproc-web/blob/main/CHANGELOG.md">Changelog</a></span>
+    </div>
+  </footer>
+</body>
+</html>

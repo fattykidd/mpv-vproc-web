@@ -5,14 +5,12 @@ direction, not a promise. What has already shipped is in `CHANGELOG.md`.
 
 ## Next: display calibration
 
-The largest remaining improvement to the picture itself.
+The calibration LUT per preset, test patterns, the screen's measured contrast (*Screen contrast*) and the Simple
+controls arrived in 0.3.0. Still to come:
 
-- **Calibration LUT**: load a 3D LUT made with a colour meter and calibration software, to correct the display's
-  colour.
-- **Display black level**: tell the tone mapping how deep the display's black is, for more accurate shadows.
-- **Tone-curve controls**: expose the tone curve's shape parameters, each with an explanation.
 - **Test-pattern generator**: let calibration software show its patterns through vproc, so the whole chain is
   measured, not just the display.
+- **Tone-curve controls**: expose the tone curve's shape parameters, each with an explanation.
 
 ## Smoother playback
 
@@ -28,8 +26,16 @@ reading); these close the remaining gap on the display side.
 
 ## Scope screens
 
-- Presets for 2.35:1 and 2.40:1 screens (zoom, shift and masking), ideally switched automatically from the
-  film's detected aspect ratio.
+vproc now finds the picture's shape and fills the screen with windowboxed pictures (0.3.0). Still to come:
+
+- Presets for 2.35:1 and 2.40:1 screens (zoom, shift and masking), switched automatically from the detected shape,
+  and lens memory for projectors that have it.
+
+## Automation
+
+- **Home Assistant**: vproc's status and controls (presets, game mode, test patterns, the picture's shape) as
+  Home Assistant entities.
+- **Automatic game mode**: switch it from the AV processor's selected input, where the processor can say.
 
 ## Platforms and documentation
 

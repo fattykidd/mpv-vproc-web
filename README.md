@@ -5,6 +5,9 @@ It takes HDMI in, tone-maps HDR10/HLG with dynamic per-frame peak detection, sca
 with libplacebo's high-quality filters and drives the display directly through Vulkan. No desktop is needed.
 You control it from a web page, its HTTP API, or an Unfolded Circle remote.
 
+> **Project page:** [fattykidd.github.io/mpv-vproc-web](https://fattykidd.github.io/mpv-vproc-web/), with a
+> tour of the web page and what you need.
+>
 > **New here?** Follow **[docs/INSTALL.md](docs/INSTALL.md)**: a step-by-step guide from a fresh Linux
 > install to a picture on your screen, no programming knowledge needed. Then read
 > **[docs/SETTINGS.md](docs/SETTINGS.md)**, which explains every picture setting in plain language: what tone

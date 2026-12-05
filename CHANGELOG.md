@@ -74,6 +74,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Documentation
 
+- A project page (`docs/index.html`, published with GitHub Pages): what vproc does, a tour of the web page, and
+  what you need.
 - Set the display's gamma to 2.4 to match `bt.1886`; gamma correction left off makes the picture too bright.
 - `ROADMAP.md` lists what's planned next.
 - Credits for outside projects are gathered in `THIRD_PARTY_NOTICES.md`.
