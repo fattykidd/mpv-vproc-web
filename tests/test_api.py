@@ -196,6 +196,7 @@ def test_simple_controls_follow_the_screen(client):
     by_name = {c["name"]: c for c in client.get("/api/simple").json()["controls"]}
     assert by_name["brightness"]["steps"][5] == {"target-peak": 150}
     assert by_name["shadows"]["steps"][5] == {"target-contrast": 8700}
+    assert by_name["shadows"]["steps"][0]["target-contrast"] > 8700  # left opens up the shadows
 
     # A slider position is an ordinary settings change.
     step = by_name["punch"]["steps"][7]
