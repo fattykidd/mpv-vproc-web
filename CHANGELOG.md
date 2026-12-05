@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **First-run setup**: a short guided setup the first time the web page opens: output size (showing the refresh
+  rates the display offers at each size, and warning when it has no film rate), screen peak and contrast, display
+  gamma, lip sync and the Unfolded Circle Remote. Steps can be skipped; it can be run again from System settings,
+  and restarts vproc at the end when a setting needs it. `GET`/`PUT /api/setup`.
 - **Live view**: a graph of what the tone mapping measures over the last minute (each scene's peak and
   average, in nits) against the display's and the source's peak, with the current values, and a button to show
   the tone curve on screen. It needs an HDR source with dynamic peak detection on. The status gains

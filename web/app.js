@@ -869,6 +869,7 @@ async function init() {
     toast(err.message, true);
   }
   connect();
+  if (typeof offerSetup === "function") offerSetup();  // setup.js: the first-run setup, until it's done
 }
 
 init();

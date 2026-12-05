@@ -166,6 +166,7 @@ button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--a
 .service input[type="text"] { width: min(46ch, 100%); font-family: var(--mono); font-size: 13px; }
 .service-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 14px; }
 .service-actions .hint { margin: 0; }
+#setup-open { margin-right: auto; }
 .host-only { margin-top: 16px; }
 .host-only summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .osd { display: flex; gap: 8px; }
@@ -190,6 +191,18 @@ dialog form { display: grid; gap: 12px; }
 [hidden] { display: none !important; }
 .setting:not(.overridden) input[type="range"] { opacity: .35; }
 #prompt-label { white-space: pre-line; }
+
+.setup { width: min(560px, calc(100vw - 32px)); }
+.setup-head { display: flex; justify-content: space-between; align-items: center; }
+.setup-head .panel-label { margin: 0; }
+.setup h2 { font-size: 20px; font-weight: 600; margin: 8px 0 12px; }
+.setup-body { display: grid; gap: 10px; margin-bottom: 18px; }
+.setup-body p { margin: 0; line-height: 1.45; }
+.setup-body .hint { margin-top: -4px; }
+.setup-row { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: center; }
+.setup-row input[type="text"], .setup-row input[type="number"], .setup-row select { width: 100%; }
+.setup-row .switch { justify-self: start; }
+@media (max-width: 520px) { .setup-row { grid-template-columns: 1fr; gap: 4px; } }
 
 /* Descriptions on hover, or on a tap: a tapped label takes focus and shows its description. */
 .tip {

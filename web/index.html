@@ -7,6 +7,7 @@
   <title>vproc</title>
   <link rel="stylesheet" href="/assets/style.css">
   <script src="/assets/app.js" defer></script>
+  <script src="/assets/setup.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -127,6 +128,7 @@
         away and take effect when you press <b>Apply</b>, which restarts vproc in a few seconds.</p>
       <div id="service-fields"></div>
       <div class="service-actions">
+        <button type="button" class="ghost" id="setup-open">Run setup again</button>
         <span class="hint" id="service-status"></span>
         <button type="button" id="service-apply" disabled>Apply (restart vproc)</button>
       </div>
@@ -164,6 +166,20 @@
   </main>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <dialog id="setup" class="setup" aria-labelledby="setup-title">
+    <div class="setup-head">
+      <span class="panel-label" id="setup-progress"></span>
+      <button type="button" class="ghost small" id="setup-close" aria-label="Close setup">Close</button>
+    </div>
+    <h2 id="setup-title"></h2>
+    <div class="setup-body" id="setup-body"></div>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" id="setup-back">Back</button>
+      <button type="button" class="ghost" id="setup-skip">Skip</button>
+      <button type="button" id="setup-next">Next</button>
+    </div>
+  </dialog>
 
   <dialog id="prompt">
     <form method="dialog">

@@ -599,3 +599,16 @@ def test_live_view_samples_the_measured_scene(tmp_path, monkeypatch):
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_display_modes_are_grouped_by_size(tmp_path, monkeypatch):
+    from vproc.displays import DisplayMode
+
+    h = Harness(tmp_path, "nosignal:1", monkeypatch)
+    h.processor._vulkan_modes = [
+        DisplayMode(0, 1920, 1080, 60.0), DisplayMode(1, 3840, 2160, 59.94), DisplayMode(2, 3840, 2160, 23.976),
+        DisplayMode(3, 3840, 2160, 23.976), DisplayMode(4, 4096, 2160, 24.0),
+    ]
+    assert h.processor.display_modes() == {
+        "4096x2160": [24.0], "3840x2160": [23.976, 59.94], "1920x1080": [60.0],
+    }

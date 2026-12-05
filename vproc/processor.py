@@ -281,6 +281,18 @@ class Processor:
         client = self._client()
         await client.command("show-text", text, duration_ms)
 
+    def display_modes(self) -> dict[str, list[float]]:
+        """The display's modes as last read, by size: {"3840x2160": [23.976, 24.0, ...]}.
+
+        Empty when the output doesn't list modes (DRM output) or none have been read yet.
+        """
+        sizes: dict[str, list[float]] = {}
+        for mode in sorted(self._vulkan_modes, key=lambda m: (-m.width * m.height, m.refresh)):
+            rates = sizes.setdefault(f"{mode.width}x{mode.height}", [])
+            if not rates or abs(rates[-1] - mode.refresh) > 0.001:
+                rates.append(round(mode.refresh, 3))
+        return sizes
+
     def option_defaults(self, names: set[str]) -> dict[str, Any]:
         """mpv's own defaults for these settings, as far as mpv has reported them."""
         return {name: self._defaults[name] for name in sorted(names) if name in self._defaults}

@@ -1,5 +1,6 @@
 """HTTP API tests. Need FastAPI + httpx (requirements-dev.txt) and DLCAP_BIN."""
 
+import json
 import os
 import time
 from pathlib import Path
@@ -214,3 +215,11 @@ def test_game_mode(client):
     assert r.json()["overrides"]["glsl-shaders"] == "off"
     assert client.put("/api/game-mode", json={"changes": {"turbo": True}}).status_code == 400
     assert client.put("/api/game-mode", json={"on": False}).json()["overrides"] == {}
+
+
+def test_setup_is_offered_until_done(client, tmp_path):
+    first = client.get("/api/setup").json()
+    assert first["done"] is False and isinstance(first["display_modes"], dict)
+    assert client.put("/api/setup", json={"done": True}).json() == {"done": True}
+    assert client.get("/api/setup").json()["done"] is True
+    assert json.loads((tmp_path / "data" / "setup.json").read_text()) == {"done": True}

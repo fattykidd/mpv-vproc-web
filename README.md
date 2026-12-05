@@ -74,6 +74,11 @@ build. For each problem it tells you what to fix on the host.
 
 ## Using it
 
+**First-run setup.** The first time the web page opens, a short setup walks through the settings that matter
+most: the output size (with the refresh rates your display really offers), your screen's peak and contrast,
+the display's gamma, lip sync and the remote. Every step can be skipped, and *Run setup again* in System
+settings brings it back.
+
 **Presets.** Two presets are created to start with:
 * **SDR** for SDR sources.
 * **HDR to SDR** for HDR10 and HLG: `spline` tone mapping, dynamic peak detection (99.995th percentile),
@@ -170,6 +175,8 @@ set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 | POST | `/api/presets/{name}/activate` | |
 | PATCH / DELETE | `/api/presets/{name}` | Rename (`{"name": ...}`) / delete |
 | PUT | `/api/auto-switch` | `{"auto": {"hdr10": "Night"}, "enabled": true}` |
+| GET | `/api/setup` | Whether the first-run setup is done, and the display's modes by size |
+| PUT | `/api/setup` | `{"done": true}` |
 | PUT | `/api/game-mode` | `{"on": true}`, and/or `{"changes": {"no_deband": false}}` to choose what it changes |
 | POST | `/api/osd` | `{"message": "...", "duration_ms": 3000}` |
 | POST | `/api/stats-overlay` | `{"page": null}` toggles mpv's stats overlay |

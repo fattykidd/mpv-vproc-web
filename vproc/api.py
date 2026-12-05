@@ -20,6 +20,7 @@ from .mpv import MpvError
 from .processor import Processor
 from .service_settings import LIVE, ServiceSettings
 from .settings import SCHEMA, PresetStore
+from .setup_state import SetupState
 from .simple import controls as simple_controls
 
 
@@ -50,6 +51,10 @@ class AutoSwitch(Strict):
 class GameModeUpdate(Strict):
     on: bool | None = None
     changes: dict[str, bool] = Field(default_factory=dict)
+
+
+class SetupDone(Strict):
+    done: bool
 
 
 class OsdMessage(Strict):
@@ -92,6 +97,7 @@ def create_app(
     store = PresetStore(config.data_dir / "presets.json")
     processor = Processor(config, store)
     settings = settings or ServiceSettings(config.data_dir)
+    setup = SetupState(config.data_dir / "setup.json")
     if startup_warning:
         processor.report("settings", startup_warning)
 
@@ -280,6 +286,16 @@ def create_app(
     async def update_service_settings(body: ServiceSettingsUpdate) -> dict[str, Any]:
         await save_service_settings(body.changes)
         return {**settings.describe(config), "can_restart": request_restart is not None}
+
+    @app.get("/api/setup", dependencies=api)
+    async def get_setup() -> dict[str, Any]:
+        """What the first-run setup needs: whether it's been done, and the display's modes."""
+        return {"done": setup.done, "display_modes": processor.display_modes()}
+
+    @app.put("/api/setup", dependencies=api)
+    async def set_setup(body: SetupDone) -> dict[str, Any]:
+        setup.set_done(body.done)
+        return {"done": setup.done}
 
     @app.post("/api/lipsync/offset", dependencies=api)
     async def step_lipsync_offset(body: LipSyncStep) -> dict[str, Any]:
