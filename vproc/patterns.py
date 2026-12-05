@@ -24,6 +24,11 @@ Box = tuple[float, float, float, float, Colour]  # left, top, right, bottom (fra
 # How mpv should read the PNGs: as SDR video, so they're processed like a source.
 FILTER = "format=primaries=bt.709:gamma=bt.1886"
 
+# Per-file options for showing one. mpv runs untimed for the live capture stream, and an
+# untimed still image ends as soon as it's shown, leaving mpv idle on a black screen; so a
+# pattern is timed, and held open on its one frame until something replaces it.
+LOAD_OPTIONS = {"vf": FILTER, "untimed": "no", "keep-open": "always", "image-display-duration": "inf"}
+
 
 @dataclass(frozen=True)
 class Pattern:

@@ -626,6 +626,8 @@ def test_test_pattern_replaces_the_source_and_gives_it_back(tmp_path, monkeypatc
             shown = loads()[-1]
             assert shown["url"].endswith("patterns/black-3840x2160.png")
             assert shown["options"]["vf"] == "format=primaries=bt.709:gamma=bt.1886"
+            # A still image only stays up when timed and held open (mpv runs untimed for capture).
+            assert shown["options"]["untimed"] == "no" and shown["options"]["keep-open"] == "always"
             assert h.processor.status()["pattern"]["active"] == "black"
             assert not h.processor.status()["output"]["playing"]
             assert h.entries(event="show-text")

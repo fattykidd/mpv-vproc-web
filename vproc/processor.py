@@ -30,7 +30,7 @@ from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
 from .live import scene_sample
 from .patterns import BY_NAME as PATTERNS_BY_NAME
-from .patterns import FILTER as PATTERN_FILTER
+from .patterns import LOAD_OPTIONS as PATTERN_OPTIONS
 from .patterns import PATTERNS, pattern_file
 from .integrations import RemoteIntegration
 from .source import Colorimetry, Segment, UnsupportedSignal, describe, display_mode_for, load_options, video_filter
@@ -640,8 +640,7 @@ class Processor:
         width, height = (int(n) for n in size.split("x"))
         path = await asyncio.to_thread(pattern_file, self._pattern, width, height, self.config.run_dir)
         try:
-            await client.command_named("loadfile", url=str(path), flags="replace",
-                                       options={"vf": PATTERN_FILTER, "image-display-duration": "inf"})
+            await client.command_named("loadfile", url=str(path), flags="replace", options=PATTERN_OPTIONS)
         except MpvError as exc:
             self._error("output", f"could not show the test pattern: {exc}")
             return
