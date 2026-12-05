@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Added
 
 - **Simple controls**: a new first tab with six sliders, *Brightness*, *Highlights*, *Shadows*, *Punch*, *Colour*
@@ -201,7 +203,8 @@ The first public release.
 - A hardware-free simulation (`compose.sim.yml`) for trying it without a capture card.
 - Container images built and published on GitHub.
 
-[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.6...v0.3.0
 [0.2.6]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.3...v0.2.4
