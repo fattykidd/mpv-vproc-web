@@ -636,7 +636,11 @@ function lutControl(opt) {
   };
   state.lutControls.push(fill);
 
-  select.addEventListener("change", () => sendSetting(opt.name, select.value));
+  select.addEventListener("change", () => {
+    current = select.value;
+    remove.disabled = !current;
+    sendSetting(opt.name, current);
+  });
   upload.addEventListener("click", () => file.click());
   file.addEventListener("change", () => run(async () => {
     const chosen = file.files[0];
@@ -647,9 +651,15 @@ function lutControl(opt) {
     await sendSetting(opt.name, chosen.name);
     toast(`Uploaded ${chosen.name} (${result.size}-point LUT)`);
   }));
+  // Deletes the LUT shown, taking it off this preset first (another preset still using it keeps it).
   remove.addEventListener("click", async () => {
-    if (!(await ask(`Delete the LUT ${current}?`, { input: false, ok: "Delete" }))) return;
-    run(async () => setLuts((await api("DELETE", `/api/luts/${encodeURIComponent(current)}`)).luts), "LUT deleted");
+    const name = current;
+    if (!name || !(await ask(`Delete the LUT ${name}?`, { input: false, ok: "Delete" }))) return;
+    run(async () => {
+      await api("PATCH", "/api/settings", { values: { [opt.name]: "" } });
+      current = "";
+      setLuts((await api("DELETE", `/api/luts/${encodeURIComponent(name)}`)).luts);
+    }, "LUT deleted");
   });
 
   return {
@@ -657,6 +667,7 @@ function lutControl(opt) {
     set(value) {
       current = value ?? "";
       if (document.activeElement !== select) fill();
+      remove.disabled = !current || !state.luts.includes(current);
     },
   };
 }
