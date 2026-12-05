@@ -43,12 +43,11 @@ def values(control, name):
 
 
 def test_each_slider_moves_the_way_its_name_says(found):
-    # Brighter = a lower assumed peak; deeper shadows = a lower assumed contrast (BT.1886 then
-    # sends darker near-black levels).
+    # Brighter = a lower assumed peak; deeper shadows = a higher assumed contrast.
     peaks = values(found["brightness"], "target-peak")
     assert peaks == sorted(peaks, reverse=True)
     contrasts = values(found["shadows"], "target-contrast")
-    assert contrasts == sorted(contrasts, reverse=True)
+    assert contrasts == sorted(contrasts)
     # More highlight detail = counting more of the brightest pixels.
     percentiles = values(found["highlights"], "hdr-peak-percentile")
     assert percentiles == sorted(percentiles) and percentiles[-1] == 100.0

@@ -51,9 +51,9 @@ def controls(screen_peak: float, screen_contrast: int) -> list[Control]:
     span = range(-STEPS, STEPS + 1)
 
     brightness = tuple({"target-peak": _clamp(_scaled(screen_peak, -n, 0.15), 10, 10000)} for n in span)
-    # A higher assumed contrast lifts the shadows: BT.1886 then expects a deeper black and sends
-    # brighter near-black levels. So "deeper" (right) means a lower assumed contrast.
-    shadows = tuple({"target-contrast": _clamp(_scaled(screen_contrast, -n, 0.4), 10, 1_000_000)} for n in span)
+    # A lower assumed contrast (a greyer black) makes the renderer lift the shadows clear of it;
+    # a higher one lets them sit lower. Checked on a projector.
+    shadows = tuple({"target-contrast": _clamp(_scaled(screen_contrast, n, 0.4), 10, 1_000_000)} for n in span)
     percentiles = (99.0, 99.5, 99.8, 99.9, 99.95, 99.995, 100.0)
     recovery = (0.0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0, 1.2)
     decay = (100.0, 70.0, 50.0, 35.0, 25.0, 20.0, 15.0, 10.0, 7.0, 5.0, 3.0)
@@ -80,9 +80,9 @@ def controls(screen_peak: float, screen_contrast: int) -> list[Control]:
             "shadows", "Shadows", "Opens up or deepens the darkest parts.",
             (f"Sets Display contrast (target-contrast), which tells the gamma curve where the screen's "
              f"black sits. At 0 it is your Screen contrast ({screen_contrast:,}:1, in System settings). "
-             f"Left assumes a deeper black, so near-black detail is sent brighter and shadows open up; "
-             f"right assumes a greyer black, so shadows are sent darker and look deeper. Each step is "
-             f"about a third more or less contrast."),
+             f"Left assumes a greyer black, so shadow detail is lifted clear of it; right assumes a deeper "
+             f"black, so shadows sit lower and look richer. Each step is about a third more or less "
+             f"contrast."),
             "more open", "deeper", shadows, STEPS),
         Control(
             "punch", "Punch", "Adds or removes fine local contrast.",
