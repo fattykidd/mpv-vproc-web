@@ -61,6 +61,10 @@ FIELDS: tuple[Field, ...] = (
     Field("SCREEN_CONTRAST", "screen_contrast", "Screen contrast", "Display",
           "Your screen's native contrast ratio, e.g. 8700 for 8700:1. The Simple controls' Shadows starts here.",
           kind="number", placeholder="1000", live=True),
+    Field("FILL_WINDOWBOX", "fill_windowbox", "Fill windowboxed pictures", "Display",
+          "When a picture has black bars on all four sides (a widescreen film inside a 4:3 frame), crop them so "
+          "it fills the screen. Letterboxed and pillarboxed pictures are left as they are.",
+          kind="toggle", live=True),
     Field("SWAPCHAIN_DEPTH", "swapchain_depth", "Render-ahead (frames)", "Display",
           "Frames the graphics card may prepare ahead of the display. Fewer means less delay; raise it if "
           "Dropped frames appear.", kind="number"),

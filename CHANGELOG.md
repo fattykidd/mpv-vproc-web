@@ -14,6 +14,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Black bars**: vproc finds the picture inside the frame (YCbCr sources) and shows its shape under Input and on
+  the remote's *Input signal* sensor, e.g. "picture 2.39:1". **Fill windowboxed pictures**
+  (`VPROC_FILL_WINDOWBOX`, System settings → Display, off by default) crops a picture with bars on all four sides
+  so it fills the screen; letterboxed and pillarboxed pictures are left alone. It decides from 30 seconds of
+  picture, so dark scenes aren't taken for bars, and uncrops at once when the picture grows. The status gains
+  `output.picture`.
 - **Display 3D LUT per preset** (Display tab): upload calibration LUTs (`.cube`, 3D) from the web page and choose
   one for each preset; mpv applies it as the last step. Uploads are checked before they're kept, a preset's LUT
   can't be deleted while it's in use, and a missing one is skipped with a warning instead of blanking the

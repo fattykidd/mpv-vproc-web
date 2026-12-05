@@ -26,6 +26,8 @@ def test_attributes_for_status():
     assert attrs[e.OUTPUT]["value"] == "3840x2160 @ 23.976 Hz"
     assert attrs[e.AUTO_SWITCH] == {"state": "ON"}
     assert attrs[e.GAME_MODE] == {"state": "OFF"}
+    framed = {**STATUS, "output": {**STATUS["output"], "picture": {"aspect": 2.39}}}
+    assert e.attributes_for(framed)[e.INPUT]["value"].endswith("· picture 2.39:1")
     assert e.attributes_for({**STATUS, "game": {"on": True}})[e.GAME_MODE] == {"state": "ON"}
 
 

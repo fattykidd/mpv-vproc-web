@@ -19,6 +19,9 @@ from pathlib import Path
 from typing import Any
 
 from .capture import CaptureProcess
+from .bars import LABEL as BARS_LABEL
+from .bars import BarDetector, Box
+from .bars import parse as parse_bars
 from .config import Config
 from .mpv import MpvError, MpvProcess, build_args
 from .settings import OPTIONS, PresetStore, Value, to_mpv
@@ -143,6 +146,10 @@ class Processor:
         self._props: dict[str, Any] = {}
         self._overlay: str | None = None
         self._scene: dict[str, float] | None = None  # the latest measured peak and average, for Live view
+        self._fill_windowbox = config.fill_windowbox
+        self._bars: BarDetector | None = None  # finds the picture in the playing segment's frame
+        self._picture: Box | None = None  # where it is, once known
+        self._crop: Box | None = None  # the crop mpv is using to fill the screen with it
         self._pattern: str | None = None  # the test pattern asked for
         self._pattern_shown: str | None = None  # the one mpv is showing
 
@@ -160,7 +167,7 @@ class Processor:
             asyncio.create_task(self._supervise_output(), name="output"),
             asyncio.create_task(self._supervise_capture(), name="capture"),
             asyncio.create_task(self._broadcast(), name="broadcast"),
-            asyncio.create_task(self._sample_scene(), name="scene"),
+            asyncio.create_task(self._sample_picture(), name="picture"),
         ]
         if self._ddc:
             self._tasks.append(asyncio.create_task(self._watch_hdmi_link(), name="hdmi-link"))
@@ -212,6 +219,7 @@ class Processor:
                 "hdmi_link": dict(self._link),
                 "latency_ms": self._processing_latency_ms(),
                 "scene": self._scene,
+                "picture": self._picture_status(),
             },
             "lipsync": self.lipsync.status(),
             "capture": {
@@ -275,6 +283,12 @@ class Processor:
         """Call after creating/renaming/deleting presets through the store."""
         await self._apply_settings()
         self._persist()
+
+    async def set_fill_windowbox(self, enabled: bool) -> None:
+        self._fill_windowbox = enabled
+        if not enabled:
+            await self._set_crop(None)
+        self._notify()
 
     async def set_game_mode(self, on: bool | None = None, changes: dict[str, bool] | None = None) -> None:
         """Turns game mode on or off, or changes what it does, and applies it straight away."""
@@ -468,6 +482,8 @@ class Processor:
             self._loaded_segment = None
             self._loaded_entry = None
             self._pattern_shown = None
+            self._forget_picture()  # a new mpv starts uncropped
+            self._crop = None
             try:
                 await self._mpv.start()
                 await self._prepare_mpv()
@@ -639,6 +655,7 @@ class Processor:
                 return
 
             self._given_upto = seg.id
+            await self._set_crop(None)  # a new signal's picture is found afresh
             try:
                 result = await client.command_named("loadfile", url=seg.path, flags="replace", options=options)
             except MpvError as exc:
@@ -648,6 +665,9 @@ class Processor:
             self._loaded_at = time.monotonic()
             self._queue_avg.reset()
             self._loaded_entry = (result or {}).get("playlist_entry_id")
+            self._forget_picture()
+            if not seg.is_rgb:
+                self._bars = BarDetector(seg.width, seg.height)
             await self._set_overlay(None)
             log.info("playing segment %d: %s", seg.id, describe(seg, self._colorimetry))
             self._notify()
@@ -661,6 +681,8 @@ class Processor:
             size = self.config.output_size or "1920x1080"
         width, height = (int(n) for n in size.split("x"))
         path = await asyncio.to_thread(pattern_file, self._pattern, width, height, self.config.run_dir)
+        await self._set_crop(None)
+        self._forget_picture()
         try:
             await client.command_named("loadfile", url=str(path), flags="replace", options=PATTERN_OPTIONS)
         except MpvError as exc:
@@ -989,8 +1011,9 @@ class Processor:
                 queue.put_nowait(snapshot)
             await asyncio.sleep(0.25)
 
-    async def _sample_scene(self) -> None:
-        """Reads the tone mapping's measurement of the picture a few times a second, for Live view.
+    async def _sample_picture(self) -> None:
+        """Reads what mpv measures of the picture a few times a second: the tone mapping's scene
+        brightness (for Live view) and where the picture sits in the frame (black bars).
 
         mpv doesn't announce these changes (they change every frame), so they're read rather than observed.
         """
@@ -999,10 +1022,50 @@ class Processor:
             if self._output_ready and self._loaded_segment is not None and self._mpv and self._mpv.client.connected:
                 with contextlib.suppress(MpvError):
                     sample = scene_sample(await self._mpv.client.get("video-out-params"))
+                    await self._track_bars()
             if sample != self._scene:
                 self._scene = sample
                 self._notify()
             await asyncio.sleep(SCENE_INTERVAL)
+
+    async def _track_bars(self) -> None:
+        bars = self._bars
+        if bars is None:
+            return
+        bars.add(parse_bars(await self._mpv.client.get(f"vf-metadata/{BARS_LABEL}"), bars.width, bars.height))
+        picture = bars.picture()
+        if picture != self._picture:
+            self._picture = picture
+            self._notify()
+        await self._set_crop(bars.crop_for(picture, self._crop) if self._fill_windowbox else None)
+
+    async def _set_crop(self, crop: Box | None) -> None:
+        if crop == self._crop:
+            return
+        if self._mpv and self._mpv.client.connected:
+            try:
+                await self._mpv.client.set("video-crop", crop.to_mpv() if crop else "")
+            except MpvError as exc:
+                self._error("output", f"could not crop the black bars: {exc}")
+                return
+        if crop:
+            log.info("picture is windowboxed (%s); cropping to fill the screen", crop.to_mpv())
+        elif self._crop:
+            log.info("no longer cropping black bars")
+        self._crop = crop
+        self._notify()
+
+    def _forget_picture(self) -> None:
+        self._bars = None
+        self._picture = None
+
+    def _picture_status(self) -> dict[str, Any] | None:
+        """Where the picture is in the frame, once known: its shape, and whether it's cropped to fill."""
+        bars, picture = self._bars, self._picture
+        if bars is None or picture is None:
+            return None
+        return {"aspect": round(bars.aspect(picture), 2), "windowboxed": bars.windowboxed(picture),
+                "filled": self._crop is not None, "fill": self._fill_windowbox}
 
     def _persist(self) -> None:
         """Saves presets shortly after the last change (slider drags send many)."""

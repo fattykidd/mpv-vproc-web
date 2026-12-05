@@ -87,6 +87,8 @@ class Config:
     # Brightness and Shadows start.
     screen_peak: float = 100.0
     screen_contrast: int = 1000
+    # Crop a picture with black bars on all four sides, so it fills the screen.
+    fill_windowbox: bool = False
 
     # Output (mpv). Vulkan direct display by default; OpenGL over DRM/GBM is the alternative.
     mpv_bin: str = "mpv"
@@ -177,6 +179,8 @@ class Config:
             kw["lipsync_method"] = v.strip().upper()
         if (v := get("MATCH_REFRESH")) is not None:
             kw["match_refresh"] = _bool(v, "VPROC_MATCH_REFRESH")
+        if (v := get("FILL_WINDOWBOX")) is not None:
+            kw["fill_windowbox"] = _bool(v, "VPROC_FILL_WINDOWBOX")
         if (v := get("REFRESH_MAP")) is not None:
             kw["refresh_map"] = _refresh_map(v, "VPROC_REFRESH_MAP")
         if (v := get("MPV_EXTRA_ARGS")) is not None:

@@ -29,6 +29,9 @@ const STATUS_TIPS = {
   "Frame rate": "The frame rate the source says it is sending.",
   "Encoding": "How the signal carries colour (RGB or YCbCr 4:2:2) and its bit depth.",
   "MaxCLL / FALL": "From the HDR metadata: the brightest pixel in the film, and its brightest frame on average.",
+  "Picture": "The shape of the picture inside the frame, found from the black bars over the last 30 seconds. "
+    + "With Fill windowboxed pictures on (System settings), a picture with bars on all four sides is cropped "
+    + "to fill the screen.",
   "Mastering": "The brightness range of the display the film was graded on.",
   "State": "Playing: the picture is on screen. Ready: the output is up and waiting for a signal.",
   "Mode": "The resolution and refresh rate the display is driven at.",
@@ -189,6 +192,7 @@ function renderStatus(s) {
     ["Encoding", `${seg.signal === "rgb444" ? "RGB 4:4:4" : "YCbCr 4:2:2"}, ${seg.bit_depth}-bit (${seg.pixel_format})`],
     c && c.kind !== "sdr" && ["MaxCLL / FALL", `${fmt(c.max_cll)} / ${fmt(c.max_fall)} nits`],
     c?.mastering && ["Mastering", `${fmt(c.mastering.min_luminance, 4)}–${fmt(c.mastering.max_luminance)} nits`],
+    s.output.picture && ["Picture", pictureText(s.output.picture)],
   ] : [], STATUS_TIPS);
 
   const o = s.output;
@@ -386,6 +390,12 @@ function renderGame(game) {
     row.classList.toggle("game-override", value !== undefined);
     row.title = value !== undefined ? `Game mode is using ${value === false ? "off" : value} for this` : "";
   }
+}
+
+function pictureText(p) {
+  const shape = `${p.aspect.toFixed(2)}:1`;
+  if (p.filled) return `${shape} · windowboxed, filled to the screen`;
+  return p.windowboxed ? `${shape} · windowboxed` : shape;
 }
 
 function sourceClockText(clock) {

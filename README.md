@@ -79,6 +79,13 @@ most: the output size (with the refresh rates your display really offers), your 
 the display's gamma, lip sync and the remote. Every step can be skipped, and *Run setup again* in System
 settings brings it back.
 
+**Black bars.** vproc finds the picture inside the frame from the black bars over the last 30 seconds (YCbCr
+sources) and shows its shape under *Input*, e.g. `Picture 2.39:1`. On a 16:9 screen a letterboxed or
+pillarboxed picture already fills as much as it can, so it's left alone. A *windowboxed* picture, with bars on
+all four sides, is cropped to fill the screen when *Fill windowboxed pictures* is on (System settings → Display).
+It waits for 30 seconds of evidence before cropping, so a dark scene or a title on black isn't mistaken for bars,
+and uncrops at once if the picture turns out bigger.
+
 **Calibration LUTs.** If you calibrate your display with a meter, upload the 3D LUT (`.cube`) your
 calibration software makes under *Display → Display 3D LUT*, and choose it for the preset. It's applied as the
 very last step, so make it for the same primaries and gamma as the preset's *Display* settings. Each preset can
@@ -237,6 +244,7 @@ The ones you're most likely to touch:
 | `VPROC_DISPLAY_MODE` | `preferred` | Mode used when refresh matching doesn't apply; `preferred` means the output size at its highest rate, or the display's own preference without `VPROC_OUTPUT_SIZE` |
 | `VPROC_SCREEN_PEAK` | `100` | Your screen's measured peak in nits: where the Simple controls' *Brightness* starts |
 | `VPROC_SCREEN_CONTRAST` | `1000` | Your screen's native contrast (`8700` for 8700:1): where the Simple controls' *Shadows* starts |
+| `VPROC_FILL_WINDOWBOX` | `false` | Crop a picture with black bars on all four sides so it fills the screen |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |
 | `VPROC_VULKAN_DISPLAY` | `0` | Which display, if the GPU has several connected |
 | `VPROC_GPU_API` / `VPROC_GPU_CONTEXT` | `vulkan` / `displayvk` | `opengl` / `drm` as an alternative |

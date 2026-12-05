@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Any
 
+from .bars import FILTER as BARS_FILTER
+
 
 SIGNAL_KINDS = ("sdr", "hdr10", "hlg")
 
@@ -203,7 +205,7 @@ def _primaries(segment: Segment, c: Colorimetry) -> str:
 
 
 def video_filter(segment: Segment, colorimetry: Colorimetry | None = None, rgb_range: str = "full") -> str:
-    """Builds the --vf chain: tag the colorimetry, then deinterlace if needed."""
+    """Builds the --vf chain: tag the colorimetry, deinterlace if needed, then look for black bars."""
     c = colorimetry or segment.colorimetry
     params = []
     if segment.is_rgb:
@@ -219,6 +221,8 @@ def video_filter(segment: Segment, colorimetry: Colorimetry | None = None, rgb_r
     if segment.interlaced:
         parity = "tff" if segment.field == "tff" else "bff"
         chain.append(f"lavfi=[bwdif=mode=send_field:parity={parity}:deint=all]")
+    if not segment.is_rgb:
+        chain.append(BARS_FILTER)  # finds black bars; RGB would need a costly conversion first, so it's skipped
     return ",".join(chain)
 
 

@@ -670,3 +670,27 @@ def test_a_preset_lut_reaches_mpv_as_its_file(tmp_path, monkeypatch):
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_a_windowboxed_picture_is_cropped_to_fill(tmp_path, monkeypatch):
+    from vproc import bars
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    monkeypatch.setenv("FAKE_MPV_BARS", "480,476,2880,1208")  # 2.39:1 inside a 4:3 frame
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, fill_windowbox=True)
+    picture = lambda: h.processor.status()["output"]["picture"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: picture() and picture()["filled"], what="the crop")
+            assert picture()["aspect"] == 2.38 and picture()["windowboxed"]
+            assert h.entries(event="set", name="video-crop")[-1]["value"] == "2880x1208+480+476"
+
+            await h.processor.set_fill_windowbox(False)
+            assert h.entries(event="set", name="video-crop")[-1]["value"] == ""
+            assert not picture()["filled"]
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

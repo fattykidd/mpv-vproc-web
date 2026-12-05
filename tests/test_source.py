@@ -28,7 +28,8 @@ def test_sdr_options():
     assert opts["demuxer-rawvideo-codec"] == "v210"
     assert opts["demuxer-rawvideo-size"] == str(10240 * 2160)
     assert opts["demuxer-rawvideo-fps"].startswith("23.976023")
-    assert opts["vf"] == "format=colormatrix=bt.709:colorlevels=limited:primaries=bt.709:gamma=bt.1886"
+    assert opts["vf"] == ("format=colormatrix=bt.709:colorlevels=limited:primaries=bt.709:gamma=bt.1886,"
+                          "@bars:lavfi=[cropdetect=limit=0.1:round=2:reset_count=1]")
 
 
 def test_hdr10_tags_pq_and_peak_from_maxcll():
@@ -53,6 +54,7 @@ def test_rgb_input_uses_range_not_matrix():
     assert opts["demuxer-rawvideo-codec"] == "r210"
     assert opts["vf"].startswith("format=colorlevels=full:primaries=bt.709")
     assert "colormatrix" not in opts["vf"]
+    assert "cropdetect" not in opts["vf"]  # RGB isn't searched for bars
 
 
 def test_8bit_formats_use_mp_format_and_reject_padding():
@@ -69,7 +71,7 @@ def test_interlaced_gets_bwdif_and_sd_gets_601():
                   colorimetry={"matrix": "bt601", "transfer": "sdr"})
     vf = video_filter(seg)
     assert "colormatrix=bt.601" in vf and "primaries=bt.601-525" in vf
-    assert vf.endswith(",lavfi=[bwdif=mode=send_field:parity=bff:deint=all]")
+    assert ",lavfi=[bwdif=mode=send_field:parity=bff:deint=all],@bars:" in vf  # bars are found after deinterlacing
     assert seg.output_rate == pytest.approx(59.94, abs=0.01)
 
 

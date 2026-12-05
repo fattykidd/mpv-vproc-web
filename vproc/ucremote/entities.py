@@ -56,7 +56,8 @@ ON, OFF, UNAVAILABLE = "ON", "OFF", "UNAVAILABLE"
 def input_text(status: dict[str, Any]) -> str:
     signal = status.get("signal") or {}
     if signal.get("label"):
-        return signal["label"]
+        picture = (status.get("output") or {}).get("picture")
+        return signal["label"] + (f" · picture {picture['aspect']:.2f}:1" if picture else "")
     if signal.get("present") is False:
         return "No signal"
     return "Waiting for input"

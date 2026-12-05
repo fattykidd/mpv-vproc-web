@@ -159,6 +159,11 @@ class FakeMpv:
                 frames = self.reader.frames
                 return "success", {"max-pq-y": 0.55 + 0.1 * (frames // 50 % 3), "avg-pq-y": 0.3,
                                    "max-luma": 1000.0}
+            if prop == "vf-metadata/bars" and self.reader and os.environ.get("FAKE_MPV_BARS"):
+                # cropdetect's answer: FAKE_MPV_BARS=x,y,w,h is where the lit picture is.
+                x, y, w, h = os.environ["FAKE_MPV_BARS"].split(",")
+                return "success", {"lavfi.cropdetect.x": x, "lavfi.cropdetect.y": y,
+                                   "lavfi.cropdetect.w": w, "lavfi.cropdetect.h": h}
             if prop in self.props:
                 return "success", self.props[prop]
             return "property unavailable", None
