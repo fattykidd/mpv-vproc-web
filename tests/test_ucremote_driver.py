@@ -124,6 +124,8 @@ STATUS = {
     "output": {"running": True, "display_mode": "3840x2160@23.976", "display_fps": 23.976,
                "dropped_frames": 2, "decoder_dropped_frames": 0, "latency_ms": 125},
     "presets": {"presets": {"SDR": {}, "HDR to SDR": {}, "Night": {}}, "active": "HDR to SDR", "auto_switch": True},
+    "pattern": {"active": None, "available": [{"name": "black", "label": "Black level", "hint": ""},
+                                              {"name": "ramp", "label": "Grey ramp", "hint": ""}]},
     "capture": {
         "devices": [{"index": n - 1, "name": f"DeckLink Quad HDMI Recorder ({n})", "persistent_id": 3255474415 + n,
                      "can_capture": True} for n in range(1, 5)],
@@ -167,7 +169,7 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             by_id = {x["entity_id"]: x for x in available}
             assert set(by_id) == {e.PRESET, e.INPUT, e.OUTPUT, e.AUTO_SWITCH, e.SHOW_INFO, e.STATS, e.RESTART_OUTPUT,
                                   e.CAPTURE_INPUT, e.DROPPED, e.LATENCY, e.LIPSYNC, e.LIPSYNC_UP, e.LIPSYNC_DOWN,
-                                  e.GAME_MODE}
+                                  e.GAME_MODE, e.PATTERN}
             assert by_id[e.CAPTURE_INPUT]["entity_type"] == "select"
             assert by_id[e.PRESET]["entity_type"] == "select"
 
@@ -214,6 +216,17 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             assert fake.calls[-1] == ("PUT", "/api/game-mode", {"on": True})
             await remote.request("entity_command", {"entity_id": e.GAME_MODE, "cmd_id": "toggle"})
             assert fake.calls[-1] == ("PUT", "/api/game-mode", {"on": True})  # it's off, so toggle turns it on
+
+            # Test patterns: by label, stepping through them, and Off.
+            assert state[e.PATTERN] == {"state": "ON", "options": ["Off", "Black level", "Grey ramp"],
+                                        "current_option": "Off"}
+            await remote.request("entity_command", {"entity_id": e.PATTERN, "cmd_id": "select_option",
+                                                    "params": {"option": "Grey ramp"}})
+            assert fake.calls[-1] == ("PUT", "/api/pattern", {"name": "ramp"})
+            await remote.request("entity_command", {"entity_id": e.PATTERN, "cmd_id": "select_next"})
+            assert fake.calls[-1] == ("PUT", "/api/pattern", {"name": "black"})  # Off -> Black level
+            await remote.request("entity_command", {"entity_id": e.PATTERN, "cmd_id": "select_first"})
+            assert fake.calls[-1] == ("PUT", "/api/pattern", {"name": None})
             await remote.request("entity_command", {"entity_id": e.SHOW_INFO, "cmd_id": "push"})
             assert fake.calls[-1][1] == "/api/osd" and fake.calls[-1][2]["message"].startswith("2160p23.976")
             await remote.request("entity_command", {"entity_id": e.STATS, "cmd_id": "push"})

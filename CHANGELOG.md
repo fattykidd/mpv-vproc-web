@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Test patterns** (Tools, and a *Test pattern* select on the Unfolded Circle Remote): black level, white
+  level, grey ramp, 75 % colour bars and a full white field, shown in place of the source and processed like
+  one, with a note on screen saying what to look for. They work with no source connected. `PUT /api/pattern`.
 - **First-run setup**: a short guided setup the first time the web page opens: output size (showing the refresh
   rates the display offers at each size, and warning when it has no film rate), screen peak and contrast, display
   gamma, lip sync and the Unfolded Circle Remote. Steps can be skipped; it can be run again from System settings,

@@ -167,6 +167,7 @@ button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--a
 .service-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 14px; }
 .service-actions .hint { margin: 0; }
 #setup-open { margin-right: auto; }
+.pattern-pick { display: inline-flex; align-items: center; gap: 10px; }
 .host-only { margin-top: 16px; }
 .host-only summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .osd { display: flex; gap: 8px; }

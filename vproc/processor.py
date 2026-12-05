@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections import deque
 from pathlib import Path
@@ -28,6 +29,9 @@ from .game import GameMode
 from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
 from .live import scene_sample
+from .patterns import BY_NAME as PATTERNS_BY_NAME
+from .patterns import FILTER as PATTERN_FILTER
+from .patterns import PATTERNS, pattern_file
 from .integrations import RemoteIntegration
 from .source import Colorimetry, Segment, UnsupportedSignal, describe, display_mode_for, load_options, video_filter
 from .timing import STARTUP_GRACE, FrameAccount, QueueAverage, source_clock
@@ -137,6 +141,8 @@ class Processor:
         self._props: dict[str, Any] = {}
         self._overlay: str | None = None
         self._scene: dict[str, float] | None = None  # the latest measured peak and average, for Live view
+        self._pattern: str | None = None  # the test pattern asked for
+        self._pattern_shown: str | None = None  # the one mpv is showing
 
         self._errors: deque[dict[str, Any]] = deque(maxlen=20)
         self.remote = RemoteIntegration(config, on_change=self._notify)
@@ -220,6 +226,10 @@ class Processor:
                 "source_clock": self._source_clock(),
             },
             "presets": self.store.state.to_dict(),
+            "pattern": {
+                "active": self._pattern,
+                "available": [{"name": p.name, "label": p.label, "hint": p.hint} for p in PATTERNS],
+            },
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth},
             "integrations": {"uc_remote": self.remote.status()},
@@ -276,6 +286,14 @@ class Processor:
         elif message:
             with contextlib.suppress(MpvError):
                 await self.show_message(message, 2000)
+
+    async def show_pattern(self, name: str | None) -> None:
+        """Shows a test pattern in place of the source, or (None) goes back to the source."""
+        if name is not None and name not in PATTERNS_BY_NAME:
+            raise KeyError(name)
+        self._pattern = name
+        await self._sync_output()
+        self._notify()
 
     async def show_message(self, text: str, duration_ms: int = 3000) -> None:
         client = self._client()
@@ -447,6 +465,7 @@ class Processor:
             self._output_ready = False
             self._loaded_segment = None
             self._loaded_entry = None
+            self._pattern_shown = None
             try:
                 await self._mpv.start()
                 await self._prepare_mpv()
@@ -560,6 +579,14 @@ class Processor:
             client = self._mpv.client
             seg = self._segment
 
+            if self._pattern:
+                await self._load_pattern(client)
+                return
+            if self._pattern_shown:
+                self._pattern_shown = None
+                with contextlib.suppress(MpvError):
+                    await client.command("stop")  # the source comes back below, from a fresh segment
+
             if self._signal is False or seg is None:
                 await self._set_overlay("No signal" if self._signal is False else "Waiting for input")
                 return
@@ -602,6 +629,30 @@ class Processor:
             await self._set_overlay(None)
             log.info("playing segment %d: %s", seg.id, describe(seg, self._colorimetry))
             self._notify()
+
+    async def _load_pattern(self, client) -> None:
+        """Puts the asked-for test pattern on screen, at the display mode's size."""
+        if self._pattern_shown == self._pattern:
+            return
+        size = self._display_mode.partition("@")[0]
+        if not re.fullmatch(r"\d+x\d+", size):
+            size = self.config.output_size or "1920x1080"
+        width, height = (int(n) for n in size.split("x"))
+        path = await asyncio.to_thread(pattern_file, self._pattern, width, height, self.config.run_dir)
+        try:
+            await client.command_named("loadfile", url=str(path), flags="replace",
+                                       options={"vf": PATTERN_FILTER, "image-display-duration": "inf"})
+        except MpvError as exc:
+            self._error("output", f"could not show the test pattern: {exc}")
+            return
+        self._loaded_segment = None
+        self._loaded_entry = None
+        self._pattern_shown = self._pattern
+        await self._set_overlay(None)
+        with contextlib.suppress(MpvError):
+            pattern = PATTERNS_BY_NAME[self._pattern]
+            await client.command("show-text", f"{pattern.label}: {pattern.hint}", 8000)
+        log.info("showing test pattern %s at %s", self._pattern, size)
 
     async def _set_overlay(self, text: str | None) -> None:
         if text == self._overlay or not (self._mpv and self._mpv.client.connected):

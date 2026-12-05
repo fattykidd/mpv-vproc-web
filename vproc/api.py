@@ -53,6 +53,10 @@ class GameModeUpdate(Strict):
     changes: dict[str, bool] = Field(default_factory=dict)
 
 
+class PatternSelect(Strict):
+    name: str | None = Field(max_length=40)
+
+
 class SetupDone(Strict):
     done: bool
 
@@ -228,6 +232,15 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
         return processor.status()["game"]
+
+    @app.put("/api/pattern", dependencies=api)
+    async def show_pattern(body: PatternSelect) -> dict[str, Any]:
+        """Shows a test pattern in place of the source; null goes back to the source."""
+        try:
+            await processor.show_pattern(body.name)
+        except KeyError:
+            raise HTTPException(404, f"no test pattern called {body.name!r}") from None
+        return processor.status()["pattern"]
 
     @app.post("/api/osd", dependencies=api)
     async def osd(body: OsdMessage) -> dict[str, Any]:

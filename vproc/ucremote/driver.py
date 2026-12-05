@@ -82,6 +82,8 @@ class Driver:
             ucapi.Switch(e.GAME_MODE, e.NAMES[e.GAME_MODE],
                          [switch.Features.ON_OFF, switch.Features.TOGGLE], initial[e.GAME_MODE],
                          device_class=switch.DeviceClasses.SWITCH, cmd_handler=self._on_game_mode),
+            ucapi.Select(e.PATTERN, e.NAMES[e.PATTERN], {**initial[e.PATTERN], e.OPTIONS: [], e.CURRENT_OPTION: ""},
+                         cmd_handler=self._on_pattern),
             ucapi.Button(e.SHOW_INFO, e.NAMES[e.SHOW_INFO], cmd_handler=self._on_button),
             ucapi.Button(e.STATS, e.NAMES[e.STATS], cmd_handler=self._on_button),
             ucapi.Button(e.RESTART_OUTPUT, e.NAMES[e.RESTART_OUTPUT], cmd_handler=self._on_button),
@@ -152,6 +154,17 @@ class Driver:
         if not selector:
             return ucapi.StatusCodes.BAD_REQUEST
         return await self._send("PUT", "/api/input", {"device": selector})
+
+    async def _on_pattern(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
+        current = self._sent.get(e.PATTERN, {})
+        options = current.get(e.OPTIONS, [])
+        if cmd_id == select.Commands.SELECT_OPTION:
+            label = (params or {}).get("option")
+        else:
+            label = e.step_option(options, current.get(e.CURRENT_OPTION, ""), cmd_id)
+        if not label or label not in options:
+            return ucapi.StatusCodes.BAD_REQUEST
+        return await self._send("PUT", "/api/pattern", {"name": e.pattern_name(self.bridge.status or {}, label)})
 
     def _switch_target(self, entity_id: str, cmd_id: str) -> bool | None:
         """The state an on/off/toggle command asks for, or None for any other command."""

@@ -180,6 +180,9 @@ class FakeMpv:
             self.stop_reader()
             self.entry += 1
             entry = self.entry
+            if "demuxer-rawvideo-size" not in options:  # an image, e.g. a test pattern: nothing to read
+                self.reader = None
+                return "success", {"playlist_entry_id": entry}
             self.reader = Reader(args["url"], int(options["demuxer-rawvideo-size"]),
                                  lambda reason, frames: self.end_file(entry, reason, frames))
             self.reader.start()
@@ -194,6 +197,10 @@ class FakeMpv:
             return "success", None
         if name in {"show-text", "script-binding"}:
             record(event=name, args=args)
+            return "success", None
+        if name == "stop":
+            record(event="stop")
+            self.stop_reader()
             return "success", None
         if name == "quit":
             self.loop.call_soon(self.done.set)

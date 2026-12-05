@@ -79,6 +79,11 @@ most: the output size (with the refresh rates your display really offers), your 
 the display's gamma, lip sync and the remote. Every step can be skipped, and *Run setup again* in System
 settings brings it back.
 
+**Test patterns.** *Test pattern* under Tools (or the remote's *Test pattern* select) shows a pattern in place
+of the source: black level, white level, a grey ramp, colour bars and a full white field to measure peak
+brightness. They pass through the same processing as a source, like a test disc would, and a note on screen says
+what to look for. Choose *Off* to go back to the source. They work without a source connected too.
+
 **Presets.** Two presets are created to start with:
 * **SDR** for SDR sources.
 * **HDR to SDR** for HDR10 and HLG: `spline` tone mapping, dynamic peak detection (99.995th percentile),
@@ -149,6 +154,7 @@ by default**: while off, nothing is announced on your network and no port is ope
 | Input signal | Sensor | e.g. `2160p23.976 · HDR10 · BT.2020 · 4:2:2 10-bit`, or `No signal` |
 | Output mode | Sensor | e.g. `3840x2160 @ 23.976 Hz` |
 | Auto preset by signal | Switch | Turns automatic SDR/HDR preset switching on or off |
+| Test pattern | Select | Shows a test pattern, or *Off* for the source |
 | Game mode | Switch | Turns game mode on or off. Put *on* in your game activities' start sequence and *off* in the others |
 | Show signal info | Button | Shows the input signal on screen for 5 seconds |
 | Stats overlay | Button | Toggles mpv's statistics overlay |
@@ -177,6 +183,7 @@ set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 | PUT | `/api/auto-switch` | `{"auto": {"hdr10": "Night"}, "enabled": true}` |
 | GET | `/api/setup` | Whether the first-run setup is done, and the display's modes by size |
 | PUT | `/api/setup` | `{"done": true}` |
+| PUT | `/api/pattern` | `{"name": "black"}` shows a test pattern (`black`, `white`, `ramp`, `bars`, `white-field`); `{"name": null}` goes back to the source |
 | PUT | `/api/game-mode` | `{"on": true}`, and/or `{"changes": {"no_deband": false}}` to choose what it changes |
 | POST | `/api/osd` | `{"message": "...", "duration_ms": 3000}` |
 | POST | `/api/stats-overlay` | `{"page": null}` toggles mpv's stats overlay |

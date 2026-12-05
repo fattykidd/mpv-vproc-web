@@ -24,6 +24,9 @@ LIPSYNC = "lipsync_offset"
 LIPSYNC_UP = "lipsync_offset_up"
 LIPSYNC_DOWN = "lipsync_offset_down"
 GAME_MODE = "game_mode"
+PATTERN = "test_pattern"
+
+PATTERN_OFF = "Off"
 
 LIPSYNC_STEP = 10  # ms per button press
 
@@ -42,6 +45,7 @@ NAMES: dict[str, str] = {
     LIPSYNC_UP: f"Lip-sync offset +{LIPSYNC_STEP} ms",
     LIPSYNC_DOWN: f"Lip-sync offset −{LIPSYNC_STEP} ms",
     GAME_MODE: "Game mode",
+    PATTERN: "Test pattern",
 }
 
 # Attribute keys and state values, as the Integration API spells them.
@@ -84,6 +88,26 @@ def input_selector(status: dict[str, Any], name: str) -> str | None:
     for device in capture_inputs(status):
         if device["name"] == name:
             return spec_for(device)
+    return None
+
+
+def pattern_labels(status: dict[str, Any]) -> list[str]:
+    return [p["label"] for p in (status.get("pattern") or {}).get("available", [])]
+
+
+def current_pattern(status: dict[str, Any]) -> str:
+    pattern = status.get("pattern") or {}
+    for p in pattern.get("available", []):
+        if p["name"] == pattern.get("active"):
+            return p["label"]
+    return PATTERN_OFF
+
+
+def pattern_name(status: dict[str, Any], label: str) -> str | None:
+    """The API name for a pattern label; None for Off."""
+    for p in (status.get("pattern") or {}).get("available", []):
+        if p["label"] == label:
+            return p["name"]
     return None
 
 
@@ -141,6 +165,7 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
             LATENCY: {STATE: UNAVAILABLE},
             LIPSYNC: {STATE: UNAVAILABLE},
             GAME_MODE: {STATE: UNAVAILABLE},
+            PATTERN: {STATE: UNAVAILABLE},
         }
     presets = status.get("presets") or {}
     return {
@@ -161,6 +186,7 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
         LATENCY: {STATE: ON, VALUE: latency_text(status)},
         LIPSYNC: {STATE: ON, VALUE: lipsync_text(status)},
         GAME_MODE: {STATE: ON if (status.get("game") or {}).get("on") else OFF},
+        PATTERN: {STATE: ON, OPTIONS: [PATTERN_OFF, *pattern_labels(status)], CURRENT_OPTION: current_pattern(status)},
     }
 
 

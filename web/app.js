@@ -232,6 +232,7 @@ function renderStatus(s) {
   renderInputs(cap);
   renderPresets(s.presets);
   renderLive(s);
+  if (s.pattern) renderPattern(s.pattern);
   if (s.game) renderGame(s.game);
   renderIntegrations(s.integrations || {});
 }
@@ -340,6 +341,22 @@ function drawLive(canvas, points, now, displayPeak, sourcePeak) {
   line("peak", "--accent", 2);
 }
 
+// ------------------------------------------------------------------ test patterns
+
+const PATTERN_INTRO = "Shows a pattern in place of the source, through the same processing, to set up your "
+  + "display: black and white level, gamma, colour, and a white field to measure peak brightness.";
+
+function renderPattern(pattern) {
+  const select = $("#pattern-select");
+  if (select.options.length !== pattern.available.length + 1) {
+    select.replaceChildren(el("option", { value: "", textContent: "Off" }),
+      ...pattern.available.map((p) => el("option", { value: p.name, textContent: p.label })));
+  }
+  if (document.activeElement !== select) select.value = pattern.active ?? "";
+  const active = pattern.available.find((p) => p.name === pattern.active);
+  $("#pattern-hint").textContent = active ? active.hint : PATTERN_INTRO;
+}
+
 // ------------------------------------------------------------------ game mode
 
 function renderGame(game) {
@@ -420,6 +437,10 @@ function bindInputs() {
 }
 
 function bindIntegrations() {
+  const pattern = $("#pattern-select");
+  pattern.addEventListener("change", () =>
+    run(() => api("PUT", "/api/pattern", { name: pattern.value || null })));
+
   const curve = $("#live-curve");
   curve.addEventListener("click", () => run(() =>
     api("PATCH", "/api/settings", { values: { "tone-mapping-visualize": !curve.dataset.on } })));

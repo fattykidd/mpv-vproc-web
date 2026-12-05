@@ -612,3 +612,35 @@ def test_display_modes_are_grouped_by_size(tmp_path, monkeypatch):
     assert h.processor.display_modes() == {
         "4096x2160": [24.0], "3840x2160": [23.976, 59.94], "1920x1080": [60.0],
     }
+
+
+def test_test_pattern_replaces_the_source_and_gives_it_back(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+    loads = lambda: h.entries(event="loadfile")  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            await h.processor.show_pattern("black")
+            shown = loads()[-1]
+            assert shown["url"].endswith("patterns/black-3840x2160.png")
+            assert shown["options"]["vf"] == "format=primaries=bt.709:gamma=bt.1886"
+            assert h.processor.status()["pattern"]["active"] == "black"
+            assert not h.processor.status()["output"]["playing"]
+            assert h.entries(event="show-text")
+
+            # New frames from the source don't take the screen back while the pattern is up.
+            count = len(loads())
+            await asyncio.sleep(0.5)
+            assert len(loads()) == count
+
+            await h.processor.show_pattern(None)
+            await h.until(lambda: h.processor.status()["output"]["playing"], what="the source back")
+            assert "rawvideo" in str(loads()[-1]["options"])
+            with pytest.raises(KeyError):
+                await h.processor.show_pattern("nope")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
