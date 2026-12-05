@@ -646,3 +646,27 @@ def test_test_pattern_replaces_the_source_and_gives_it_back(tmp_path, monkeypatc
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_a_preset_lut_reaches_mpv_as_its_file(tmp_path, monkeypatch):
+    from test_luts import cube
+
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            h.processor.luts.save("cal.cube", cube(2))
+            await h.processor.update_settings({"target-lut": "cal.cube"})
+            sent = h.entries(event="set", name="target-lut")[-1]["value"]
+            assert sent == str(tmp_path / "data" / "luts" / "cal.cube")
+
+            # A LUT that isn't there is left out, with a problem reported, rather than breaking the picture.
+            await h.processor.update_settings({"target-lut": "gone.cube"})
+            assert h.entries(event="set", name="target-lut")[-1]["value"] == ""
+            assert any("gone.cube" in e["message"] for e in h.processor.status()["errors"])
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

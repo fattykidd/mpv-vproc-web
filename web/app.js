@@ -58,6 +58,8 @@ const state = {
   controls: new Map(),   // option name -> { row, set(value) }
   simple: null,          // the Simple controls and mpv's defaults, from /api/simple
   simpleRows: [],        // { row, group, set(values) }
+  luts: [],              // uploaded display LUTs
+  lutControls: [],       // refreshers for the LUT menus, after an upload or delete
   tab: localStorage.getItem("vproc-tab") || null,
   presetsKey: "",
   gameKey: "",           // so the game-mode markers are redrawn after the settings are rebuilt
@@ -615,6 +617,65 @@ function toggleControl(opt) {
   return { node: el("div", { className: "control" }, label), set(value) { input.checked = value === true; } };
 }
 
+// A preset's display LUT: one of the uploaded .cube files, or none; with upload and delete.
+function lutControl(opt) {
+  const select = el("select", { "aria-label": opt.label });
+  const file = el("input", { type: "file", accept: ".cube", hidden: true });
+  const upload = el("button", { type: "button", className: "ghost small", textContent: "Upload…" });
+  const remove = el("button", { type: "button", className: "ghost small danger", textContent: "Delete" });
+  let current = "";
+
+  const fill = () => {
+    select.replaceChildren(el("option", { value: "", textContent: "None" }),
+      ...state.luts.map((name) => el("option", { value: name, textContent: name })));
+    if (current && !state.luts.includes(current)) {
+      select.append(el("option", { value: current, textContent: `${current} (missing)` }));
+    }
+    select.value = current;
+    remove.disabled = !current || !state.luts.includes(current);
+  };
+  state.lutControls.push(fill);
+
+  select.addEventListener("change", () => sendSetting(opt.name, select.value));
+  upload.addEventListener("click", () => file.click());
+  file.addEventListener("change", () => run(async () => {
+    const chosen = file.files[0];
+    file.value = "";
+    if (!chosen) return;
+    const result = await sendFile("PUT", `/api/luts/${encodeURIComponent(chosen.name)}`, chosen);
+    setLuts(result.luts);
+    await sendSetting(opt.name, chosen.name);
+    toast(`Uploaded ${chosen.name} (${result.size}-point LUT)`);
+  }));
+  remove.addEventListener("click", async () => {
+    if (!(await ask(`Delete the LUT ${current}?`, { input: false, ok: "Delete" }))) return;
+    run(async () => setLuts((await api("DELETE", `/api/luts/${encodeURIComponent(current)}`)).luts), "LUT deleted");
+  });
+
+  return {
+    node: el("div", { className: "control" }, select, upload, remove, file),
+    set(value) {
+      current = value ?? "";
+      if (document.activeElement !== select) fill();
+    },
+  };
+}
+
+function setLuts(names) {
+  state.luts = names;
+  for (const fill of state.lutControls) fill();
+}
+
+// Sends a file as the request body, e.g. an uploaded LUT.
+async function sendFile(method, path, file) {
+  const headers = { "Content-Type": "application/octet-stream" };
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  const res = await fetch(path, { method, headers, body: file });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `${res.status} ${res.statusText}`);
+  return data;
+}
+
 // ------------------------------------------------------------------ simple controls
 
 const SIMPLE_TAB = "Simple";
@@ -710,6 +771,7 @@ function buildSettings() {
 
   panel.replaceChildren();
   state.gameKey = "";
+  state.lutControls = [];
   state.simpleRows = (state.simple?.controls || []).map(simpleRow);
   if (state.simpleRows.length) {
     panel.append(...state.simpleRows.map((r) => r.row));
@@ -721,7 +783,8 @@ function buildSettings() {
   for (const opt of state.schema) {
     const row = el("div", { className: "setting" });
     const control = opt.kind === "number" ? numberControl(opt, row)
-      : opt.kind === "toggle" ? toggleControl(opt) : choiceControl(opt);
+      : opt.kind === "toggle" ? toggleControl(opt)
+        : opt.kind === "lut" ? lutControl(opt) : choiceControl(opt);
     const reset = el("button", { type: "button", className: "ghost small reset", textContent: "Reset", title: "Use mpv's default" });
     reset.addEventListener("click", () => run(() => api("DELETE", `/api/settings/${encodeURIComponent(opt.name)}`)));
     row.append(
@@ -884,6 +947,7 @@ async function init() {
   try {
     state.schema = await api("GET", "/api/schema");
     await loadSimple();
+    state.luts = (await api("GET", "/api/luts").catch(() => ({ luts: [] }))).luts;
     buildSettings();
     renderStatus(await api("GET", "/api/status"));
   } catch (err) {

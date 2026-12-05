@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .config import OFFSET_MAX, OFFSET_MIN, Config, ConfigError
 from .diagnostics import build_bundle, bundle_name, find_grab, keep_recent_log, list_grabs
+from .luts import MAX_BYTES as MAX_LUT_BYTES
 from .mpv import MpvError
 from .processor import Processor
 from .service_settings import LIVE, ServiceSettings
@@ -241,6 +242,33 @@ def create_app(
         except KeyError:
             raise HTTPException(404, f"no test pattern called {body.name!r}") from None
         return processor.status()["pattern"]
+
+    @app.get("/api/luts", dependencies=api)
+    async def list_luts() -> dict[str, Any]:
+        return {"luts": processor.luts.names()}
+
+    @app.put("/api/luts/{name}", dependencies=api)
+    async def upload_lut(name: str, request: Request) -> dict[str, Any]:
+        """Keeps an uploaded .cube 3D LUT (the request body is the file), replacing one of the same name."""
+        if int(request.headers.get("content-length") or 0) > MAX_LUT_BYTES:
+            raise HTTPException(413, "the LUT is too large")
+        try:
+            size = processor.luts.save(name, await request.body())
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        await processor.lut_changed(name)
+        return {"name": name, "size": size, "luts": processor.luts.names()}
+
+    @app.delete("/api/luts/{name}", dependencies=api)
+    async def delete_lut(name: str) -> dict[str, Any]:
+        users = [preset for preset, values in store.state.presets.items() if values.get("target-lut") == name]
+        if users:
+            raise HTTPException(409, f"{name} is used by {', '.join(users)}; choose another LUT there first")
+        try:
+            processor.luts.delete(name)
+        except KeyError:
+            raise HTTPException(404, f"no LUT called {name!r}") from None
+        return {"luts": processor.luts.names()}
 
     @app.post("/api/osd", dependencies=api)
     async def osd(body: OsdMessage) -> dict[str, Any]:

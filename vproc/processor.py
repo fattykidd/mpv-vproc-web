@@ -28,6 +28,7 @@ from .diagnostics import GRAB_KINDS, grab_path, prune_grabs
 from .game import GameMode
 from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
+from .luts import LutStore
 from .live import scene_sample
 from .patterns import BY_NAME as PATTERNS_BY_NAME
 from .patterns import LOAD_OPTIONS as PATTERN_OPTIONS
@@ -121,6 +122,7 @@ class Processor:
         self._lipsync_done = False
         self.inputs = InputChoice(config.data_dir / "input.json", config.device)
         self.game = GameMode(config.data_dir / "game.json")
+        self.luts = LutStore(config.data_dir / "luts")
         self._capture_wake = asyncio.Event()  # cuts a retry wait short when the input changes
 
         # Output state.
@@ -456,7 +458,7 @@ class Processor:
                     drm_connector=self.config.drm_connector,
                     log_level=self.config.mpv_log_level,
                     swapchain_depth=depth,
-                    options={name: to_mpv(name, value) for name, value in self._target_values().items()},
+                    options={name: self._mpv_value(name, value) for name, value in self._target_values().items()},
                     extra_args=self.config.mpv_extra_args,
                 ),
                 self.config.mpv_socket,
@@ -531,6 +533,26 @@ class Processor:
         self._applied = self._target_values()
         self._overlay = None
 
+    def _mpv_value(self, name: str, value: Value) -> Any:
+        """A setting as mpv takes it. A 3D LUT name becomes its file; a missing one is left out,
+        so the picture still comes up."""
+        if name != "target-lut":
+            return to_mpv(name, value)
+        if not value:
+            return ""
+        path = self.luts.path(str(value))
+        if path is None:
+            self._error("settings", f"the 3D LUT {value} isn't uploaded; showing the picture without it")
+            return ""
+        return str(path)
+
+    async def lut_changed(self, name: str) -> None:
+        """Reloads a LUT that was just replaced, if the picture is using it."""
+        if self._applied.get("target-lut") == name and self._mpv and self._mpv.client.connected:
+            with contextlib.suppress(MpvError):
+                await self._mpv.client.set("target-lut", "")
+                await self._mpv.client.set("target-lut", self._mpv_value("target-lut", name))
+
     def _target_values(self) -> dict[str, Value]:
         """The active preset's values, with game mode's changes over them while it's on."""
         return {**self.store.values(), **self.game.overrides()}
@@ -551,7 +573,7 @@ class Processor:
         failed = []
         for name, value in changes.items():
             try:
-                await self._mpv.client.set(name, to_mpv(name, value))
+                await self._mpv.client.set(name, self._mpv_value(name, value))
             except MpvError as exc:
                 failed.append(f"{name}: {exc}")
         self._applied = target

@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Display 3D LUT per preset** (Display tab): upload calibration LUTs (`.cube`, 3D) from the web page and choose
+  one for each preset; mpv applies it as the last step. Uploads are checked before they're kept, a preset's LUT
+  can't be deleted while it's in use, and a missing one is skipped with a warning instead of blanking the
+  picture. `GET /api/luts`, `PUT`/`DELETE /api/luts/{name}`.
 - **Test patterns** (Tools, and a *Test pattern* select on the Unfolded Circle Remote): black level, white
   level, grey ramp, 75 % colour bars and a full white field, shown in place of the source and processed like
   one, with a note on screen saying what to look for. They work with no source connected. `PUT /api/pattern`.

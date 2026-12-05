@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .luts import NAME as LUT_NAME
 from .source import SIGNAL_KINDS
 
 log = logging.getLogger("vproc.settings")
@@ -36,7 +37,7 @@ class Option:
     name: str
     label: str
     group: str
-    kind: str  # choice | number | toggle
+    kind: str  # choice | number | toggle | lut (the name of an uploaded 3D LUT, or "" for none)
     help: str = ""
     choices: tuple[str, ...] = ()
     minimum: float | None = None
@@ -52,6 +53,11 @@ class Option:
             if isinstance(value, str) and value.lower() in {"yes", "no", "true", "false"}:
                 return value.lower() in {"yes", "true"}
             raise ValueError(f"{self.name} must be true or false")
+
+        if self.kind == "lut":
+            if isinstance(value, str) and (value == "" or LUT_NAME.fullmatch(value)):
+                return value
+            raise ValueError(f"{self.name} must be the name of an uploaded .cube LUT, or empty for none")
 
         if self.kind == "choice":
             if isinstance(value, str) and value in self.choices:
@@ -174,6 +180,12 @@ SCHEMA: tuple[Option, ...] = (
            "Gamma the screen is calibrated to (bt.1886 or gamma2.4 for projectors).", choices=_TRANSFERS,
            about=("bt.1886 suits most projectors and dark rooms; gamma2.4 is close to it; gamma2.2 or srgb suit "
                   "brighter rooms.")),
+    Option("target-lut", "Display 3D LUT", "Display", "lut",
+           "A calibration LUT for your display, applied last. Upload .cube files here.",
+           about=("A 3D LUT (.cube) from calibration software, applied as the very last step, after the picture "
+                  "is encoded for Display primaries and Display transfer. Make it for the same primaries and "
+                  "gamma as this preset's Display settings, in the display mode you watch in. Each preset can "
+                  "use its own, so an SDR and an HDR preset can each have the right one.")),
     Option("dither-depth", "Dither depth", "Display", "choice", choices=("auto", "no", "8", "10"),
            help="Bit depth to dither to; auto uses the output's depth.",
            about=("Dithering hides banding when the picture is reduced to the output's bit depth. auto picks the "

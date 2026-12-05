@@ -79,6 +79,12 @@ most: the output size (with the refresh rates your display really offers), your 
 the display's gamma, lip sync and the remote. Every step can be skipped, and *Run setup again* in System
 settings brings it back.
 
+**Calibration LUTs.** If you calibrate your display with a meter, upload the 3D LUT (`.cube`) your
+calibration software makes under *Display → Display 3D LUT*, and choose it for the preset. It's applied as the
+very last step, so make it for the same primaries and gamma as the preset's *Display* settings. Each preset can
+have its own: an SDR and an HDR preset, or one per projector mode. LUTs are kept in the data volume's `luts`
+folder; a file is checked before it's kept, and one that goes missing is skipped rather than blanking the picture.
+
 **Test patterns.** *Test pattern* under Tools (or the remote's *Test pattern* select) shows a pattern in place
 of the source: black level, white level, a grey ramp, colour bars and a full white field to measure peak
 brightness. They pass through the same processing as a source, like a test disc would, and a note on screen says
@@ -183,6 +189,9 @@ set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 | PUT | `/api/auto-switch` | `{"auto": {"hdr10": "Night"}, "enabled": true}` |
 | GET | `/api/setup` | Whether the first-run setup is done, and the display's modes by size |
 | PUT | `/api/setup` | `{"done": true}` |
+| GET | `/api/luts` | The uploaded 3D LUTs |
+| PUT | `/api/luts/{name}` | Uploads a `.cube` 3D LUT; the request body is the file |
+| DELETE | `/api/luts/{name}` | Deletes a LUT no preset uses |
 | PUT | `/api/pattern` | `{"name": "black"}` shows a test pattern (`black`, `white`, `ramp`, `bars`, `white-field`); `{"name": null}` goes back to the source |
 | PUT | `/api/game-mode` | `{"on": true}`, and/or `{"changes": {"no_deband": false}}` to choose what it changes |
 | POST | `/api/osd` | `{"message": "...", "duration_ms": 3000}` |

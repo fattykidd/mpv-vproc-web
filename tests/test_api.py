@@ -223,3 +223,21 @@ def test_setup_is_offered_until_done(client, tmp_path):
     assert client.put("/api/setup", json={"done": True}).json() == {"done": True}
     assert client.get("/api/setup").json()["done"] is True
     assert json.loads((tmp_path / "data" / "setup.json").read_text()) == {"done": True}
+
+
+def test_luts_upload_use_and_delete(client):
+    from test_luts import cube
+
+    assert client.get("/api/luts").json() == {"luts": []}
+    r = client.put("/api/luts/Projector%20SDR.cube", content=cube(3))
+    assert r.status_code == 200, r.text
+    assert r.json()["size"] == 3 and r.json()["luts"] == ["Projector SDR.cube"]
+    assert client.put("/api/luts/bad.cube", content=b"not a lut").status_code == 400
+    assert client.put("/api/luts/evil.txt", content=cube(2)).status_code == 400
+
+    # A preset uses it; it can't be deleted while it does.
+    assert client.patch("/api/settings", json={"values": {"target-lut": "Projector SDR.cube"}}).status_code == 200
+    assert client.delete("/api/luts/Projector%20SDR.cube").status_code == 409
+    assert client.patch("/api/settings", json={"values": {"target-lut": ""}}).status_code == 200
+    assert client.delete("/api/luts/Projector%20SDR.cube").json() == {"luts": []}
+    assert client.delete("/api/luts/Projector%20SDR.cube").status_code == 404
