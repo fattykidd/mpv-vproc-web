@@ -203,3 +203,14 @@ def test_simple_controls_follow_the_screen(client):
     assert client.patch("/api/settings", json={"values": step}).status_code == 200
     preset = client.get("/api/presets").json()
     assert preset["presets"][preset["active"]]["hdr-contrast-recovery"] == step["hdr-contrast-recovery"]
+
+
+def test_game_mode(client):
+    game = client.get("/api/status").json()["game"]
+    assert not game["on"] and game["overrides"] == {}
+    r = client.put("/api/game-mode", json={"on": True, "changes": {"no_deband": False}})
+    assert r.status_code == 200, r.text
+    assert r.json()["on"] and "deband" not in r.json()["overrides"]
+    assert r.json()["overrides"]["glsl-shaders"] == "off"
+    assert client.put("/api/game-mode", json={"changes": {"turbo": True}}).status_code == 400
+    assert client.put("/api/game-mode", json={"on": False}).json()["overrides"] == {}

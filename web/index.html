@@ -68,6 +68,26 @@
       <p class="hint">Changes apply live and are saved to the active preset.</p>
     </section>
 
+    <section class="panel game" aria-label="Game mode">
+      <div class="integration">
+        <div>
+          <div class="panel-label">Game mode</div>
+          <div class="help">Less delay for games. Turn it on here, or from your remote's game activities. It lays the
+            changes below over the active preset and never edits the preset itself, so turning it off puts your
+            picture back exactly.</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="game-enabled">
+          <span class="track" aria-hidden="true"></span>
+          <span id="game-state">Off</span>
+        </label>
+      </div>
+      <details class="game-changes">
+        <summary>What game mode changes</summary>
+        <div id="game-changes"></div>
+      </details>
+    </section>
+
     <nav class="tabs" id="tabs" role="tablist"></nav>
     <section class="panel settings" id="settings" role="tabpanel"></section>
 

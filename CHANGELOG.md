@@ -14,6 +14,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Game mode**: a switch, in the web page and as a switch on the Unfolded Circle Remote, for less delay in games.
+  It renders one frame ahead, uses lighter scaling, skips the chroma shader and debanding, and makes HDR
+  brightness follow the picture quickly; each of these can be turned off. It lays its changes over the active
+  preset without editing it, and is remembered across restarts. Switching it restarts the output (about a second
+  of black), since render-ahead is fixed when the output starts. `PUT /api/game-mode`.
 - **Simple controls**: a new first tab with six sliders, *Brightness*, *Highlights*, *Shadows*, *Punch*, *Colour*
   and *Adaptation*, for tuning without knowing the tone-mapping settings. Each slider position sets one or more
   of the detailed settings (hovering over a slider's name shows which, and what the steps do), so the two

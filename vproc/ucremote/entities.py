@@ -23,6 +23,7 @@ LATENCY = "processing_latency"
 LIPSYNC = "lipsync_offset"
 LIPSYNC_UP = "lipsync_offset_up"
 LIPSYNC_DOWN = "lipsync_offset_down"
+GAME_MODE = "game_mode"
 
 LIPSYNC_STEP = 10  # ms per button press
 
@@ -40,6 +41,7 @@ NAMES: dict[str, str] = {
     LIPSYNC: "Lip-sync offset",
     LIPSYNC_UP: f"Lip-sync offset +{LIPSYNC_STEP} ms",
     LIPSYNC_DOWN: f"Lip-sync offset −{LIPSYNC_STEP} ms",
+    GAME_MODE: "Game mode",
 }
 
 # Attribute keys and state values, as the Integration API spells them.
@@ -138,6 +140,7 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
             DROPPED: {STATE: UNAVAILABLE},
             LATENCY: {STATE: UNAVAILABLE},
             LIPSYNC: {STATE: UNAVAILABLE},
+            GAME_MODE: {STATE: UNAVAILABLE},
         }
     presets = status.get("presets") or {}
     return {
@@ -157,6 +160,7 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
         DROPPED: {STATE: ON, VALUE: frames_text(status)},
         LATENCY: {STATE: ON, VALUE: latency_text(status)},
         LIPSYNC: {STATE: ON, VALUE: lipsync_text(status)},
+        GAME_MODE: {STATE: ON if (status.get("game") or {}).get("on") else OFF},
     }
 
 

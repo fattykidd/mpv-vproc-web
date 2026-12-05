@@ -24,6 +24,7 @@ from .settings import OPTIONS, PresetStore, Value, to_mpv
 from .displays import DisplayMode, find_mode, probe_vulkan_modes
 from .ddc import DdcBus, is_real_device, link_locked
 from .diagnostics import GRAB_KINDS, grab_path, prune_grabs
+from .game import GameMode
 from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
 from .integrations import RemoteIntegration
@@ -112,6 +113,7 @@ class Processor:
         self._lipsync_since = 0.0
         self._lipsync_done = False
         self.inputs = InputChoice(config.data_dir / "input.json", config.device)
+        self.game = GameMode(config.data_dir / "game.json")
         self._capture_wake = asyncio.Event()  # cuts a retry wait short when the input changes
 
         # Output state.
@@ -120,6 +122,8 @@ class Processor:
         self._bad_modes: set[str] = set()
         self._near_modes: set[str] = set()  # modes stood in for by a nearby rate (reported once each)
         self._display_mode = self._home_mode
+        self._swapchain_depth = config.swapchain_depth  # what the running mpv was started with
+        self._message_after_restart: str | None = None
         self._given_upto = 0  # highest segment id handed to an mpv reader
         self._loaded_segment: int | None = None
         self._loaded_entry: int | None = None
@@ -210,6 +214,8 @@ class Processor:
                 "source_clock": self._source_clock(),
             },
             "presets": self.store.state.to_dict(),
+            "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
+                     "render_ahead": self._swapchain_depth},
             "integrations": {"uc_remote": self.remote.status()},
             "errors": list(self._errors),
         }
@@ -251,6 +257,19 @@ class Processor:
         """Call after creating/renaming/deleting presets through the store."""
         await self._apply_settings()
         self._persist()
+
+    async def set_game_mode(self, on: bool | None = None, changes: dict[str, bool] | None = None) -> None:
+        """Turns game mode on or off, or changes what it does, and applies it straight away."""
+        was_on = self.game.on
+        self.game.update(on, changes)
+        await self._apply_settings()
+        message = ("Game mode on" if self.game.on else "Game mode off") if self.game.on != was_on else None
+        if self._mpv and self.game.swapchain_depth(self.config.swapchain_depth) != self._swapchain_depth:
+            self._message_after_restart = message  # shown once the new output is up
+            await self.restart_output()  # render-ahead is fixed when mpv starts
+        elif message:
+            with contextlib.suppress(MpvError):
+                await self.show_message(message, 2000)
 
     async def show_message(self, text: str, duration_ms: int = 3000) -> None:
         client = self._client()
@@ -386,6 +405,7 @@ class Processor:
                         self._reject_mode(mode)
                         continue
                     self._error("output", f"the display has no {mode} mode (VPROC_DISPLAY_MODE); using its default")
+            depth = self.game.swapchain_depth(self.config.swapchain_depth)
             self._mpv = MpvProcess(
                 build_args(
                     mpv_bin=self.config.mpv_bin,
@@ -399,8 +419,8 @@ class Processor:
                     drm_device=self.config.drm_device,
                     drm_connector=self.config.drm_connector,
                     log_level=self.config.mpv_log_level,
-                    swapchain_depth=self.config.swapchain_depth,
-                    options={name: to_mpv(name, value) for name, value in self.store.values().items()},
+                    swapchain_depth=depth,
+                    options={name: to_mpv(name, value) for name, value in self._target_values().items()},
                     extra_args=self.config.mpv_extra_args,
                 ),
                 self.config.mpv_socket,
@@ -425,11 +445,16 @@ class Processor:
                 continue
 
             self._display_mode = mode
+            self._swapchain_depth = depth
             self._output_ready = True
             self._output_since = time.monotonic()
             backoff.mark_started()
             self._notify()
             await self._sync_output()
+            if self._message_after_restart:
+                with contextlib.suppress(MpvError):
+                    await self.show_message(self._message_after_restart, 2000)
+                self._message_after_restart = None
 
             code = await self._mpv.wait()
             self._output_ready = False
@@ -466,12 +491,16 @@ class Processor:
                         raise
                     log.warning("this mpv has no %s option; it can't be reset to a default", name)
             self._defaults = defaults
-        self._applied = self.store.values()
+        self._applied = self._target_values()
         self._overlay = None
 
+    def _target_values(self) -> dict[str, Value]:
+        """The active preset's values, with game mode's changes over them while it's on."""
+        return {**self.store.values(), **self.game.overrides()}
+
     async def _apply_settings(self) -> None:
-        """Brings mpv's options in line with the active preset."""
-        target = self.store.values()
+        """Brings mpv's options in line with the active preset (and game mode)."""
+        target = self._target_values()
         changes: dict[str, Any] = {}
         for name in set(target) | set(self._applied):
             value = target.get(name, self._defaults.get(name))
@@ -702,7 +731,7 @@ class Processor:
             queued = self._capture_stats.get("queue", 0)
         latency = frame_ms * (1 + queued) + refresh_ms
         if display_fps and display_fps <= segment.output_rate * (1 + RATE_MATCH):
-            latency += refresh_ms * self.config.swapchain_depth
+            latency += refresh_ms * self._swapchain_depth
         return round(latency)
 
     def _playback_settled(self) -> bool:

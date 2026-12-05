@@ -136,6 +136,15 @@ button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--a
 .integration .name { font-weight: 550; }
 .integration .help { color: var(--muted); font-size: 13px; margin-top: 2px; max-width: 60ch; }
 .integration .error-text { color: var(--bad); }
+
+.game-changes { margin-top: 12px; }
+.game-changes summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.game-change { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.game-change:last-child { border-bottom: 0; }
+.game-change input { margin-top: 3px; }
+.game-change .name { display: block; font-weight: 550; }
+.game-change .help { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; max-width: 75ch; }
+.setting.game-override .name::after { content: " · game mode"; color: var(--accent); font-weight: 400; font-size: 13px; }
 #uc-remote-state { min-width: 9ch; font-size: 14px; }
 
 .tools { display: grid; gap: 12px; }

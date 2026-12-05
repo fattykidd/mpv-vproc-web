@@ -60,6 +60,7 @@ const state = {
   simpleRows: [],        // { row, group, set(values) }
   tab: localStorage.getItem("vproc-tab") || null,
   presetsKey: "",
+  gameKey: "",           // so the game-mode markers are redrawn after the settings are rebuilt
   inputsKey: "",
 };
 
@@ -229,7 +230,37 @@ function renderStatus(s) {
 
   renderInputs(cap);
   renderPresets(s.presets);
+  if (s.game) renderGame(s.game);
   renderIntegrations(s.integrations || {});
+}
+
+// ------------------------------------------------------------------ game mode
+
+function renderGame(game) {
+  const key = JSON.stringify(game);
+  if (key === state.gameKey) return;
+  state.gameKey = key;
+
+  const toggle = $("#game-enabled");
+  if (!toggle.disabled) toggle.checked = game.on;
+  $("#game-state").textContent = !game.on ? "Off"
+    : `On · render-ahead ${game.render_ahead} frame${game.render_ahead === 1 ? "" : "s"}`;
+
+  $("#game-changes").replaceChildren(...game.changes.map((change) => {
+    const box = el("input", { type: "checkbox", checked: change.enabled });
+    box.addEventListener("change", () =>
+      run(() => api("PUT", "/api/game-mode", { changes: { [change.key]: box.checked } })));
+    return el("label", { className: "game-change" }, box,
+      el("span", {}, el("span", { className: "name", textContent: change.label }),
+        el("span", { className: "help", textContent: change.help })));
+  }));
+
+  // Settings game mode is overriding are marked, so a value that doesn't seem to apply makes sense.
+  for (const [name, { row }] of state.controls) {
+    const value = game.overrides[name];
+    row.classList.toggle("game-override", value !== undefined);
+    row.title = value !== undefined ? `Game mode is using ${value === false ? "off" : value} for this` : "";
+  }
 }
 
 function sourceClockText(clock) {
@@ -283,6 +314,21 @@ function bindInputs() {
 }
 
 function bindIntegrations() {
+  const game = $("#game-enabled");
+  game.addEventListener("change", async () => {
+    const on = game.checked;
+    game.disabled = true;
+    try {
+      await api("PUT", "/api/game-mode", { on });
+      toast(on ? "Game mode on" : "Game mode off");
+    } catch (err) {
+      game.checked = !on;
+      toast(err.message, true);
+    } finally {
+      game.disabled = false;
+    }
+  });
+
   const toggle = $("#uc-remote-enabled");
   toggle.addEventListener("change", async () => {
     const enabled = toggle.checked;
@@ -532,6 +578,7 @@ function buildSettings() {
   }));
 
   panel.replaceChildren();
+  state.gameKey = "";
   state.simpleRows = (state.simple?.controls || []).map(simpleRow);
   if (state.simpleRows.length) {
     panel.append(...state.simpleRows.map((r) => r.row));

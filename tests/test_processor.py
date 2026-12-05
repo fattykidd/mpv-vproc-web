@@ -548,3 +548,39 @@ def test_sends_the_settled_delay_once_per_signal(tmp_path, monkeypatch):
         run(scenario())
     finally:
         avp.close()
+
+
+def test_game_mode_lays_over_the_preset_and_restarts_for_render_ahead(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+    starts = lambda: h.entries(event="start")  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            assert starts()[-1]["options"]["swapchain-depth"] == "2"
+            preset = h.processor.store.values()
+            before = len(starts())  # mpv has already restarted once, into the source's refresh rate
+
+            await h.processor.set_game_mode(on=True)
+            assert h.entries(event="set", name="deband", value=False)
+            assert h.entries(event="set", name="hdr-peak-decay-rate", value=5.0)
+            # Render-ahead is fixed when mpv starts, so the output restarts with 1, then says so.
+            await h.until(lambda: len(starts()) == before + 1, what="the output restart")
+            await h.until(lambda: h.entries(event="show-text"), what="the game mode message")
+            assert starts()[-1]["options"]["swapchain-depth"] == "1"
+            await h.until(lambda: h.processor.status()["game"]["render_ahead"] == 1, what="render-ahead 1")
+            assert h.processor.store.values() == preset  # the preset itself is untouched
+
+            # A change that leaves render-ahead alone applies live, without a restart.
+            await h.processor.set_game_mode(changes={"no_deband": False})
+            assert len(starts()) == before + 1
+
+            await h.processor.set_game_mode(on=False)
+            await h.until(lambda: len(starts()) == before + 2, what="the restart back to 2")
+            assert starts()[-1]["options"]["swapchain-depth"] == "2"
+            assert h.processor.status()["game"]["overrides"] == {}
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

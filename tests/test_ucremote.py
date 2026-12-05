@@ -25,6 +25,8 @@ def test_attributes_for_status():
     assert attrs[e.INPUT]["value"].startswith("2160p23.976 · HDR10")
     assert attrs[e.OUTPUT]["value"] == "3840x2160 @ 23.976 Hz"
     assert attrs[e.AUTO_SWITCH] == {"state": "ON"}
+    assert attrs[e.GAME_MODE] == {"state": "OFF"}
+    assert e.attributes_for({**STATUS, "game": {"on": True}})[e.GAME_MODE] == {"state": "ON"}
 
 
 def test_attributes_when_idle_or_unreachable():

@@ -28,8 +28,8 @@ def driver_metadata(version: str, port: int) -> dict[str, Any]:
         "min_core_api": "0.20.0",
         "name": {"en": "mpv-vproc-web"},
         "description": {
-            "en": "HDR video processor: choose picture presets and capture inputs, and see the input signal "
-                  "and output mode."
+            "en": "HDR video processor: choose picture presets and capture inputs, switch game mode, and see "
+                  "the input signal and output mode."
         },
         "port": port,
         "developer": {"name": "mpv-vproc-web contributors", "url": "https://github.com/fattykidd/mpv-vproc-web"},
@@ -79,6 +79,9 @@ class Driver:
             ucapi.Switch(e.AUTO_SWITCH, e.NAMES[e.AUTO_SWITCH],
                          [switch.Features.ON_OFF, switch.Features.TOGGLE], initial[e.AUTO_SWITCH],
                          device_class=switch.DeviceClasses.SWITCH, cmd_handler=self._on_auto_switch),
+            ucapi.Switch(e.GAME_MODE, e.NAMES[e.GAME_MODE],
+                         [switch.Features.ON_OFF, switch.Features.TOGGLE], initial[e.GAME_MODE],
+                         device_class=switch.DeviceClasses.SWITCH, cmd_handler=self._on_game_mode),
             ucapi.Button(e.SHOW_INFO, e.NAMES[e.SHOW_INFO], cmd_handler=self._on_button),
             ucapi.Button(e.STATS, e.NAMES[e.STATS], cmd_handler=self._on_button),
             ucapi.Button(e.RESTART_OUTPUT, e.NAMES[e.RESTART_OUTPUT], cmd_handler=self._on_button),
@@ -150,16 +153,27 @@ class Driver:
             return ucapi.StatusCodes.BAD_REQUEST
         return await self._send("PUT", "/api/input", {"device": selector})
 
-    async def _on_auto_switch(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
+    def _switch_target(self, entity_id: str, cmd_id: str) -> bool | None:
+        """The state an on/off/toggle command asks for, or None for any other command."""
         if cmd_id == switch.Commands.ON:
-            enabled = True
-        elif cmd_id == switch.Commands.OFF:
-            enabled = False
-        elif cmd_id == switch.Commands.TOGGLE:
-            enabled = self._sent.get(e.AUTO_SWITCH, {}).get(e.STATE) != e.ON
-        else:
+            return True
+        if cmd_id == switch.Commands.OFF:
+            return False
+        if cmd_id == switch.Commands.TOGGLE:
+            return self._sent.get(entity_id, {}).get(e.STATE) != e.ON
+        return None
+
+    async def _on_auto_switch(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
+        enabled = self._switch_target(e.AUTO_SWITCH, cmd_id)
+        if enabled is None:
             return ucapi.StatusCodes.BAD_REQUEST
         return await self._send("PUT", "/api/auto-switch", {"enabled": enabled})
+
+    async def _on_game_mode(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
+        on = self._switch_target(e.GAME_MODE, cmd_id)
+        if on is None:
+            return ucapi.StatusCodes.BAD_REQUEST
+        return await self._send("PUT", "/api/game-mode", {"on": on})
 
     async def _on_button(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
         if cmd_id != button.Commands.PUSH:

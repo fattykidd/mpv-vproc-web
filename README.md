@@ -79,6 +79,13 @@ build. For each problem it tells you what to fix on the host.
 * **HDR to SDR** for HDR10 and HLG: `spline` tone mapping, dynamic peak detection (99.995th percentile),
   contrast recovery, perceptual gamut mapping, and output in BT.709 / BT.1886 at **100 nits**.
 
+**Game mode.** Turn it on for games, from the web page or a remote activity. It lays a few changes over the
+active preset (render one frame ahead, lighter scaling, no chroma shader or debanding, quick HDR adaptation) and
+never edits the preset itself. Choose which changes it makes under *What game mode changes*; settings it is
+overriding are marked *game mode*. Render-ahead is fixed when the output starts, so switching game mode restarts
+the output, about a second of black. A console's own "game" flag doesn't reach the capture card, so vproc can't
+switch by itself.
+
 **Simple controls.** The **Simple** tab has six sliders: *Brightness*, *Highlights*, *Shadows*, *Punch*,
 *Colour* and *Adaptation*. Each moves one or more of the detailed settings under the other tabs (hover over a
 name to see exactly which), so Simple and the detailed settings always agree. 0 is the recommended starting
@@ -132,6 +139,7 @@ by default**: while off, nothing is announced on your network and no port is ope
 | Input signal | Sensor | e.g. `2160p23.976 · HDR10 · BT.2020 · 4:2:2 10-bit`, or `No signal` |
 | Output mode | Sensor | e.g. `3840x2160 @ 23.976 Hz` |
 | Auto preset by signal | Switch | Turns automatic SDR/HDR preset switching on or off |
+| Game mode | Switch | Turns game mode on or off. Put *on* in your game activities' start sequence and *off* in the others |
 | Show signal info | Button | Shows the input signal on screen for 5 seconds |
 | Stats overlay | Button | Toggles mpv's statistics overlay |
 | Restart video output | Button | Restarts mpv |
@@ -157,6 +165,7 @@ set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 | POST | `/api/presets/{name}/activate` | |
 | PATCH / DELETE | `/api/presets/{name}` | Rename (`{"name": ...}`) / delete |
 | PUT | `/api/auto-switch` | `{"auto": {"hdr10": "Night"}, "enabled": true}` |
+| PUT | `/api/game-mode` | `{"on": true}`, and/or `{"changes": {"no_deband": false}}` to choose what it changes |
 | POST | `/api/osd` | `{"message": "...", "duration_ms": 3000}` |
 | POST | `/api/stats-overlay` | `{"page": null}` toggles mpv's stats overlay |
 | POST | `/api/restart/{capture\|output}` | Restart dlcap or mpv |

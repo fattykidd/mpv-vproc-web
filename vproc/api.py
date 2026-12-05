@@ -47,6 +47,11 @@ class AutoSwitch(Strict):
     enabled: bool | None = None
 
 
+class GameModeUpdate(Strict):
+    on: bool | None = None
+    changes: dict[str, bool] = Field(default_factory=dict)
+
+
 class OsdMessage(Strict):
     message: str = Field(min_length=1, max_length=200)
     duration_ms: int = Field(default=3000, ge=100, le=60000)
@@ -208,6 +213,15 @@ def create_app(
         store.set_auto(body.auto, body.enabled)
         await processor.presets_changed()
         return {"auto": store.state.auto, "enabled": store.state.auto_switch}
+
+    @app.put("/api/game-mode", dependencies=api)
+    async def set_game_mode(body: GameModeUpdate) -> dict[str, Any]:
+        """Turns game mode on or off, or chooses what it changes."""
+        try:
+            await processor.set_game_mode(body.on, body.changes)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return processor.status()["game"]
 
     @app.post("/api/osd", dependencies=api)
     async def osd(body: OsdMessage) -> dict[str, Any]:

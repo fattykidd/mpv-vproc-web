@@ -166,7 +166,8 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             available = (await remote.request("get_available_entities"))["msg_data"]["available_entities"]
             by_id = {x["entity_id"]: x for x in available}
             assert set(by_id) == {e.PRESET, e.INPUT, e.OUTPUT, e.AUTO_SWITCH, e.SHOW_INFO, e.STATS, e.RESTART_OUTPUT,
-                                  e.CAPTURE_INPUT, e.DROPPED, e.LATENCY, e.LIPSYNC, e.LIPSYNC_UP, e.LIPSYNC_DOWN}
+                                  e.CAPTURE_INPUT, e.DROPPED, e.LATENCY, e.LIPSYNC, e.LIPSYNC_UP, e.LIPSYNC_DOWN,
+                                  e.GAME_MODE}
             assert by_id[e.CAPTURE_INPUT]["entity_type"] == "select"
             assert by_id[e.PRESET]["entity_type"] == "select"
 
@@ -178,6 +179,7 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             assert state[e.INPUT]["value"].startswith("2160p23.976")
             assert state[e.OUTPUT]["value"] == "3840x2160 @ 23.976 Hz"
             assert state[e.AUTO_SWITCH]["state"] == "ON"
+            assert state[e.GAME_MODE]["state"] == "OFF"
             assert state[e.DROPPED]["value"] == "2 dropped · 3 skipped · 0 missed"
             assert state[e.LATENCY]["value"] == "≈ 125 ms"
             assert state[e.LIPSYNC]["value"] == "+325 ms · audio 425 ms"
@@ -207,6 +209,11 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
 
             await remote.request("entity_command", {"entity_id": e.AUTO_SWITCH, "cmd_id": "toggle"})
             assert fake.calls[-1] == ("PUT", "/api/auto-switch", {"enabled": False})
+            # Game mode: an activity's on/off, or a toggle button.
+            await remote.request("entity_command", {"entity_id": e.GAME_MODE, "cmd_id": "on"})
+            assert fake.calls[-1] == ("PUT", "/api/game-mode", {"on": True})
+            await remote.request("entity_command", {"entity_id": e.GAME_MODE, "cmd_id": "toggle"})
+            assert fake.calls[-1] == ("PUT", "/api/game-mode", {"on": True})  # it's off, so toggle turns it on
             await remote.request("entity_command", {"entity_id": e.SHOW_INFO, "cmd_id": "push"})
             assert fake.calls[-1][1] == "/api/osd" and fake.calls[-1][2]["message"].startswith("2160p23.976")
             await remote.request("entity_command", {"entity_id": e.STATS, "cmd_id": "push"})
