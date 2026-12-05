@@ -3,20 +3,30 @@
 What's planned for mpv-vproc-web, roughly in the order it's expected to arrive. Plans change: this is a
 direction, not a promise. What has already shipped is in `CHANGELOG.md`.
 
-## Next: display calibration
+## Next: picture quality
 
-The calibration LUT per preset, test patterns, the screen's measured contrast (*Screen contrast*) and the Simple
-controls arrived in 0.3.0. Still to come:
+- **Highlight protection for dimming projectors**: projectors that dim their light source in dark scenes can
+  crush highlights that the tone mapping placed for full brightness. vproc would leave headroom for them.
+- **Subtitle-aware peak detection**: bright subtitles burned in by the player raise the measured peak and dim
+  the film around them. vproc would leave the subtitle area out of the measurement.
+- **Colour fringe correction**: shift the red and blue images by fractions of a pixel to cancel a projector's
+  convergence error, for cleaner edges on text and fine detail.
+- **Tone-curve controls**: expose the tone curve's shape parameters, each with an explanation.
+
+## Calibration
+
+The calibration LUT per preset, test patterns and the screen's measured peak and contrast arrived in 0.3.0.
 
 - **Test-pattern generator**: let calibration software show its patterns through vproc, so the whole chain is
   measured, not just the display.
-- **Tone-curve controls**: expose the tone curve's shape parameters, each with an explanation.
 
 ## Smoother playback
 
 The source and the display each run on their own clock. vproc now measures the source's (the **Source clock**
 reading); these close the remaining gap on the display side.
 
+- **True 24 fps on more projectors**: some projectors offer 24.000 Hz only at 4096×2160. vproc would use that
+  mode for 24 fps films, scaled to the 16:9 area, instead of the nearest 23.976 Hz.
 - **Frame-queue tuning**: expose libplacebo's frame-queue settings that absorb small timing differences.
 - **Frame blending for repeats**: when the clocks drift a frame apart, blend neighbouring frames instead of
   showing one twice, so the correction can't be seen.
@@ -24,12 +34,17 @@ reading); these close the remaining gap on the display side.
   exactly, so the clocks never drift apart. The most involved item: it depends on custom display modes through
   Vulkan on NVIDIA.
 
+## Output
+
+- **HDR10 output**: for HDR TVs and projectors, send HDR with metadata describing the processed picture, so the
+  display's own HDR mode can take over where it does a good job.
+
 ## Scope screens
 
-vproc now finds the picture's shape and fills the screen with windowboxed pictures (0.3.0). Still to come:
+vproc finds the picture's shape and fills the screen with windowboxed pictures (0.3.0). Still to come:
 
-- Presets for 2.35:1 and 2.40:1 screens (zoom, shift and masking), switched automatically from the detected shape,
-  and lens memory for projectors that have it.
+- Presets for 2.35:1 and 2.40:1 screens (zoom, shift and masking), switched automatically from the detected
+  shape, and lens memory for projectors that have it.
 
 ## Automation
 
@@ -37,8 +52,10 @@ vproc now finds the picture's shape and fills the screen with windowboxed pictur
   Home Assistant entities.
 - **Automatic game mode**: switch it from the AV processor's selected input, where the processor can say.
 
-## Platforms and documentation
+## Security and platforms
 
+- **Signed images**: sign the container images published on GitHub, so you can check an image was built from
+  this repository before running it.
 - **Unraid**: a guide to running vproc in a virtual machine with the graphics card and capture card passed
   through.
 
