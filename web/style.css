@@ -93,6 +93,14 @@ main { max-width: 1080px; margin: 0 auto; padding: 20px 20px 80px; display: grid
 .setting .control { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .setting.overridden .name::after { content: " •"; color: var(--accent); }
 .setting .reset { visibility: hidden; }
+.setting.simple .control {
+  display: grid; grid-template-columns: 7.5em minmax(120px, 1fr) 7.5em 4.5em; gap: 10px; flex-wrap: nowrap;
+}
+.setting.simple .end { color: var(--muted); font-size: 13px; line-height: 1.2; }
+.setting.simple .end:first-child { text-align: right; }
+.setting.simple input[type="range"] { width: 100%; }
+.setting.simple .readout { text-align: right; font-variant-numeric: tabular-nums; }
+.simple-hint { margin: 4px 0 8px; }
 .setting.overridden .reset { visibility: visible; }
 @media (max-width: 700px) {
   .setting { grid-template-columns: 1fr auto; }

@@ -83,6 +83,10 @@ class Config:
     # Frames mpv may render ahead of the display. Each one adds a frame of delay (42 ms at 24 Hz);
     # fewer leave the GPU less slack. 1 is fine when rendering takes well under a frame.
     swapchain_depth: int = 2
+    # The screen's measured peak (nits) and native contrast: where the Simple controls'
+    # Brightness and Shadows start.
+    screen_peak: float = 100.0
+    screen_contrast: int = 1000
 
     # Output (mpv). Vulkan direct display by default; OpenGL over DRM/GBM is the alternative.
     mpv_bin: str = "mpv"
@@ -151,7 +155,7 @@ class Config:
         if (v := get("DISPLAY_MODE") or get("DRM_MODE")) is not None:
             kw["display_mode"] = v.strip()
         integers = {"PORT": "port", "QUEUE_DEPTH": "queue_depth", "SWAPCHAIN_DEPTH": "swapchain_depth",
-                    "VULKAN_DISPLAY": "vulkan_display", "UC_PORT": "uc_port"}
+                    "SCREEN_CONTRAST": "screen_contrast", "VULKAN_DISPLAY": "vulkan_display", "UC_PORT": "uc_port"}
         for key, attr in integers.items():
             if (v := get(key)) is not None:
                 kw[attr] = _int(v, f"VPROC_{key}")
@@ -161,6 +165,8 @@ class Config:
             kw["edid_hlg"] = _bool(v, "VPROC_EDID_HLG")
         if (v := get("LLDV_PEAK")) is not None:
             kw["lldv_peak"] = _float(v, "VPROC_LLDV_PEAK")
+        if (v := get("SCREEN_PEAK")) is not None:
+            kw["screen_peak"] = _float(v, "VPROC_SCREEN_PEAK")
         if (v := get("LLDV_PRIMARIES")) is not None:
             kw["lldv_primaries"] = v.strip().lower()
         if (v := get("LIPSYNC_URLS")) is not None:
@@ -202,6 +208,10 @@ class Config:
             raise ConfigError("VPROC_QUEUE_DEPTH must be between 1 and 16")
         if not 1 <= self.swapchain_depth <= 8:
             raise ConfigError("VPROC_SWAPCHAIN_DEPTH must be between 1 and 8")
+        if not 10 <= self.screen_peak <= 10000:
+            raise ConfigError("VPROC_SCREEN_PEAK must be between 10 and 10000 (nits)")
+        if not 10 <= self.screen_contrast <= 1_000_000:
+            raise ConfigError("VPROC_SCREEN_CONTRAST must be between 10 and 1000000")
 
 
 def _is_size(value: str) -> bool:

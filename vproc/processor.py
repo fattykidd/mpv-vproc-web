@@ -256,6 +256,10 @@ class Processor:
         client = self._client()
         await client.command("show-text", text, duration_ms)
 
+    def option_defaults(self, names: set[str]) -> dict[str, Any]:
+        """mpv's own defaults for these settings, as far as mpv has reported them."""
+        return {name: self._defaults[name] for name in sorted(names) if name in self._defaults}
+
     async def grab_frame(self, kind: str = "display") -> Path:
         """Saves the current picture as a PNG in the data volume and returns its path.
 

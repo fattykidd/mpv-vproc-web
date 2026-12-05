@@ -79,6 +79,12 @@ build. For each problem it tells you what to fix on the host.
 * **HDR to SDR** for HDR10 and HLG: `spline` tone mapping, dynamic peak detection (99.995th percentile),
   contrast recovery, perceptual gamut mapping, and output in BT.709 / BT.1886 at **100 nits**.
 
+**Simple controls.** The **Simple** tab has six sliders: *Brightness*, *Highlights*, *Shadows*, *Punch*,
+*Colour* and *Adaptation*. Each moves one or more of the detailed settings under the other tabs (hover over a
+name to see exactly which), so Simple and the detailed settings always agree. 0 is the recommended starting
+point; a slider shows *custom* when the detailed settings sit between its steps. *Brightness* and *Shadows*
+start from your screen's real peak and contrast (*Screen peak* and *Screen contrast* in System settings).
+
 With *Switch preset by signal type* on, vproc picks the right preset as soon as the input changes. Every
 change in the UI applies live and is saved to the active preset.
 
@@ -144,6 +150,7 @@ set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 | GET | `/api/status` | Signal, output, capture, presets and recent errors |
 | WS | `/api/ws` | The same status, pushed on every change |
 | GET | `/api/schema` | Every adjustable setting with its type and range |
+| GET | `/api/simple` | The Simple controls: each slider's steps (the settings each position sets) and mpv's defaults for them |
 | PATCH | `/api/settings` | `{"values": {"target-peak": 120}, "preset": null}` |
 | DELETE | `/api/settings/{option}` | Back to mpv's default |
 | GET / POST | `/api/presets` | List / `{"name": "Night", "copy_from": "HDR to SDR"}` |
@@ -191,6 +198,8 @@ The ones you're most likely to touch:
 | `VPROC_LIPSYNC_METHOD` | `POST` | HTTP method for those URLs: `POST`, `PUT` or `GET` |
 | `VPROC_DDC_DEVICE` | – | Host path of the display's DDC bus (`/dev/vproc-ddc`, set up by `scripts/enable-ddc.sh`): restarts the output when the display loses the HDMI lock |
 | `VPROC_DISPLAY_MODE` | `preferred` | Mode used when refresh matching doesn't apply; `preferred` means the output size at its highest rate, or the display's own preference without `VPROC_OUTPUT_SIZE` |
+| `VPROC_SCREEN_PEAK` | `100` | Your screen's measured peak in nits: where the Simple controls' *Brightness* starts |
+| `VPROC_SCREEN_CONTRAST` | `1000` | Your screen's native contrast (`8700` for 8700:1): where the Simple controls' *Shadows* starts |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |
 | `VPROC_VULKAN_DISPLAY` | `0` | Which display, if the GPU has several connected |
 | `VPROC_GPU_API` / `VPROC_GPU_CONTEXT` | `vulkan` / `displayvk` | `opengl` / `drm` as an alternative |

@@ -179,3 +179,26 @@ def test_frame_grabs_and_diagnostics(client, caplog):
         assert b"s3cret" not in b"".join(zf.read(n) for n in zf.namelist())
         assert b"HDR10" in zf.read("summary.txt")
         assert b"frame grab saved" in zf.read("log.txt")
+
+
+def test_simple_controls_follow_the_screen(client):
+    data = client.get("/api/simple").json()
+    by_name = {c["name"]: c for c in data["controls"]}
+    assert list(by_name) == ["brightness", "highlights", "shadows", "punch", "colour", "adaptation"]
+    assert by_name["brightness"]["steps"][by_name["brightness"]["zero"]] == {"target-peak": 100}
+    assert isinstance(data["defaults"], dict)
+
+    # Saving the screen's real peak rebuilds Brightness around it, with no restart.
+    r = client.put("/api/service-settings", json={"changes": {"SCREEN_PEAK": "150", "SCREEN_CONTRAST": "8700"}})
+    assert r.status_code == 200, r.text
+    fields = {f["key"]: f for f in r.json()["fields"]}
+    assert fields["SCREEN_PEAK"]["live"] and fields["SCREEN_PEAK"]["running"] == "150"
+    by_name = {c["name"]: c for c in client.get("/api/simple").json()["controls"]}
+    assert by_name["brightness"]["steps"][5] == {"target-peak": 150}
+    assert by_name["shadows"]["steps"][5] == {"target-contrast": 8700}
+
+    # A slider position is an ordinary settings change.
+    step = by_name["punch"]["steps"][7]
+    assert client.patch("/api/settings", json={"values": step}).status_code == 200
+    preset = client.get("/api/presets").json()
+    assert preset["presets"][preset["active"]]["hdr-contrast-recovery"] == step["hdr-contrast-recovery"]

@@ -14,6 +14,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Simple controls**: a new first tab with six sliders, *Brightness*, *Highlights*, *Shadows*, *Punch*, *Colour*
+  and *Adaptation*, for tuning without knowing the tone-mapping settings. Each slider position sets one or more
+  of the detailed settings (hovering over a slider's name shows which, and what the steps do), so the two
+  views never disagree; 0 is the recommended starting point.
+- **Screen peak** and **Screen contrast** (`VPROC_SCREEN_PEAK`, `VPROC_SCREEN_CONTRAST`, System settings →
+  Display): your screen's measured peak and native contrast, where *Brightness* and *Shadows* start. They apply
+  as soon as they're saved.
+- `GET /api/simple`: the Simple controls, their steps and mpv's defaults for the settings they move.
 - **Grab frame** (Tools): saves the current picture as a PNG, either as displayed (scaled and tone-mapped) or as
   captured, and downloads it. The newest 20 are kept in the data volume's `grabs` folder. Taking one
   may skip a frame or two.

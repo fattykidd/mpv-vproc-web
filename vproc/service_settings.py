@@ -55,6 +55,12 @@ FIELDS: tuple[Field, ...] = (
     Field("DISPLAY_MODE", "display_mode", "Fallback display mode", "Display",
           "Mode used when the source doesn't decide one. \"preferred\" means the output size at its highest rate.",
           placeholder="preferred", caution="A mode the display doesn't offer can leave the screen black."),
+    Field("SCREEN_PEAK", "screen_peak", "Screen peak (nits)", "Display",
+          "Your screen's measured peak brightness. The Simple controls' Brightness starts here.",
+          kind="number", placeholder="100", live=True),
+    Field("SCREEN_CONTRAST", "screen_contrast", "Screen contrast", "Display",
+          "Your screen's native contrast ratio, e.g. 8700 for 8700:1. The Simple controls' Shadows starts here.",
+          kind="number", placeholder="1000", live=True),
     Field("SWAPCHAIN_DEPTH", "swapchain_depth", "Render-ahead (frames)", "Display",
           "Frames the graphics card may prepare ahead of the display. Fewer means less delay; raise it if "
           "Dropped frames appear.", kind="number"),

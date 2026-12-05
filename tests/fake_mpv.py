@@ -21,6 +21,14 @@ LOG = os.environ.get("FAKE_MPV_LOG")
 _log_lock = threading.Lock()
 
 
+# What a real mpv reports for these options' defaults; anything else answers "default".
+MPV_DEFAULTS = {
+    "target-peak": "auto", "target-contrast": "auto", "saturation": 0, "hdr-peak-percentile": 100.0,
+    "hdr-contrast-recovery": 0.3, "hdr-peak-decay-rate": 20.0, "hdr-scene-threshold-low": 1.0,
+    "hdr-scene-threshold-high": 3.0,
+}
+
+
 def record(**entry):
     entry["pid"] = os.getpid()
     if LOG:
@@ -145,7 +153,7 @@ class FakeMpv:
         if name == "get_property":
             prop = args[0]
             if prop.startswith("option-info/") and prop.endswith("/default-value"):
-                return "success", "default"
+                return "success", MPV_DEFAULTS.get(prop.split("/")[1], "default")
             if prop in self.props:
                 return "success", self.props[prop]
             return "property unavailable", None

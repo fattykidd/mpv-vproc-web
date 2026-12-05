@@ -20,6 +20,7 @@ from .mpv import MpvError
 from .processor import Processor
 from .service_settings import LIVE, ServiceSettings
 from .settings import SCHEMA, PresetStore
+from .simple import controls as simple_controls
 
 
 class Strict(BaseModel):
@@ -158,6 +159,13 @@ def create_app(
     async def get_schema() -> list[dict[str, Any]]:
         return [o.to_dict() for o in SCHEMA]
 
+    @app.get("/api/simple", dependencies=api)
+    async def get_simple() -> dict[str, Any]:
+        """The Simple controls for this screen, and mpv's defaults for the settings they move."""
+        found = simple_controls(config.screen_peak, config.screen_contrast)
+        names = {name for c in found for step in c.steps for name in step}
+        return {"controls": [c.to_dict() for c in found], "defaults": processor.option_defaults(names)}
+
     @app.get("/api/presets", dependencies=api)
     async def get_presets() -> dict[str, Any]:
         return store.state.to_dict()
@@ -251,6 +259,7 @@ def create_app(
         live = {f.attr: getattr(saved, f.attr) for f in LIVE if getattr(saved, f.attr) != getattr(config, f.attr)}
         if live:
             config = dataclasses.replace(config, **live)
+        if any(attr.startswith("lipsync_") for attr in live):
             await processor.update_lipsync(config.lipsync_urls, config.lipsync_offset, config.lipsync_method)
 
     @app.put("/api/service-settings", dependencies=api)

@@ -56,6 +56,8 @@ const state = {
   schema: [],
   status: null,
   controls: new Map(),   // option name -> { row, set(value) }
+  simple: null,          // the Simple controls and mpv's defaults, from /api/simple
+  simpleRows: [],        // { row, group, set(values) }
   tab: localStorage.getItem("vproc-tab") || null,
   presetsKey: "",
   inputsKey: "",
@@ -325,6 +327,13 @@ function renderPresets(p) {
 
   const values = p.presets[p.active] || {};
   for (const [name, control] of state.controls) control.set(values[name]);
+  for (const simple of state.simpleRows) simple.set(values);
+  if (state.simple && !state.simpleDefaultsAsked && !Object.keys(state.simple.defaults).length
+      && state.status?.output?.running) {
+    // mpv's defaults arrive once it has started: read them (once) so unset settings place the sliders right.
+    state.simpleDefaultsAsked = true;
+    loadSimple().then(() => { state.presetsKey = ""; if (state.status) renderPresets(state.status.presets); });
+  }
 }
 
 function bindPresetControls() {
@@ -429,8 +438,82 @@ function toggleControl(opt) {
   return { node: el("div", { className: "control" }, label), set(value) { input.checked = value === true; } };
 }
 
+// ------------------------------------------------------------------ simple controls
+
+const SIMPLE_TAB = "Simple";
+
+// Where a Simple control stands for these values: the step they match exactly, or else
+// the nearest step (then marked custom), judged by the first setting the control moves.
+function simplePosition(control, values) {
+  const current = (name) => values[name] ?? state.simple.defaults[name];
+  const same = (a, b) => typeof a === "number" && typeof b === "number"
+    ? Math.abs(a - b) <= Math.max(1e-6, Math.abs(b) * 1e-4) : a === b;
+  const exact = control.steps.findIndex((step) => Object.entries(step).every(([k, v]) => same(current(k), v)));
+  if (exact >= 0) return { index: exact, exact: true };
+  const key = Object.keys(control.steps[0])[0];
+  const value = current(key);
+  // "auto" (or not yet known): mpv decides, so the slider rests at 0 and says so.
+  if (typeof value !== "number") return { index: control.zero, exact: false, label: value === "auto" ? "auto" : "—" };
+  const logScale = control.steps.every((s) => s[key] > 0) && value > 0;
+  const distance = (v) => logScale ? Math.abs(Math.log(v) - Math.log(value)) : Math.abs(v - value);
+  let index = 0;
+  control.steps.forEach((s, i) => { if (distance(s[key]) < distance(control.steps[index][key])) index = i; });
+  return { index, exact: false };
+}
+
+function simpleRow(control) {
+  const row = el("div", { className: "setting simple" });
+  const range = el("input", { type: "range", min: control.minimum, max: control.maximum, step: 1, value: 0,
+    "aria-label": control.label });
+  const readout = el("output", { className: "readout", textContent: "0" });
+  const show = (position, exact, label) => {
+    readout.textContent = label ?? (!exact ? "custom" : position > 0 ? `+${position}` : String(position));
+    row.classList.toggle("overridden", !label && (!exact || position !== 0));
+  };
+  const send = debounce((position) => run(() =>
+    api("PATCH", "/api/settings", { values: control.steps[position + control.zero] })), 150);
+  range.addEventListener("input", () => {
+    const position = Number(range.value);
+    show(position, true);
+    send(position);
+  });
+  const reset = el("button", { type: "button", className: "ghost small reset", textContent: "Reset", title: "Back to 0" });
+  reset.addEventListener("click", () => {
+    range.value = 0;
+    show(0, true);
+    run(() => api("PATCH", "/api/settings", { values: control.steps[control.zero] }));
+  });
+  row.append(
+    el("div", {},
+      tip(el("div", { className: "name", textContent: control.label }), control.about),
+      el("div", { className: "help", textContent: control.help })),
+    el("div", { className: "control" },
+      el("span", { className: "end", textContent: control.lower }), range,
+      el("span", { className: "end", textContent: control.higher }), readout),
+    reset,
+  );
+  return {
+    row,
+    group: SIMPLE_TAB,
+    set(values) {
+      if (document.activeElement === range) return;
+      const { index, exact, label } = simplePosition(control, values);
+      range.value = index - control.zero;
+      show(index - control.zero, exact, label);
+    },
+  };
+}
+
+async function loadSimple() {
+  try {
+    state.simple = await api("GET", "/api/simple");
+  } catch {
+    state.simple = null;  // an older server, or not ready: the Simple tab is left out
+  }
+}
+
 function buildSettings() {
-  const groups = [...new Set(state.schema.map((o) => o.group))];
+  const groups = [...(state.simple ? [SIMPLE_TAB] : []), ...new Set(state.schema.map((o) => o.group))];
   if (!groups.includes(state.tab)) state.tab = groups[0];
   const panel = $("#settings");
   const tabs = $("#tabs");
@@ -439,7 +522,7 @@ function buildSettings() {
     state.tab = group;
     localStorage.setItem("vproc-tab", group);
     for (const b of tabs.children) b.setAttribute("aria-selected", String(b.textContent === group));
-    for (const { row, group: g } of state.controls.values()) row.hidden = g !== group;
+    for (const { row, group: g } of [...state.controls.values(), ...state.simpleRows]) row.hidden = g !== group;
   };
 
   tabs.replaceChildren(...groups.map((g) => {
@@ -449,6 +532,14 @@ function buildSettings() {
   }));
 
   panel.replaceChildren();
+  state.simpleRows = (state.simple?.controls || []).map(simpleRow);
+  if (state.simpleRows.length) {
+    panel.append(...state.simpleRows.map((r) => r.row));
+    state.simpleRows[0].row.before(el("p", { className: "hint simple-hint", textContent:
+      "Six plain controls over the detailed settings. Each moves the settings shown under the other tabs; "
+      + "hover over a name to see exactly which. 0 is the recommended starting point." }));
+    state.simpleRows.push({ row: panel.firstChild, group: SIMPLE_TAB, set() {} });
+  }
   for (const opt of state.schema) {
     const row = el("div", { className: "setting" });
     const control = opt.kind === "number" ? numberControl(opt, row)
@@ -499,6 +590,13 @@ function serviceControl(field, save) {
   return input;
 }
 
+async function refreshSimple() {
+  await loadSimple();
+  buildSettings();
+  state.presetsKey = "";
+  if (state.status) renderPresets(state.status.presets);
+}
+
 function renderService(data) {
   state.service = data;
   const box = $("#service-fields");
@@ -506,8 +604,10 @@ function renderService(data) {
   box.replaceChildren(...groups.flatMap((group) => [
     el("h3", { textContent: group }),
     ...data.fields.filter((f) => f.group === group).map((field) => {
-      const save = (value) => run(async () => renderService(
-        await api("PUT", "/api/service-settings", { changes: { [field.key]: value } })), field.live ? "Saved and applied" : "Saved")
+      const save = (value) => run(async () => {
+        renderService(await api("PUT", "/api/service-settings", { changes: { [field.key]: value } }));
+        if (field.key.startsWith("SCREEN_")) await refreshSimple();  // the sliders are built around the screen
+      }, field.live ? "Saved and applied" : "Saved")
         .then(() => renderService(state.service));  // on error, put the field back
       const reset = el("button", { type: "button", className: "ghost small reset", textContent: "Reset",
         title: field.env_value != null ? `Back to .env: ${field.env_value}` : "Back to the default" });
@@ -605,6 +705,7 @@ async function init() {
   bindTools();
   try {
     state.schema = await api("GET", "/api/schema");
+    await loadSimple();
     buildSettings();
     renderStatus(await api("GET", "/api/status"));
   } catch (err) {
