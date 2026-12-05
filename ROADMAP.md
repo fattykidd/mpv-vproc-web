@@ -9,8 +9,6 @@ direction, not a promise. What has already shipped is in `CHANGELOG.md`.
   crush highlights that the tone mapping placed for full brightness. vproc would leave headroom for them.
 - **Subtitle-aware peak detection**: bright subtitles burned in by the player raise the measured peak and dim
   the film around them. vproc would leave the subtitle area out of the measurement.
-- **Colour fringe correction**: shift the red and blue images by fractions of a pixel to cancel a projector's
-  convergence error, for cleaner edges on text and fine detail.
 - **Tone-curve controls**: expose the tone curve's shape parameters, each with an explanation.
 
 ## Calibration
@@ -39,12 +37,31 @@ reading); these close the remaining gap on the display side.
 - **HDR10 output**: for HDR TVs and projectors, send HDR with metadata describing the processed picture, so the
   display's own HDR mode can take over where it does a good job.
 
-## Scope screens
+## Picture shape
 
 vproc finds the picture's shape and fills the screen with windowboxed pictures (0.3.0). Still to come:
 
-- Presets for 2.35:1 and 2.40:1 screens (zoom, shift and masking), switched automatically from the detected
-  shape, and lens memory for projectors that have it.
+- **Shot-by-shot framing**: for videos whose picture changes shape from shot to shot inside the frame (online
+  videos, trailers, TV with windowboxed inserts), crop and enlarge each shot to fill the screen, re-deciding
+  shortly after every cut instead of over 30 seconds. A mode you choose, since deciding fast risks a wrong zoom
+  on dark shots; it keeps the current framing when unsure. Two options with it:
+  - **Keep subtitles**: captions that sit in a black bar stay in view under the enlarged picture instead of
+    being cropped off.
+  - **Stretch to fill**: stretch the picture slightly out of shape to fill the screen completely, with a limit
+    so faces don't look wide. Off by default.
+- **Scope screens**: presets for 2.35:1 and 2.40:1 screens (zoom, shift and masking), switched automatically from
+  the detected shape, and lens memory for projectors that have it.
+
+## Geometry correction
+
+Small corrections done on the graphics card, for setups the projector's own adjustments can't fully fix.
+
+- **8-point geometry correction**: move the picture's four corners and the middle of each edge, to correct
+  keystone (a trapezoid picture from a tilted projector) and bowed edges (pincushion or barrel, as on curved
+  screens), lined up against a grid pattern. Digital correction softens fine detail slightly, so it's for what
+  physical alignment and lens shift leave over.
+- **Colour fringe correction**: shift the red and blue images by fractions of a pixel to cancel a projector's
+  convergence error, for cleaner edges on text and fine detail.
 
 ## Automation
 
