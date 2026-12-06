@@ -10,6 +10,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- `docs/assets/social-preview.png`, a 1280×640 image for the GitHub repository's social preview.
+
+### Changed
+- A new look: vproc has a logo (a projector's beam drawn as a tone-mapping curve) and a purple and blue colour
+  scheme. The web page shows the logo in its header and as its browser tab icon, and the project page has
+  been restyled to match.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

@@ -1,3 +1,5 @@
+<img src="docs/assets/logo.svg" alt="" width="88" align="right">
+
 # mpv-vproc-web
 
 A headless HDR video processor built from a DeckLink capture card (Blackmagic Design), mpv and libplacebo.

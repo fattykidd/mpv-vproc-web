@@ -1,16 +1,18 @@
 :root {
-  --bg: #0b0d10;
-  --panel: #13161b;
-  --panel-2: #191d23;
-  --line: #262b33;
-  --text: #e7e9ec;
-  --muted: #8b929c;
-  --accent: #e8b04a;
-  --accent-ink: #1a1408;
+  --bg: #0b0c11;
+  --panel: #151720;
+  --panel-2: #1b1e29;
+  --line: #2a2d3a;
+  --text: #eceef3;
+  --muted: #9a9daf;
+  --accent: #aa5cc3;        /* the logo's purple: lines, focus rings, marks */
+  --accent-fill: #9447ad;   /* a shade deeper, so white text on buttons stays readable */
+  --accent-text: #c27ed6;   /* a shade lighter, for purple text on the dark panels */
+  --accent-ink: #ffffff;
   --ok: #4cc38a;
-  --warn: #e8b04a;
+  --warn: #e0a43a;
   --bad: #e5604d;
-  --hdr: #b18cff;
+  --hdr: #00a4dc;           /* the logo's blue */
   --radius: 10px;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   font-family: Inter, -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
@@ -30,10 +32,9 @@ main { max-width: 1080px; margin: 0 auto; padding: 20px 20px 80px; display: grid
   backdrop-filter: blur(8px); z-index: 5;
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: .02em; }
-.brand-mark {
-  width: 18px; height: 18px; border-radius: 4px;
-  background: linear-gradient(135deg, var(--accent), var(--hdr));
-}
+.brand-mark { width: 24px; height: 24px; display: block; }
+.brand-name { font-size: 17px; letter-spacing: -0.01em; }
+.brand-name span { color: var(--accent-text); }
 .conn { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .conn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .conn[data-state="live"]::before { background: var(--ok); }
@@ -91,7 +92,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 20px 20px 80px; display: grid
 .setting .name { font-weight: 550; }
 .setting .help { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .setting .control { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.setting.overridden .name::after { content: " •"; color: var(--accent); }
+.setting.overridden .name::after { content: " •"; color: var(--accent-text); }
 .setting .reset { visibility: hidden; }
 .setting.simple .control {
   display: grid; grid-template-columns: 7.5em minmax(120px, 1fr) 7.5em 4.5em; gap: 10px; flex-wrap: nowrap;
@@ -115,14 +116,14 @@ input, select, button {
 input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type="number"] { width: 110px; font-family: var(--mono); font-size: 14px; }
 input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--accent); padding: 0; border: 0; background: none; }
-button { cursor: pointer; background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+button { cursor: pointer; background: var(--accent-fill); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
 button:hover { filter: brightness(1.08); }
 button.ghost { background: transparent; color: var(--text); border-color: var(--line); font-weight: 500; }
 button.ghost:hover { background: var(--panel-2); }
 button.danger { color: var(--bad); }
 button.small { padding: 4px 8px; font-size: 12px; }
 button.chip { background: transparent; color: var(--muted); border-color: var(--line); padding: 4px 10px; font-size: 13px; font-weight: 500; }
-button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
+button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-fill); border-color: transparent; }
 
 .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -154,7 +155,7 @@ button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--a
 .game-change input { margin-top: 3px; }
 .game-change .name { display: block; font-weight: 550; }
 .game-change .help { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; max-width: 75ch; }
-.setting.game-override .name::after { content: " · game mode"; color: var(--accent); font-weight: 400; font-size: 13px; }
+.setting.game-override .name::after { content: " · game mode"; color: var(--accent-text); font-weight: 400; font-size: 13px; }
 #uc-remote-state { min-width: 9ch; font-size: 14px; }
 
 .tools { display: grid; gap: 12px; }
@@ -162,7 +163,7 @@ button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--a
 .service[open] > summary { margin-bottom: 10px; }
 .service h3 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 0 4px; }
 .service .source { color: var(--muted); font-size: 12px; margin-top: 4px; }
-.service .setting.overridden .source { color: var(--accent); }
+.service .setting.overridden .source { color: var(--accent-text); }
 .service input[type="text"] { width: min(46ch, 100%); font-family: var(--mono); font-size: 13px; }
 .service-actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 14px; }
 .service-actions .hint { margin: 0; }

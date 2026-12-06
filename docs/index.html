@@ -4,38 +4,51 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>mpv-vproc-web · an open-source HDR video processor</title>
+  <title>vproc · an open-source HDR video processor</title>
   <meta name="description" content="A headless HDR video processor built from a DeckLink capture card, mpv and libplacebo:
     tone mapping you can see, plain picture controls, game mode, calibration LUTs and lip sync. Open source, MIT.">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#0b0c11">
+  <meta property="og:title" content="vproc · an open-source HDR video processor">
+  <meta property="og:image" content="https://fattykidd.github.io/mpv-vproc-web/assets/social-preview.png">
+  <meta name="twitter:card" content="summary_large_image">
   <style>
     :root {
-      --bg: #0b0d10; --panel: #13161b; --panel-2: #191d23; --line: #262b33;
-      --text: #e7e9ec; --muted: #8b929c; --accent: #e8b04a; --accent-ink: #1a1408; --hdr: #b18cff; --ok: #4cc38a;
+      --bg: #0b0c11; --panel: #151720; --panel-2: #1b1e29; --line: #2a2d3a;
+      --text: #eceef3; --muted: #9a9daf; --ok: #4cc38a; --hdr: #00a4dc;
+      --accent: #aa5cc3; --accent-fill: #9447ad; --accent-text: #c27ed6; --accent-ink: #ffffff;
       --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
       font-family: Inter, -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
       background: var(--bg); color: var(--text); line-height: 1.55;
     }
     * { box-sizing: border-box; }
     body { margin: 0; }
-    a { color: var(--accent); }
+    a { color: var(--accent-text); }
     .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
 
     header.top { border-bottom: 1px solid var(--line); }
     header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--text); text-decoration: none; }
-    .brand-mark { width: 18px; height: 18px; border-radius: 5px; background: linear-gradient(135deg, var(--accent), var(--hdr)); }
+    .brand-mark { width: 28px; height: 28px; display: block; }
+    .brand-name { font-size: 18px; letter-spacing: -0.01em; }
+    .brand-name span { color: var(--accent-text); }
     header.top nav { display: flex; gap: 20px; font-size: 15px; }
     header.top nav a { color: var(--muted); text-decoration: none; }
     header.top nav a:hover { color: var(--text); }
 
-    .hero { padding-top: 72px; padding-bottom: 40px; }
+    .hero-band { background: radial-gradient(ellipse 70% 90% at 85% 0%, rgb(170 92 195 / 16%), transparent 70%),
+      radial-gradient(ellipse 50% 70% at 0% 100%, rgb(0 164 220 / 8%), transparent 70%); }
+    .hero { padding-top: 72px; padding-bottom: 40px; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      gap: 40px; align-items: center; }
+    .hero-logo { width: 200px; height: 200px; filter: drop-shadow(0 20px 50px rgb(170 92 195 / 25%)); }
+    @media (max-width: 820px) { .hero { grid-template-columns: 1fr; } .hero-logo { display: none; } }
     .hero h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.1; margin: 0 0 18px; letter-spacing: -0.02em; max-width: 16ch; }
-    .hero h1 em { font-style: normal; color: var(--accent); }
+    .hero h1 em { font-style: normal; color: var(--accent-text); }
     .hero p.lead { font-size: 19px; color: var(--muted); max-width: 62ch; margin: 0 0 28px; }
     .actions { display: flex; gap: 12px; flex-wrap: wrap; }
     .button { display: inline-block; padding: 11px 18px; border-radius: 9px; font-weight: 600; text-decoration: none;
       border: 1px solid var(--line); color: var(--text); background: var(--panel-2); }
-    .button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    .button.primary { background: var(--accent-fill); color: var(--accent-ink); border-color: var(--accent-fill); }
     .chain { margin-top: 34px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
     .chain b { color: var(--text); font-weight: 500; }
 
@@ -49,7 +62,8 @@
     section > .wrap > p.intro { color: var(--muted); margin: 0 0 32px; max-width: 64ch; }
 
     .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
-    .feature { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+    .feature { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px;
+      box-shadow: inset 0 2px 0 rgb(170 92 195 / 55%); }
     .feature h3 { margin: 0 0 6px; font-size: 17px; }
     .feature p { margin: 0; color: var(--muted); font-size: 15px; }
 
@@ -65,7 +79,7 @@
       background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
     ol.steps li::before { content: counter(step); position: absolute; left: 18px; top: 15px; width: 26px; height: 26px;
       border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); text-align: center;
-      font-size: 14px; line-height: 24px; color: var(--accent); }
+      font-size: 14px; line-height: 24px; color: var(--accent-text); }
     ol.steps b { display: block; margin-bottom: 2px; }
     ol.steps span { color: var(--muted); font-size: 15px; }
     code { font-family: var(--mono); font-size: 0.9em; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
@@ -83,7 +97,7 @@
 <body>
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="#"><span class="brand-mark" aria-hidden="true"></span>mpv-vproc-web</a>
+      <a class="brand" href="#"><img class="brand-mark" src="assets/logo.svg" alt=""><span class="brand-name">v<span>proc</span></span></a>
       <nav aria-label="Sections">
         <a href="#features">Features</a>
         <a href="#tour">Tour</a>
@@ -94,17 +108,22 @@
   </header>
 
   <main>
-    <div class="wrap hero">
-      <h1>HDR that fits your screen, <em>tuned in plain words.</em></h1>
-      <p class="lead">An open-source video processor for projectors and TVs. HDMI goes in through a capture card;
-        out comes tone-mapped, high-quality scaled video at your display's own refresh rate. You set it up from
-        a web page in a few minutes, and tune it with controls that say what they do.</p>
-      <div class="actions">
-        <a class="button primary" href="https://github.com/fattykidd/mpv-vproc-web/blob/main/docs/INSTALL.md">Install guide</a>
-        <a class="button" href="https://github.com/fattykidd/mpv-vproc-web/releases/latest">Latest release</a>
-        <a class="button" href="https://github.com/fattykidd/mpv-vproc-web">Source on GitHub</a>
+    <div class="hero-band">
+      <div class="wrap hero">
+        <div>
+          <h1>HDR that fits your screen, <em>tuned in plain words.</em></h1>
+          <p class="lead">An open-source video processor for projectors and TVs. HDMI goes in through a capture card;
+            out comes tone-mapped, high-quality scaled video at your display's own refresh rate. You set it up from
+            a web page in a few minutes, and tune it with controls that say what they do.</p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/fattykidd/mpv-vproc-web/blob/main/docs/INSTALL.md">Install guide</a>
+            <a class="button" href="https://github.com/fattykidd/mpv-vproc-web/releases/latest">Latest release</a>
+            <a class="button" href="https://github.com/fattykidd/mpv-vproc-web">Source on GitHub</a>
+          </div>
+          <div class="chain">source <b>→</b> HDMI <b>→</b> DeckLink capture <b>→</b> mpv + libplacebo on your GPU <b>→</b> HDMI <b>→</b> display</div>
+        </div>
+        <img class="hero-logo" src="assets/logo.svg" alt="" width="200" height="200">
       </div>
-      <div class="chain">source <b>→</b> HDMI <b>→</b> DeckLink capture <b>→</b> mpv + libplacebo on your GPU <b>→</b> HDMI <b>→</b> display</div>
     </div>
 
     <div class="wrap hero-shot">
