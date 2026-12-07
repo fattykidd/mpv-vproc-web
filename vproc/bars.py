@@ -67,10 +67,20 @@ class Box:
 
 @dataclass(frozen=True)
 class Framing:
-    """How mpv shows the picture: the part of the frame it crops to, and how much taller it's stretched."""
+    """How the picture is shown: the part of the frame that fills the screen, and how much taller it's stretched."""
 
     crop: Box
     stretch: float = 1.0
+
+    def scale(self, width: int, height: int) -> tuple[float, float]:
+        """mpv's video-scale-x and -y that show this on a screen the frame's shape.
+
+        Scaling the whole frame up, rather than cropping it, lets a change ease from one size
+        to the next. The bars it pushes off the screen are black anyway, and those still in view
+        (around a picture too wide to fill) keep anything in them, such as subtitles.
+        """
+        zoom = min(width / self.crop.w, height / self.crop.h)
+        return round(zoom, 4), round(zoom * self.stretch, 4)
 
 
 @dataclass(frozen=True)

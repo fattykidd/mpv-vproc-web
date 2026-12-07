@@ -44,6 +44,8 @@ log = logging.getLogger("vproc.processor")
 
 OVERLAY_ID = 1
 SCENE_INTERVAL = 0.25  # seconds between Live view samples
+REFRAME_SECONDS = 0.5  # how long the picture takes to ease to a new size
+REFRAME_STEP = 1 / 30  # seconds between steps while it eases
 
 OBSERVED = (
     "video-out-params",
@@ -151,7 +153,9 @@ class Processor:
         self._enlarge = _enlarge_limits(config)
         self._bars: BarDetector | None = None  # finds the picture in the playing segment's frame
         self._picture: Box | None = None  # where it is, once known
-        self._framing: Framing | None = None  # how mpv is showing it: cropped, and maybe stretched
+        self._framing: Framing | None = None  # how it's being shown: enlarged, and maybe stretched
+        self._scale = (1.0, 1.0)  # mpv's video-scale-x and -y right now
+        self._reframing: asyncio.Task | None = None  # easing the picture to a new size
         self._pattern: str | None = None  # the test pattern asked for
         self._pattern_shown: str | None = None  # the one mpv is showing
 
@@ -182,6 +186,7 @@ class Processor:
             await self._capture.stop()
         if self._mpv:
             await self._mpv.stop()
+        self._stop_reframing()
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
@@ -487,8 +492,10 @@ class Processor:
             self._loaded_segment = None
             self._loaded_entry = None
             self._pattern_shown = None
-            self._forget_picture()  # a new mpv starts uncropped
+            self._forget_picture()  # a new mpv starts at full frame
             self._framing = None
+            self._stop_reframing()
+            self._scale = (1.0, 1.0)
             try:
                 await self._mpv.start()
                 await self._prepare_mpv()
@@ -660,7 +667,7 @@ class Processor:
                 return
 
             self._given_upto = seg.id
-            await self._set_framing(None)  # a new signal's picture is found afresh
+            await self._set_framing(None, ease=False)  # a new signal's picture is found afresh
             try:
                 result = await client.command_named("loadfile", url=seg.path, flags="replace", options=options)
             except MpvError as exc:
@@ -686,7 +693,7 @@ class Processor:
             size = self.config.output_size or "1920x1080"
         width, height = (int(n) for n in size.split("x"))
         path = await asyncio.to_thread(pattern_file, self._pattern, width, height, self.config.run_dir)
-        await self._set_framing(None)
+        await self._set_framing(None, ease=False)
         self._forget_picture()
         try:
             await client.command_named("loadfile", url=str(path), flags="replace", options=PATTERN_OPTIONS)
@@ -1044,22 +1051,54 @@ class Processor:
             self._notify()
         await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._enlarge))
 
-    async def _set_framing(self, framing: Framing | None) -> None:
+    async def _set_framing(self, framing: Framing | None, ease: bool = True) -> None:
+        """Shows the picture framed this way (None: the whole frame), easing to it unless told not to."""
         if framing == self._framing:
             return
-        if self._mpv and self._mpv.client.connected:
-            try:
-                await self._mpv.client.set("video-crop", framing.crop.to_mpv() if framing else "")
-                await self._mpv.client.set("video-scale-y", framing.stretch if framing else 1.0)
-            except MpvError as exc:
-                self._error("output", f"could not crop the black bars: {exc}")
-                return
+        bars = self._bars
+        target = framing.scale(bars.width, bars.height) if framing and bars else (1.0, 1.0)
+        self._stop_reframing()
+        if ease and REFRAME_SECONDS > 0:
+            self._reframing = asyncio.create_task(self._ease_scale(target), name="reframe")
+        else:
+            await self._apply_scale(target)
         if framing:
-            log.info("framing the picture: crop %s, stretch %.3f", framing.crop.to_mpv(), framing.stretch)
+            log.info("framing the picture: %s, stretch %.3f", framing.crop.to_mpv(), framing.stretch)
         elif self._framing:
             log.info("showing the whole frame again")
         self._framing = framing
         self._notify()
+
+    async def _ease_scale(self, target: tuple[float, float]) -> None:
+        """Moves the picture's size to target over REFRAME_SECONDS, slow at both ends."""
+        start, began = self._scale, time.monotonic()
+        while True:
+            done = min(1.0, (time.monotonic() - began) / REFRAME_SECONDS)
+            eased = done * done * (3 - 2 * done)
+            step = tuple(round(a + (b - a) * eased, 4) for a, b in zip(start, target))
+            if not await self._apply_scale(step) or done >= 1:
+                return
+            await asyncio.sleep(REFRAME_STEP)
+
+    async def _apply_scale(self, scale: tuple[float, float]) -> bool:
+        if scale == self._scale:
+            return True
+        if not (self._mpv and self._mpv.client.connected):
+            self._scale = (1.0, 1.0)  # a new mpv starts at full frame
+            return False
+        try:
+            await self._mpv.client.set("video-scale-x", scale[0])
+            await self._mpv.client.set("video-scale-y", scale[1])
+        except MpvError as exc:
+            self._error("output", f"could not resize the picture: {exc}")
+            return False
+        self._scale = scale
+        return True
+
+    def _stop_reframing(self) -> None:
+        if self._reframing and not self._reframing.done():
+            self._reframing.cancel()
+        self._reframing = None
 
     def _forget_picture(self) -> None:
         self._bars = None

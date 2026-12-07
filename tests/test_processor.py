@@ -673,6 +673,12 @@ def test_a_preset_lut_reaches_mpv_as_its_file(tmp_path, monkeypatch):
     run(scenario())
 
 
+def scale(h):
+    """mpv's video-scale-x and -y as last set."""
+    last = lambda name: (h.entries(event="set", name=name) or [{"value": 1.0}])[-1]["value"]  # noqa: E731
+    return last("video-scale-x"), last("video-scale-y")
+
+
 def test_a_windowboxed_picture_is_cropped_to_fill(tmp_path, monkeypatch):
     from vproc import bars
 
@@ -686,10 +692,12 @@ def test_a_windowboxed_picture_is_cropped_to_fill(tmp_path, monkeypatch):
         try:
             await h.until(lambda: picture() and picture()["filled"], what="the crop")
             assert picture()["aspect"] == 2.38 and picture()["windowboxed"]
-            assert h.entries(event="set", name="video-crop")[-1]["value"] == "2880x1208+480+476"
+            await h.until(lambda: scale(h) == (1.3333, 1.3333), what="the picture scaled to fill")
+            # It eased there in steps rather than jumping.
+            assert len(h.entries(event="set", name="video-scale-x")) > 3
 
             await h.processor.set_framing(dataclasses.replace(h.config, fill_windowbox=False))
-            assert h.entries(event="set", name="video-crop")[-1]["value"] == ""
+            await h.until(lambda: scale(h) == (1.0, 1.0), what="the whole frame")
             assert not picture()["filled"]
         finally:
             await h.processor.stop()
@@ -710,7 +718,7 @@ def test_reframing_shots_doesnt_wait_for_the_long_window(tmp_path, monkeypatch):
         try:
             await h.until(lambda: picture() and picture()["filled"], what="the crop")
             assert picture()["shots"]
-            assert h.entries(event="set", name="video-crop")[-1]["value"] == "2880x1208+480+476"
+            await h.until(lambda: scale(h) == (1.3333, 1.3333), what="the picture scaled to fill")
         finally:
             await h.processor.stop()
 
@@ -730,12 +738,11 @@ def test_a_letterboxed_picture_is_enlarged(tmp_path, monkeypatch):
         try:
             await h.until(lambda: picture() and picture()["enlarged"], what="the enlarged picture")
             assert picture()["letterboxed"] and not picture()["filled"]
-            assert h.entries(event="set", name="video-crop")[-1]["value"] == "3584x1920+128+120"
-            assert h.entries(event="set", name="video-scale-y")[-1]["value"] == 1.05
+            # 8 % off the sides (a 1.0714 zoom), and 5 % taller on top of that.
+            await h.until(lambda: scale(h) == (1.0714, 1.125), what="the enlarged picture")
 
             await h.processor.set_framing(dataclasses.replace(h.config, enlarge_letterbox=False))
-            assert h.entries(event="set", name="video-crop")[-1]["value"] == ""
-            assert h.entries(event="set", name="video-scale-y")[-1]["value"] == 1.0
+            await h.until(lambda: scale(h) == (1.0, 1.0), what="the whole frame")
             assert not picture()["enlarged"]
         finally:
             await h.processor.stop()

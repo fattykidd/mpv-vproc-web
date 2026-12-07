@@ -98,7 +98,8 @@ it, though a long, dark shot can still be mistaken for one.
 screen) can only get bigger by losing a little of its sides or being stretched a little taller. *Enlarge
 letterboxed pictures* (System settings → Display) does both, half and half, each up to its own limit: by default
 8 % of the width cut off and 5 % of stretch. That fills the screen with a 1.85:1 or 2:1 picture, and takes a
-2.39:1 film from 74 % to 85 % of the screen's height. Subtitles sitting in the bars may be cut off. Leave it off
+2.39:1 film from 74 % to 85 % of the screen's height. Every change of size eases over half a second. Subtitles
+sitting in the bars may be cut off. Leave it off
 with a constant-height (scope) screen setup, which handles the shape with its own zoom.
 
 **Calibration LUTs.** If you calibrate your display with a meter, upload the 3D LUT (`.cube`) your

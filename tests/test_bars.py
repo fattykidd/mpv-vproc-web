@@ -188,6 +188,13 @@ def test_a_windowboxed_scope_picture_is_filled_then_enlarged():
     assert framing.crop.y == windowbox(2.39).y and framing.crop.w < windowbox(2.39).w and framing.stretch == 1.05
 
 
+def test_framing_scales_the_frame_to_fill():
+    d, _ = detector()
+    assert d.framing_for(windowbox(2.39), None, True, None).scale(W, H) == (1.3333, 1.3333)
+    assert Framing(Box(0, 120, 3584, 1920), 1.05).scale(W, H) == (1.0714, 1.125)
+    assert Framing(SCOPE).scale(W, H) == (1.0, 1.0)  # a letterbox not enlarged keeps its size
+
+
 @pytest.mark.parametrize("box", [SCOPE, windowbox()])
 def test_to_mpv(box):
     assert box.to_mpv() == f"{box.w}x{box.h}+{box.x}+{box.y}"

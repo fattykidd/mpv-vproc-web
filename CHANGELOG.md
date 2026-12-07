@@ -21,6 +21,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   taller, half and half. Each has a limit you can set, by default 8 % cut and 5 % stretch: a 1.85:1 or 2:1 picture
   then fills the screen, and a 2.39:1 film grows from 74 % to 85 % of the screen's height. A windowboxed
   picture, once filled, is enlarged the same way.
+- Filling and enlarging ease the picture to its new size over half a second instead of snapping, so shape
+  changes between shots and ads are gentle. The picture is scaled up rather than cropped, so anything in the
+  bars still in view, such as subtitles under a wide film, stays visible.
 - `docs/assets/social-preview.png`, a 1280×640 image for the GitHub repository's social preview.
 
 ### Changed

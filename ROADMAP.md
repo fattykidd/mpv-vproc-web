@@ -44,7 +44,6 @@ ones within limits you set (next release). Still to come:
 
 - **Shot-by-shot framing**: *Reframe every shot* follows each shot's shape instead of deciding over 30 seconds
   (next release). Still to come with it:
-  - **Smooth reframing**: ease the zoom between shapes instead of jumping, where a jump shows.
   - **Keep subtitles**: captions that sit in a black bar stay in view under the enlarged picture instead of
     being cropped off.
 - **Scope screens**: presets for 2.35:1 and 2.40:1 screens (zoom, shift and masking), switched automatically from
