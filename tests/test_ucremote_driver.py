@@ -229,7 +229,7 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             await remote.request("entity_command", {"entity_id": e.PATTERN, "cmd_id": "select_first"})
             assert fake.calls[-1] == ("PUT", "/api/pattern", {"name": None})
 
-            # Picture size: chosen by name, or stepped up and down without wrapping round.
+            # Picture size: chosen by name, or stepped up and down.
             assert state[e.PICTURE_SIZE]["current_option"] == "Medium"
             await remote.request("entity_command", {"entity_id": e.PICTURE_SIZE, "cmd_id": "select_next"})
             assert fake.calls[-1] == ("PUT", "/api/picture-size", {"size": "Large"})

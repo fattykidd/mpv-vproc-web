@@ -169,13 +169,13 @@ class Driver:
         return await self._send("PUT", "/api/pattern", {"name": e.pattern_name(self.bridge.status or {}, label)})
 
     async def _on_size(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
-        """Steps the picture size up or down (it stops at Off and Fill), or chooses one."""
+        """Steps the picture size up or down (going round from Fill to Off), or chooses one."""
         current = self._sent.get(e.PICTURE_SIZE, {})
         options = current.get(e.OPTIONS, [])
         if cmd_id == select.Commands.SELECT_OPTION:
             name = (params or {}).get("option")
         else:
-            name = e.step_option(options, current.get(e.CURRENT_OPTION, ""), cmd_id, wrap=False)
+            name = e.step_option(options, current.get(e.CURRENT_OPTION, ""), cmd_id)
         if not name or name not in options:
             return ucapi.StatusCodes.BAD_REQUEST
         return await self._send("PUT", "/api/picture-size", {"size": name})

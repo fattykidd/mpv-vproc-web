@@ -107,7 +107,7 @@ The remote's *Picture size* select changes this while you watch: *Off*, *Small* 
 the picture goes back to its whole, unenlarged self for a few seconds, with what would be cut off darkened and a
 border around what stays, so you can see what you'd lose before it resizes. It's for the programme in front of you: a new signal (another input,
 lost signal, or a change of format) goes back to System settings. Map *select next* and *select previous* to two
-buttons in an activity to step it up and down.
+buttons in an activity to step it up and down, or just *select next* to one button to cycle through the sizes.
 
 **Calibration LUTs.** If you calibrate your display with a meter, upload the 3D LUT (`.cube`) your
 calibration software makes under *Display → Display 3D LUT*, and choose it for the preset. It's applied as the
@@ -191,7 +191,7 @@ by default**: while off, nothing is announced on your network and no port is ope
 | Output mode | Sensor | e.g. `3840x2160 @ 23.976 Hz` |
 | Auto preset by signal | Switch | Turns automatic SDR/HDR preset switching on or off |
 | Test pattern | Select | Shows a test pattern, or *Off* for the source |
-| Picture size | Select | How much a letterboxed picture is enlarged: *Off*, *Small*, *Medium*, *Large* or *Fill*, shown on screen as it changes. Stepping stops at either end. It lasts until the signal changes, then goes back to System settings |
+| Picture size | Select | How much a letterboxed picture is enlarged: *Off*, *Small*, *Medium*, *Large* or *Fill*, shown on screen as it changes. Stepping goes round from *Fill* back to *Off*. It lasts until the signal changes, then goes back to System settings |
 | Game mode | Switch | Turns game mode on or off. Put *on* in your game activities' start sequence and *off* in the others |
 | Show signal info | Button | Shows the input signal on screen for 5 seconds |
 | Stats overlay | Button | Toggles mpv's statistics overlay |

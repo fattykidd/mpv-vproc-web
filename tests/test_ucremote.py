@@ -50,11 +50,10 @@ def test_changed_and_stepping():
     assert e.step_option(opts, "?", "select_first") == "SDR"
     assert e.step_option(opts, "SDR", "select_last") == "Night"
     assert e.step_option([], "SDR", "select_next") is None
-    # Sizes are in order, so stepping stops at either end instead of going round.
+    # Stepping goes round at either end, so one button can cycle through all the picture sizes.
     sizes = ["Off", "Small", "Medium", "Large", "Fill"]
-    assert e.step_option(sizes, "Fill", "select_next", wrap=False) == "Fill"
-    assert e.step_option(sizes, "Off", "select_previous", wrap=False) == "Off"
-    assert e.step_option(sizes, "Medium", "select_next", wrap=False) == "Large"
+    assert e.step_option(sizes, "Fill", "select_next") == "Off"
+    assert e.step_option(sizes, "Off", "select_previous") == "Fill"
 
 
 def test_capture_input_selector():

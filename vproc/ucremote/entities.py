@@ -203,12 +203,8 @@ def changed(previous: dict[str, Any] | None, current: dict[str, Any]) -> dict[st
     return {k: v for k, v in current.items() if previous.get(k) != v}
 
 
-def step_option(options: list[str], current: str, command: str, wrap: bool = True) -> str | None:
-    """Resolves select_next/previous/first/last to an option name.
-
-    Without wrap, next on the last option and previous on the first stay where they are,
-    for options in an order (sizes), where going round would jump from biggest to smallest.
-    """
+def step_option(options: list[str], current: str, command: str) -> str | None:
+    """Resolves select_next/previous/first/last to an option name."""
     if not options:
         return None
     if command == "select_first":
@@ -217,7 +213,7 @@ def step_option(options: list[str], current: str, command: str, wrap: bool = Tru
         return options[-1]
     index = options.index(current) if current in options else -1
     if command == "select_next":
-        return options[(index + 1) % len(options)] if wrap else options[min(index + 1, len(options) - 1)]
+        return options[(index + 1) % len(options)]
     if command == "select_previous":
-        return options[(index - 1) % len(options)] if wrap else options[max(index - 1, 0)]
+        return options[(index - 1) % len(options)]
     return None
