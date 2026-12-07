@@ -89,6 +89,8 @@ class Config:
     screen_contrast: int = 1000
     # Crop a picture with black bars on all four sides, so it fills the screen.
     fill_windowbox: bool = False
+    # Follow the picture's shape shot by shot instead of over 30 seconds (with fill_windowbox).
+    reframe_shots: bool = False
 
     # Output (mpv). Vulkan direct display by default; OpenGL over DRM/GBM is the alternative.
     mpv_bin: str = "mpv"
@@ -181,6 +183,8 @@ class Config:
             kw["match_refresh"] = _bool(v, "VPROC_MATCH_REFRESH")
         if (v := get("FILL_WINDOWBOX")) is not None:
             kw["fill_windowbox"] = _bool(v, "VPROC_FILL_WINDOWBOX")
+        if (v := get("REFRAME_SHOTS")) is not None:
+            kw["reframe_shots"] = _bool(v, "VPROC_REFRAME_SHOTS")
         if (v := get("REFRESH_MAP")) is not None:
             kw["refresh_map"] = _refresh_map(v, "VPROC_REFRESH_MAP")
         if (v := get("MPV_EXTRA_ARGS")) is not None:

@@ -11,6 +11,12 @@ and could cut off subtitles in the bars. Only a windowboxed picture, with bars o
 four sides (a 2.39 film inside a 4:3 frame, say), gains from cropping: mpv then scales
 the picture itself to fill the screen. That happens only with "Fill windowboxed
 pictures" on, and only for a box with even bars and a usual film or TV shape.
+
+Some videos change shape from shot to shot (trailers, online videos, TV with windowboxed
+inserts), and a 30-second window is far too slow for them. With "Reframe every shot" on, the
+picture is followed shot by shot instead. It still never hides picture for long: a frame lit
+beyond the current picture grows it at once. Only a smaller picture has to wait, for SETTLE
+seconds of frames that agree on it, since one dark frame looks just like a smaller shot.
 """
 
 from __future__ import annotations
@@ -32,6 +38,7 @@ EVEN = 0.015  # opposite bars may differ by this much (fraction of the side)
 SHAPES = (1.33, 1.37, 1.66, 1.78, 1.85, 2.0, 2.2, 2.35, 2.39, 2.4, 2.76)  # usual picture aspect ratios
 SHAPE_TOLERANCE = 0.03
 MOVE = 0.005  # a crop isn't adjusted for changes smaller than this (fraction of the side)
+SETTLE = 1.5  # shot by shot: seconds a smaller picture must hold before it's taken as the new shot
 
 
 @dataclass(frozen=True)
@@ -73,13 +80,53 @@ class BarDetector:
         self.clock = clock
         self.started = clock()
         self._samples: deque[tuple[float, Box]] = deque()
+        # Shot by shot: the current shot's picture and when it began, and a smaller picture
+        # that might be the next shot, with when it was first seen.
+        self._shot: Box | None = None
+        self._shot_since = 0.0
+        self._next: Box | None = None
+        self._next_since = 0.0
 
     def add(self, box: Box | None) -> None:
         now = self.clock()
         if box is not None:
             self._samples.append((now, box))
+            self._follow_shot(box, now)
         while self._samples and now - self._samples[0][0] > WINDOW:
             self._samples.popleft()
+
+    def _follow_shot(self, box: Box, now: float) -> None:
+        shot = self._shot
+        if shot is None:
+            self._shot, self._shot_since = box, now
+        elif not self._inside(box, shot):
+            self._shot, self._next = shot.union(box), None  # lit beyond the picture: it's bigger
+        elif self._close(box, shot):
+            self._next = None  # the same picture
+        elif self._next is not None and self._close(box, self._next):
+            self._next = self._next.union(box)
+            if now - self._next_since >= SETTLE:
+                self._shot, self._shot_since, self._next = self._next, self._next_since, None
+        else:
+            self._next, self._next_since = box, now  # smaller: a new shot, or just a dark frame
+
+    def shot(self) -> Box | None:
+        """The current shot's picture; None until it has held for SETTLE seconds."""
+        if self._shot is None or self.clock() - self._shot_since < SETTLE:
+            return None
+        return self._shot
+
+    def _close(self, a: Box, b: Box) -> bool:
+        """Every edge of a within MOVE of b's."""
+        dx, dy = MOVE * self.width, MOVE * self.height
+        return (abs(a.x - b.x) <= dx and abs(a.x + a.w - b.x - b.w) <= dx
+                and abs(a.y - b.y) <= dy and abs(a.y + a.h - b.y - b.h) <= dy)
+
+    def _inside(self, a: Box, b: Box) -> bool:
+        """a lies within b, give or take MOVE."""
+        dx, dy = MOVE * self.width, MOVE * self.height
+        return (a.x >= b.x - dx and a.x + a.w <= b.x + b.w + dx
+                and a.y >= b.y - dy and a.y + a.h <= b.y + b.h + dy)
 
     def picture(self) -> Box | None:
         """Everything lit over the window; None until a full window has been seen."""
@@ -112,6 +159,4 @@ class BarDetector:
         target = picture if picture is not None and self.windowboxed(picture) else None
         if target is None or current is None:
             return target
-        close = (abs(target.x - current.x) <= MOVE * self.width and abs(target.w - current.w) <= MOVE * self.width
-                 and abs(target.y - current.y) <= MOVE * self.height and abs(target.h - current.h) <= MOVE * self.height)
-        return current if close else target
+        return current if self._close(target, current) else target

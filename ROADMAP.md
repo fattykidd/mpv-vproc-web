@@ -41,10 +41,9 @@ reading); these close the remaining gap on the display side.
 
 vproc finds the picture's shape and fills the screen with windowboxed pictures (0.3.0). Still to come:
 
-- **Shot-by-shot framing**: for videos whose picture changes shape from shot to shot inside the frame (online
-  videos, trailers, TV with windowboxed inserts), crop and enlarge each shot to fill the screen, re-deciding
-  shortly after every cut instead of over 30 seconds. A mode you choose, since deciding fast risks a wrong zoom
-  on dark shots; it keeps the current framing when unsure. Two options with it:
+- **Shot-by-shot framing**: *Reframe every shot* follows each shot's shape instead of deciding over 30 seconds
+  (next release). Still to come with it:
+  - **Smooth reframing**: ease the zoom between shapes instead of jumping, where a jump shows.
   - **Keep subtitles**: captions that sit in a black bar stay in view under the enlarged picture instead of
     being cropped off.
   - **Stretch to fill**: stretch the picture slightly out of shape to fill the screen completely, with a limit

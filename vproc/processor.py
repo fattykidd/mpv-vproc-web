@@ -147,6 +147,7 @@ class Processor:
         self._overlay: str | None = None
         self._scene: dict[str, float] | None = None  # the latest measured peak and average, for Live view
         self._fill_windowbox = config.fill_windowbox
+        self._reframe_shots = config.reframe_shots
         self._bars: BarDetector | None = None  # finds the picture in the playing segment's frame
         self._picture: Box | None = None  # where it is, once known
         self._crop: Box | None = None  # the crop mpv is using to fill the screen with it
@@ -284,9 +285,9 @@ class Processor:
         await self._apply_settings()
         self._persist()
 
-    async def set_fill_windowbox(self, enabled: bool) -> None:
-        self._fill_windowbox = enabled
-        if not enabled:
+    async def set_framing(self, fill_windowbox: bool, reframe_shots: bool) -> None:
+        self._fill_windowbox, self._reframe_shots = fill_windowbox, reframe_shots
+        if not fill_windowbox:
             await self._set_crop(None)
         self._notify()
 
@@ -1033,7 +1034,7 @@ class Processor:
         if bars is None:
             return
         bars.add(parse_bars(await self._mpv.client.get(f"vf-metadata/{BARS_LABEL}"), bars.width, bars.height))
-        picture = bars.picture()
+        picture = bars.shot() if self._reframe_shots else bars.picture()
         if picture != self._picture:
             self._picture = picture
             self._notify()
@@ -1048,10 +1049,11 @@ class Processor:
             except MpvError as exc:
                 self._error("output", f"could not crop the black bars: {exc}")
                 return
+        level = logging.DEBUG if self._reframe_shots else logging.INFO  # shot by shot, it changes often
         if crop:
-            log.info("picture is windowboxed (%s); cropping to fill the screen", crop.to_mpv())
+            log.log(level, "picture is windowboxed (%s); cropping to fill the screen", crop.to_mpv())
         elif self._crop:
-            log.info("no longer cropping black bars")
+            log.log(level, "no longer cropping black bars")
         self._crop = crop
         self._notify()
 
@@ -1065,7 +1067,7 @@ class Processor:
         if bars is None or picture is None:
             return None
         return {"aspect": round(bars.aspect(picture), 2), "windowboxed": bars.windowboxed(picture),
-                "filled": self._crop is not None, "fill": self._fill_windowbox}
+                "filled": self._crop is not None, "fill": self._fill_windowbox, "shots": self._reframe_shots}
 
     def _persist(self) -> None:
         """Saves presets shortly after the last change (slider drags send many)."""

@@ -320,8 +320,8 @@ def create_app(
         live = {f.attr: getattr(saved, f.attr) for f in LIVE if getattr(saved, f.attr) != getattr(config, f.attr)}
         if live:
             config = dataclasses.replace(config, **live)
-        if "fill_windowbox" in live:
-            await processor.set_fill_windowbox(config.fill_windowbox)
+        if "fill_windowbox" in live or "reframe_shots" in live:
+            await processor.set_framing(config.fill_windowbox, config.reframe_shots)
         if any(attr.startswith("lipsync_") for attr in live):
             await processor.update_lipsync(config.lipsync_urls, config.lipsync_offset, config.lipsync_method)
 

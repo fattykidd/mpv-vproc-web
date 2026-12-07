@@ -65,6 +65,12 @@ FIELDS: tuple[Field, ...] = (
           "When a picture has black bars on all four sides (a widescreen film inside a 4:3 frame), crop them so "
           "it fills the screen. Letterboxed and pillarboxed pictures are left as they are.",
           kind="toggle", live=True),
+    Field("REFRAME_SHOTS", "reframe_shots", "Reframe every shot", "Display",
+          "For videos whose picture changes shape from shot to shot (trailers, online videos). With Fill "
+          "windowboxed pictures on, the crop follows each shot within a couple of seconds instead of 30. A "
+          "bigger picture is shown at once; a smaller one waits until it's sure, but a long, dark shot can "
+          "still be taken for a smaller picture.",
+          kind="toggle", live=True),
     Field("SWAPCHAIN_DEPTH", "swapchain_depth", "Render-ahead (frames)", "Display",
           "Frames the graphics card may prepare ahead of the display. Fewer means less delay; raise it if "
           "Dropped frames appear.", kind="number"),

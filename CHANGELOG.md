@@ -11,6 +11,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- *Reframe every shot* (System settings → Display, or `VPROC_REFRAME_SHOTS`): for trailers and online videos
+  whose picture changes shape from shot to shot, the black-bar crop follows each shot within a couple of seconds
+  instead of deciding over 30. It works with *Fill windowboxed pictures*. A bigger picture is shown at once, and
+  a smaller one only once 1.5 seconds of frames agree on it. The Input panel's *Picture* row adds "this shot"
+  while it's on.
 - `docs/assets/social-preview.png`, a 1280×640 image for the GitHub repository's social preview.
 
 ### Changed

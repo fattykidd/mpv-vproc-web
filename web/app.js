@@ -29,9 +29,9 @@ const STATUS_TIPS = {
   "Frame rate": "The frame rate the source says it is sending.",
   "Encoding": "How the signal carries colour (RGB or YCbCr 4:2:2) and its bit depth.",
   "MaxCLL / FALL": "From the HDR metadata: the brightest pixel in the film, and its brightest frame on average.",
-  "Picture": "The shape of the picture inside the frame, found from the black bars over the last 30 seconds. "
-    + "With Fill windowboxed pictures on (System settings), a picture with bars on all four sides is cropped "
-    + "to fill the screen.",
+  "Picture": "The shape of the picture inside the frame, found from the black bars over the last 30 seconds, "
+    + "or for the current shot with Reframe every shot on. With Fill windowboxed pictures on (System settings), "
+    + "a picture with bars on all four sides is cropped to fill the screen.",
   "Mastering": "The brightness range of the display the film was graded on.",
   "State": "Playing: the picture is on screen. Ready: the output is up and waiting for a signal.",
   "Mode": "The resolution and refresh rate the display is driven at.",
@@ -394,8 +394,8 @@ function renderGame(game) {
 
 function pictureText(p) {
   const shape = `${p.aspect.toFixed(2)}:1`;
-  if (p.filled) return `${shape} · windowboxed, filled to the screen`;
-  return p.windowboxed ? `${shape} · windowboxed` : shape;
+  const text = p.filled ? `${shape} · windowboxed, filled to the screen` : p.windowboxed ? `${shape} · windowboxed` : shape;
+  return p.shots ? `${text} · this shot` : text;
 }
 
 function sourceClockText(clock) {
