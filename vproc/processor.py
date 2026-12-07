@@ -20,7 +20,7 @@ from typing import Any
 
 from .capture import CaptureProcess
 from .bars import LABEL as BARS_LABEL
-from .bars import BarDetector, Box, Enlarge, Framing
+from .bars import SIZES, BarDetector, Box, Enlarge, Framing, describe_size, nearest_size, preview_overlay
 from .bars import parse as parse_bars
 from .config import Config
 from .mpv import MpvError, MpvProcess, build_args
@@ -43,6 +43,8 @@ from .timing import STARTUP_GRACE, FrameAccount, QueueAverage, source_clock
 log = logging.getLogger("vproc.processor")
 
 OVERLAY_ID = 1
+PREVIEW_OVERLAY_ID = 2  # the border showing what a picture size keeps
+PREVIEW_SECONDS = 4.0  # how long it shows, after the last change of size, before the picture is resized
 SCENE_INTERVAL = 0.25  # seconds between Live view samples
 REFRAME_SECONDS = 0.5  # how long the picture takes to ease to a new size
 REFRAME_STEP = 1 / 30  # seconds between steps while it eases
@@ -151,11 +153,13 @@ class Processor:
         self._fill_windowbox = config.fill_windowbox
         self._reframe_shots = config.reframe_shots
         self._enlarge = _enlarge_limits(config)
+        self._size: str | None = None  # a picture size chosen for the signal now playing, over the settings
         self._bars: BarDetector | None = None  # finds the picture in the playing segment's frame
         self._picture: Box | None = None  # where it is, once known
         self._framing: Framing | None = None  # how it's being shown: enlarged, and maybe stretched
         self._scale = (1.0, 1.0)  # mpv's video-scale-x and -y right now
         self._reframing: asyncio.Task | None = None  # easing the picture to a new size
+        self._previewing: asyncio.Task | None = None  # showing the whole picture with what a new size keeps
         self._pattern: str | None = None  # the test pattern asked for
         self._pattern_shown: str | None = None  # the one mpv is showing
 
@@ -187,6 +191,8 @@ class Processor:
         if self._mpv:
             await self._mpv.stop()
         self._stop_reframing()
+        if self._previewing:
+            self._previewing.cancel()
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
@@ -247,6 +253,7 @@ class Processor:
                 "active": self._pattern,
                 "available": [{"name": p.name, "label": p.label, "hint": p.hint} for p in PATTERNS],
             },
+            "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES)},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth},
             "integrations": {"uc_remote": self.remote.status()},
@@ -295,10 +302,72 @@ class Processor:
         """Puts changed framing settings into effect; the next picture sample reframes to them."""
         self._fill_windowbox, self._reframe_shots = config.fill_windowbox, config.reframe_shots
         self._enlarge = _enlarge_limits(config)
-        bars = self._bars
-        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._enlarge) if bars else None
-        await self._set_framing(framing)
+        await self._reframe_now()
         self._notify()
+
+    async def set_size(self, name: str | None) -> None:
+        """Chooses a picture size for the signal now playing (None: back to the settings' limits).
+
+        A new signal starts again from the settings, since the right size depends on what's on.
+        """
+        if name is not None and name not in SIZES:
+            raise KeyError(name)
+        self._size = name
+        self._notify()
+        bars, label = self._bars, describe_size(self._current_size())
+        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits()) if bars else None
+        if framing is None or not (self._mpv and self._mpv.client.connected):
+            await self._end_preview()
+            await self._reframe_now()
+            with contextlib.suppress(MpvError):
+                await self.show_message(label, 2500)
+            return
+        if self._previewing and not self._previewing.done():
+            self._previewing.cancel()
+        self._previewing = asyncio.create_task(self._preview(framing, bars, label), name="size preview")
+
+    async def _preview(self, framing: Framing, bars: BarDetector, label: str) -> None:
+        """Shows the whole picture with a border around what the new size keeps, then resizes to it.
+
+        Another change of size in the meantime starts a new preview in place of this one.
+        """
+        self._stop_reframing()
+        self._reframing = asyncio.create_task(self._ease_scale((1.0, 1.0)), name="reframe")
+        try:
+            await self._mpv.client.command_named(
+                "osd-overlay", id=PREVIEW_OVERLAY_ID, format="ass-events",
+                data=preview_overlay(framing, bars.width, bars.height, label), res_x=bars.width, res_y=bars.height)
+        except MpvError as exc:
+            log.warning("could not show the picture size preview: %s", exc)
+        await asyncio.sleep(PREVIEW_SECONDS)
+        self._previewing = None
+        await self._clear_preview()
+        self._framing = None  # the picture is at full frame now, so ease from there
+        await self._reframe_now()
+
+    async def _end_preview(self) -> None:
+        """Stops a size preview, if one is showing, without resizing."""
+        if self._previewing and not self._previewing.done():
+            self._previewing.cancel()
+            self._previewing = None
+            await self._clear_preview()
+
+    async def _clear_preview(self) -> None:
+        if self._mpv and self._mpv.client.connected:
+            with contextlib.suppress(MpvError):
+                await self._mpv.client.command_named("osd-overlay", id=PREVIEW_OVERLAY_ID, format="none", data="")
+
+    def _limits(self) -> Enlarge | None:
+        return SIZES[self._size] if self._size is not None else self._enlarge
+
+    def _current_size(self) -> str:
+        return self._size if self._size is not None else nearest_size(self._enlarge)
+
+    async def _reframe_now(self) -> None:
+        """Reframes the picture to changed settings straight away, rather than at the next sample."""
+        bars = self._bars
+        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits()) if bars else None
+        await self._set_framing(framing)
 
     async def set_game_mode(self, on: bool | None = None, changes: dict[str, bool] | None = None) -> None:
         """Turns game mode on or off, or changes what it does, and applies it straight away."""
@@ -495,6 +564,9 @@ class Processor:
             self._forget_picture()  # a new mpv starts at full frame
             self._framing = None
             self._stop_reframing()
+            if self._previewing:
+                self._previewing.cancel()
+                self._previewing = None
             self._scale = (1.0, 1.0)
             try:
                 await self._mpv.start()
@@ -667,7 +739,9 @@ class Processor:
                 return
 
             self._given_upto = seg.id
+            await self._end_preview()
             await self._set_framing(None, ease=False)  # a new signal's picture is found afresh
+            self._size = None  # and its size starts again from the settings
             try:
                 result = await client.command_named("loadfile", url=seg.path, flags="replace", options=options)
             except MpvError as exc:
@@ -693,6 +767,7 @@ class Processor:
             size = self.config.output_size or "1920x1080"
         width, height = (int(n) for n in size.split("x"))
         path = await asyncio.to_thread(pattern_file, self._pattern, width, height, self.config.run_dir)
+        await self._end_preview()
         await self._set_framing(None, ease=False)
         self._forget_picture()
         try:
@@ -1049,7 +1124,8 @@ class Processor:
         if picture != self._picture:
             self._picture = picture
             self._notify()
-        await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._enlarge))
+        if not (self._previewing and not self._previewing.done()):  # a preview holds the whole picture on screen
+            await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._limits()))
 
     async def _set_framing(self, framing: Framing | None, ease: bool = True) -> None:
         """Shows the picture framed this way (None: the whole frame), easing to it unless told not to."""

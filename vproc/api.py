@@ -58,6 +58,10 @@ class PatternSelect(Strict):
     name: str | None = Field(max_length=40)
 
 
+class SizeSelect(Strict):
+    size: str | None = Field(max_length=20)
+
+
 class SetupDone(Strict):
     done: bool
 
@@ -242,6 +246,15 @@ def create_app(
         except KeyError:
             raise HTTPException(404, f"no test pattern called {body.name!r}") from None
         return processor.status()["pattern"]
+
+    @app.put("/api/picture-size", dependencies=api)
+    async def set_picture_size(body: SizeSelect) -> dict[str, Any]:
+        """Chooses a picture size for the signal now playing; null goes back to the settings' limits."""
+        try:
+            await processor.set_size(body.size)
+        except KeyError:
+            raise HTTPException(404, f"no picture size called {body.size!r}") from None
+        return processor.status()["size"]
 
     @app.get("/api/luts", dependencies=api)
     async def list_luts() -> dict[str, Any]:

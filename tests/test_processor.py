@@ -748,3 +748,59 @@ def test_a_letterboxed_picture_is_enlarged(tmp_path, monkeypatch):
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_a_picture_size_lasts_until_the_signal_changes(tmp_path, monkeypatch):
+    from vproc import bars
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    monkeypatch.setenv("FAKE_MPV_BARS", "0,120,3840,1920")  # 2:1 letterboxed
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, enlarge_letterbox=True)
+    size = lambda: h.processor.status()["size"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: scale(h) == (1.0714, 1.125), what="the settings' size (Medium)")
+            assert size() == {"current": "Medium", "chosen": False, "options": list(bars.SIZES)}
+
+            await h.processor.set_size("Off")
+            await h.until(lambda: scale(h) == (1.0, 1.0), what="the picture as it is")
+            assert size()["current"] == "Off" and size()["chosen"]
+            assert h.entries(event="show-text")[-1]["args"][0].startswith("Picture size: Off")
+
+            await h.processor.set_size(None)  # back to the settings
+            await h.until(lambda: scale(h) == (1.0714, 1.125), what="Medium again")
+            with pytest.raises(KeyError):
+                await h.processor.set_size("Huge")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_a_new_picture_size_is_previewed_on_the_whole_picture(tmp_path, monkeypatch):
+    from vproc import bars, processor
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    monkeypatch.setattr(processor, "PREVIEW_SECONDS", 0.6)
+    monkeypatch.setenv("FAKE_MPV_BARS", "0,120,3840,1920")  # 2:1 letterboxed
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, enlarge_letterbox=True)
+    large = bars.BarDetector(3840, 2160).enlarged(bars.Box(0, 120, 3840, 1920), bars.SIZES["Large"]).scale(3840, 2160)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: scale(h) == (1.0714, 1.125), what="Medium, from the settings")
+            await h.processor.set_size("Large")
+            # The whole picture, with the border showing what Large keeps...
+            await h.until(lambda: scale(h) == (1.0, 1.0), what="the whole picture")
+            overlay = h.entries(event="overlay")[-1]
+            assert overlay["format"] == "ass-events" and "Picture size: Large" in overlay["data"]
+            # ...then, once the preview is over, Large itself.
+            await h.until(lambda: scale(h) == large, what="Large")
+            assert h.entries(event="overlay")[-1]["format"] == "none"
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

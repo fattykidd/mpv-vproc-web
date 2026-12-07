@@ -3,7 +3,7 @@
 import pytest
 
 from vproc import bars
-from vproc.bars import BarDetector, Box, Enlarge, Framing, parse
+from vproc.bars import SIZES, BarDetector, Box, Enlarge, Framing, describe_size, nearest_size, parse, preview_overlay
 
 W, H = 3840, 2160
 FULL = Box(0, 0, W, H)
@@ -198,3 +198,27 @@ def test_framing_scales_the_frame_to_fill():
 @pytest.mark.parametrize("box", [SCOPE, windowbox()])
 def test_to_mpv(box):
     assert box.to_mpv() == f"{box.w}x{box.h}+{box.x}+{box.y}"
+
+
+def test_picture_sizes_go_from_off_to_fill_in_order():
+    most = [SIZES[name].most if SIZES[name] else 1.0 for name in SIZES]
+    assert most == sorted(most) and list(SIZES)[0] == "Off" and list(SIZES)[-1] == "Fill"
+    d, _ = detector()
+    assert shown(d, d.enlarged(SCOPE, SIZES["Fill"]))[1] == pytest.approx(1, abs=0.005)  # Fill fills a scope film
+
+
+def test_the_settings_show_as_the_nearest_size():
+    assert nearest_size(None) == "Off"
+    assert nearest_size(Enlarge(cut=0.08, stretch=0.05)) == "Medium"
+    assert nearest_size(Enlarge(cut=0.2, stretch=0.1)) == "Fill"
+    assert describe_size("Large") == "Picture size: Large  ▮▮▮▯  up to 12 % off the sides · 6 % taller"
+
+
+def test_the_preview_borders_what_a_size_keeps():
+    framing = Framing(Box(128, 120, 3584, 1920), 1.05)  # Medium on a 2:1 picture
+    events = preview_overlay(framing, W, H, "Picture size: Medium").split("\n")
+    # What goes is darkened: the sides, and the bars above and below. The border is the picture that stays.
+    assert len(events) == 4 + 2
+    border = next(e for e in events if "\\3c" in e)
+    assert "m 128 120 l 3712 120 l 3712 2040 l 128 2040" in border
+    assert events[-1].endswith("Picture size: Medium")

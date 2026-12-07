@@ -90,6 +90,38 @@ class Enlarge:
     cut: float
     stretch: float
 
+    @property
+    def most(self) -> float:
+        """How much bigger these limits can make a picture, at most."""
+        return (1 + self.stretch) / (1 - self.cut)
+
+
+# Picture sizes to step through from the remote, smallest first. Medium matches the settings' defaults.
+SIZES: dict[str, Enlarge | None] = {
+    "Off": None,
+    "Small": Enlarge(cut=0.04, stretch=0.025),
+    "Medium": Enlarge(cut=0.08, stretch=0.05),
+    "Large": Enlarge(cut=0.12, stretch=0.06),
+    "Fill": Enlarge(cut=0.25, stretch=0.08),
+}
+
+
+def nearest_size(enlarge: Enlarge | None) -> str:
+    """The picture size closest to these limits, by how much bigger they can make a picture."""
+    most = enlarge.most if enlarge else 1.0
+    return min(SIZES, key=lambda name: abs(math.log((SIZES[name].most if SIZES[name] else 1.0) / most)))
+
+
+def describe_size(name: str) -> str:
+    """A size for the on-screen message: its name, a bar, and what it does."""
+    steps = list(SIZES)
+    bar = "▮" * steps.index(name) + "▯" * (len(steps) - 1 - steps.index(name))
+    limits = SIZES[name]
+    if limits is None:
+        return f"Picture size: Off  {bar}  letterboxed pictures as they are"
+    return (f"Picture size: {name}  {bar}  up to {limits.cut * 100:g} % off the sides · "
+            f"{limits.stretch * 100:g} % taller")
+
 
 def parse(metadata: Any, width: int, height: int) -> Box | None:
     """One frame's lit area from cropdetect's metadata, or None for a dark or unreadable frame."""
@@ -225,3 +257,28 @@ class BarDetector:
             return target
         steady = self._close(target.crop, current.crop) and abs(target.stretch - current.stretch) < MOVE
         return current if steady else target
+
+
+def preview_overlay(framing: Framing, width: int, height: int, label: str) -> str:
+    """An overlay for the whole frame showing what this framing keeps: what goes is darkened,
+    and what stays has a border, with the label along its top. ASS events in frame coordinates."""
+    sx, sy = framing.scale(width, height)
+    left, top = round((width - width / sx) / 2), round((height - height / sy) / 2)
+    right, bottom = width - left, height - top
+    line = max(2, height // 270)
+
+    def shape(style: str, points: list[tuple[int, int]]) -> str:
+        path = "m {} {} ".format(*points[0]) + " ".join("l {} {}".format(*p) for p in points[1:])
+        return "{\\an7\\pos(0,0)\\shad0" + style + "\\p1}" + path + "{\\p0}"
+
+    shade = "\\bord0\\1c&H000000&\\1a&H70&"
+    darkened = [shape(shade, box) for box in (
+        [(0, 0), (width, 0), (width, top), (0, top)],  # above
+        [(0, bottom), (width, bottom), (width, height), (0, height)],  # below
+        [(0, top), (left, top), (left, bottom), (0, bottom)],  # left
+        [(right, top), (width, top), (width, bottom), (right, bottom)],  # right
+    ) if box[0][0] != box[2][0] and box[0][1] != box[2][1]]  # skip empty strips
+    border = shape(f"\\bord{line}\\3c&HC35CAA&\\1a&HFF&", [(left, top), (right, top), (right, bottom), (left, bottom)])
+    text = label.replace("{", "(").replace("}", ")")
+    caption = f"{{\\an8\\pos({width // 2},{top + line * 4})\\fs{height // 24}\\bord2\\shad0}}{text}"
+    return "\n".join([*darkened, border, caption])

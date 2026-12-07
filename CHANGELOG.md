@@ -21,6 +21,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   taller, half and half. Each has a limit you can set, by default 8 % cut and 5 % stretch: a 1.85:1 or 2:1 picture
   then fills the screen, and a 2.39:1 film grows from 74 % to 85 % of the screen's height. A windowboxed
   picture, once filled, is enlarged the same way.
+- *Picture size* on the remote (a select entity, and `PUT /api/picture-size`): steps a letterboxed picture's
+  enlargement through *Off*, *Small*, *Medium*, *Large* and *Fill* while you watch. At each step a preview shows
+  the whole picture for four seconds, with what would be cut off darkened and a border around what stays, then
+  the picture eases to the new size. It holds until the signal changes, then goes back to the System settings limits.
 - Filling and enlarging ease the picture to its new size over half a second instead of snapping, so shape
   changes between shots and ads are gentle. The picture is scaled up rather than cropped, so anything in the
   bars still in view, such as subtitles under a wide film, stays visible.

@@ -193,7 +193,7 @@ function renderStatus(s) {
     ["Encoding", `${seg.signal === "rgb444" ? "RGB 4:4:4" : "YCbCr 4:2:2"}, ${seg.bit_depth}-bit (${seg.pixel_format})`],
     c && c.kind !== "sdr" && ["MaxCLL / FALL", `${fmt(c.max_cll)} / ${fmt(c.max_fall)} nits`],
     c?.mastering && ["Mastering", `${fmt(c.mastering.min_luminance, 4)}–${fmt(c.mastering.max_luminance)} nits`],
-    s.output.picture && ["Picture", pictureText(s.output.picture)],
+    s.output.picture && ["Picture", pictureText(s.output.picture, s.size)],
   ] : [], STATUS_TIPS);
 
   const o = s.output;
@@ -393,11 +393,12 @@ function renderGame(game) {
   }
 }
 
-function pictureText(p) {
+function pictureText(p, size) {
   const shape = `${p.aspect.toFixed(2)}:1`;
   const box = p.windowboxed ? " · windowboxed" : p.letterboxed ? " · letterboxed" : "";
   const shown = p.enlarged ? ", enlarged" : p.filled ? ", filled to the screen" : "";
-  return `${shape}${box}${shown}${p.shots ? " · this shot" : ""}`;
+  const chosen = size && size.chosen ? ` · size ${size.current} for this signal` : "";
+  return `${shape}${box}${shown}${chosen}${p.shots ? " · this shot" : ""}`;
 }
 
 function sourceClockText(clock) {

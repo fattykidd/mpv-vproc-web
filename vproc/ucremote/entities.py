@@ -25,6 +25,7 @@ LIPSYNC_UP = "lipsync_offset_up"
 LIPSYNC_DOWN = "lipsync_offset_down"
 GAME_MODE = "game_mode"
 PATTERN = "test_pattern"
+PICTURE_SIZE = "picture_size"
 
 PATTERN_OFF = "Off"
 
@@ -46,6 +47,7 @@ NAMES: dict[str, str] = {
     LIPSYNC_DOWN: f"Lip-sync offset −{LIPSYNC_STEP} ms",
     GAME_MODE: "Game mode",
     PATTERN: "Test pattern",
+    PICTURE_SIZE: "Picture size",
 }
 
 # Attribute keys and state values, as the Integration API spells them.
@@ -167,8 +169,10 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
             LIPSYNC: {STATE: UNAVAILABLE},
             GAME_MODE: {STATE: UNAVAILABLE},
             PATTERN: {STATE: UNAVAILABLE},
+            PICTURE_SIZE: {STATE: UNAVAILABLE},
         }
     presets = status.get("presets") or {}
+    size = status.get("size") or {}
     return {
         PRESET: {
             STATE: ON,
@@ -188,6 +192,7 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
         LIPSYNC: {STATE: ON, VALUE: lipsync_text(status)},
         GAME_MODE: {STATE: ON if (status.get("game") or {}).get("on") else OFF},
         PATTERN: {STATE: ON, OPTIONS: [PATTERN_OFF, *pattern_labels(status)], CURRENT_OPTION: current_pattern(status)},
+        PICTURE_SIZE: {STATE: ON, OPTIONS: list(size.get("options") or []), CURRENT_OPTION: size.get("current", "")},
     }
 
 
@@ -198,8 +203,12 @@ def changed(previous: dict[str, Any] | None, current: dict[str, Any]) -> dict[st
     return {k: v for k, v in current.items() if previous.get(k) != v}
 
 
-def step_option(options: list[str], current: str, command: str) -> str | None:
-    """Resolves select_next/previous/first/last to an option name."""
+def step_option(options: list[str], current: str, command: str, wrap: bool = True) -> str | None:
+    """Resolves select_next/previous/first/last to an option name.
+
+    Without wrap, next on the last option and previous on the first stay where they are,
+    for options in an order (sizes), where going round would jump from biggest to smallest.
+    """
     if not options:
         return None
     if command == "select_first":
@@ -208,7 +217,7 @@ def step_option(options: list[str], current: str, command: str) -> str | None:
         return options[-1]
     index = options.index(current) if current in options else -1
     if command == "select_next":
-        return options[(index + 1) % len(options)]
+        return options[(index + 1) % len(options)] if wrap else options[min(index + 1, len(options) - 1)]
     if command == "select_previous":
-        return options[(index - 1) % len(options)]
+        return options[(index - 1) % len(options)] if wrap else options[max(index - 1, 0)]
     return None

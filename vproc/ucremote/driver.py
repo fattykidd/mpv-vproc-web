@@ -84,6 +84,8 @@ class Driver:
                          device_class=switch.DeviceClasses.SWITCH, cmd_handler=self._on_game_mode),
             ucapi.Select(e.PATTERN, e.NAMES[e.PATTERN], {**initial[e.PATTERN], e.OPTIONS: [], e.CURRENT_OPTION: ""},
                          cmd_handler=self._on_pattern),
+            ucapi.Select(e.PICTURE_SIZE, e.NAMES[e.PICTURE_SIZE],
+                         {**initial[e.PICTURE_SIZE], e.OPTIONS: [], e.CURRENT_OPTION: ""}, cmd_handler=self._on_size),
             ucapi.Button(e.SHOW_INFO, e.NAMES[e.SHOW_INFO], cmd_handler=self._on_button),
             ucapi.Button(e.STATS, e.NAMES[e.STATS], cmd_handler=self._on_button),
             ucapi.Button(e.RESTART_OUTPUT, e.NAMES[e.RESTART_OUTPUT], cmd_handler=self._on_button),
@@ -165,6 +167,18 @@ class Driver:
         if not label or label not in options:
             return ucapi.StatusCodes.BAD_REQUEST
         return await self._send("PUT", "/api/pattern", {"name": e.pattern_name(self.bridge.status or {}, label)})
+
+    async def _on_size(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
+        """Steps the picture size up or down (it stops at Off and Fill), or chooses one."""
+        current = self._sent.get(e.PICTURE_SIZE, {})
+        options = current.get(e.OPTIONS, [])
+        if cmd_id == select.Commands.SELECT_OPTION:
+            name = (params or {}).get("option")
+        else:
+            name = e.step_option(options, current.get(e.CURRENT_OPTION, ""), cmd_id, wrap=False)
+        if not name or name not in options:
+            return ucapi.StatusCodes.BAD_REQUEST
+        return await self._send("PUT", "/api/picture-size", {"size": name})
 
     def _switch_target(self, entity_id: str, cmd_id: str) -> bool | None:
         """The state an on/off/toggle command asks for, or None for any other command."""

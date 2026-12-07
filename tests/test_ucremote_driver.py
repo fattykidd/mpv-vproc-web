@@ -124,6 +124,7 @@ STATUS = {
     "output": {"running": True, "display_mode": "3840x2160@23.976", "display_fps": 23.976,
                "dropped_frames": 2, "decoder_dropped_frames": 0, "latency_ms": 125},
     "presets": {"presets": {"SDR": {}, "HDR to SDR": {}, "Night": {}}, "active": "HDR to SDR", "auto_switch": True},
+    "size": {"current": "Medium", "chosen": False, "options": ["Off", "Small", "Medium", "Large", "Fill"]},
     "pattern": {"active": None, "available": [{"name": "black", "label": "Black level", "hint": ""},
                                               {"name": "ramp", "label": "Grey ramp", "hint": ""}]},
     "capture": {
@@ -169,7 +170,7 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             by_id = {x["entity_id"]: x for x in available}
             assert set(by_id) == {e.PRESET, e.INPUT, e.OUTPUT, e.AUTO_SWITCH, e.SHOW_INFO, e.STATS, e.RESTART_OUTPUT,
                                   e.CAPTURE_INPUT, e.DROPPED, e.LATENCY, e.LIPSYNC, e.LIPSYNC_UP, e.LIPSYNC_DOWN,
-                                  e.GAME_MODE, e.PATTERN}
+                                  e.GAME_MODE, e.PATTERN, e.PICTURE_SIZE}
             assert by_id[e.CAPTURE_INPUT]["entity_type"] == "select"
             assert by_id[e.PRESET]["entity_type"] == "select"
 
@@ -227,6 +228,15 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             assert fake.calls[-1] == ("PUT", "/api/pattern", {"name": "black"})  # Off -> Black level
             await remote.request("entity_command", {"entity_id": e.PATTERN, "cmd_id": "select_first"})
             assert fake.calls[-1] == ("PUT", "/api/pattern", {"name": None})
+
+            # Picture size: chosen by name, or stepped up and down without wrapping round.
+            assert state[e.PICTURE_SIZE]["current_option"] == "Medium"
+            await remote.request("entity_command", {"entity_id": e.PICTURE_SIZE, "cmd_id": "select_next"})
+            assert fake.calls[-1] == ("PUT", "/api/picture-size", {"size": "Large"})
+            await remote.request("entity_command", {"entity_id": e.PICTURE_SIZE, "cmd_id": "select_option",
+                                                    "params": {"option": "Off"}})
+            assert fake.calls[-1] == ("PUT", "/api/picture-size", {"size": "Off"})
+
             await remote.request("entity_command", {"entity_id": e.SHOW_INFO, "cmd_id": "push"})
             assert fake.calls[-1][1] == "/api/osd" and fake.calls[-1][2]["message"].startswith("2160p23.976")
             await remote.request("entity_command", {"entity_id": e.STATS, "cmd_id": "push"})
