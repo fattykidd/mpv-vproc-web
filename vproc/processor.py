@@ -20,7 +20,7 @@ from typing import Any
 
 from .capture import CaptureProcess
 from .bars import LABEL as BARS_LABEL
-from .bars import BarDetector, Box
+from .bars import BarDetector, Box, Enlarge, Framing
 from .bars import parse as parse_bars
 from .config import Config
 from .mpv import MpvError, MpvProcess, build_args
@@ -148,9 +148,10 @@ class Processor:
         self._scene: dict[str, float] | None = None  # the latest measured peak and average, for Live view
         self._fill_windowbox = config.fill_windowbox
         self._reframe_shots = config.reframe_shots
+        self._enlarge = _enlarge_limits(config)
         self._bars: BarDetector | None = None  # finds the picture in the playing segment's frame
         self._picture: Box | None = None  # where it is, once known
-        self._crop: Box | None = None  # the crop mpv is using to fill the screen with it
+        self._framing: Framing | None = None  # how mpv is showing it: cropped, and maybe stretched
         self._pattern: str | None = None  # the test pattern asked for
         self._pattern_shown: str | None = None  # the one mpv is showing
 
@@ -285,10 +286,13 @@ class Processor:
         await self._apply_settings()
         self._persist()
 
-    async def set_framing(self, fill_windowbox: bool, reframe_shots: bool) -> None:
-        self._fill_windowbox, self._reframe_shots = fill_windowbox, reframe_shots
-        if not fill_windowbox:
-            await self._set_crop(None)
+    async def set_framing(self, config: Config) -> None:
+        """Puts changed framing settings into effect; the next picture sample reframes to them."""
+        self._fill_windowbox, self._reframe_shots = config.fill_windowbox, config.reframe_shots
+        self._enlarge = _enlarge_limits(config)
+        bars = self._bars
+        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._enlarge) if bars else None
+        await self._set_framing(framing)
         self._notify()
 
     async def set_game_mode(self, on: bool | None = None, changes: dict[str, bool] | None = None) -> None:
@@ -484,7 +488,7 @@ class Processor:
             self._loaded_entry = None
             self._pattern_shown = None
             self._forget_picture()  # a new mpv starts uncropped
-            self._crop = None
+            self._framing = None
             try:
                 await self._mpv.start()
                 await self._prepare_mpv()
@@ -656,7 +660,7 @@ class Processor:
                 return
 
             self._given_upto = seg.id
-            await self._set_crop(None)  # a new signal's picture is found afresh
+            await self._set_framing(None)  # a new signal's picture is found afresh
             try:
                 result = await client.command_named("loadfile", url=seg.path, flags="replace", options=options)
             except MpvError as exc:
@@ -682,7 +686,7 @@ class Processor:
             size = self.config.output_size or "1920x1080"
         width, height = (int(n) for n in size.split("x"))
         path = await asyncio.to_thread(pattern_file, self._pattern, width, height, self.config.run_dir)
-        await self._set_crop(None)
+        await self._set_framing(None)
         self._forget_picture()
         try:
             await client.command_named("loadfile", url=str(path), flags="replace", options=PATTERN_OPTIONS)
@@ -1038,23 +1042,23 @@ class Processor:
         if picture != self._picture:
             self._picture = picture
             self._notify()
-        await self._set_crop(bars.crop_for(picture, self._crop) if self._fill_windowbox else None)
+        await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._enlarge))
 
-    async def _set_crop(self, crop: Box | None) -> None:
-        if crop == self._crop:
+    async def _set_framing(self, framing: Framing | None) -> None:
+        if framing == self._framing:
             return
         if self._mpv and self._mpv.client.connected:
             try:
-                await self._mpv.client.set("video-crop", crop.to_mpv() if crop else "")
+                await self._mpv.client.set("video-crop", framing.crop.to_mpv() if framing else "")
+                await self._mpv.client.set("video-scale-y", framing.stretch if framing else 1.0)
             except MpvError as exc:
                 self._error("output", f"could not crop the black bars: {exc}")
                 return
-        level = logging.DEBUG if self._reframe_shots else logging.INFO  # shot by shot, it changes often
-        if crop:
-            log.log(level, "picture is windowboxed (%s); cropping to fill the screen", crop.to_mpv())
-        elif self._crop:
-            log.log(level, "no longer cropping black bars")
-        self._crop = crop
+        if framing:
+            log.info("framing the picture: crop %s, stretch %.3f", framing.crop.to_mpv(), framing.stretch)
+        elif self._framing:
+            log.info("showing the whole frame again")
+        self._framing = framing
         self._notify()
 
     def _forget_picture(self) -> None:
@@ -1066,8 +1070,11 @@ class Processor:
         bars, picture = self._bars, self._picture
         if bars is None or picture is None:
             return None
+        framing = self._framing
+        enlarged = framing is not None and (framing.crop.w < picture.w or framing.stretch > 1)
         return {"aspect": round(bars.aspect(picture), 2), "windowboxed": bars.windowboxed(picture),
-                "filled": self._crop is not None, "fill": self._fill_windowbox, "shots": self._reframe_shots}
+                "letterboxed": bars.letterboxed(picture), "filled": framing is not None and bars.windowboxed(picture),
+                "enlarged": enlarged, "fill": self._fill_windowbox, "shots": self._reframe_shots}
 
     def _persist(self) -> None:
         """Saves presets shortly after the last change (slider drags send many)."""
@@ -1082,3 +1089,9 @@ class Processor:
                 self._error("settings", f"could not save presets: {exc}")
 
         self._save_task = asyncio.create_task(save_later())
+
+
+def _enlarge_limits(config: Config) -> Enlarge | None:
+    if not config.enlarge_letterbox:
+        return None
+    return Enlarge(cut=config.letterbox_cut / 100, stretch=config.letterbox_stretch / 100)

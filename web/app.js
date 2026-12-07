@@ -31,7 +31,8 @@ const STATUS_TIPS = {
   "MaxCLL / FALL": "From the HDR metadata: the brightest pixel in the film, and its brightest frame on average.",
   "Picture": "The shape of the picture inside the frame, found from the black bars over the last 30 seconds, "
     + "or for the current shot with Reframe every shot on. With Fill windowboxed pictures on (System settings), "
-    + "a picture with bars on all four sides is cropped to fill the screen.",
+    + "a picture with bars on all four sides is cropped to fill the screen; with Enlarge letterboxed pictures on, "
+    + "one with bars above and below is made bigger within your limits.",
   "Mastering": "The brightness range of the display the film was graded on.",
   "State": "Playing: the picture is on screen. Ready: the output is up and waiting for a signal.",
   "Mode": "The resolution and refresh rate the display is driven at.",
@@ -394,8 +395,9 @@ function renderGame(game) {
 
 function pictureText(p) {
   const shape = `${p.aspect.toFixed(2)}:1`;
-  const text = p.filled ? `${shape} · windowboxed, filled to the screen` : p.windowboxed ? `${shape} · windowboxed` : shape;
-  return p.shots ? `${text} · this shot` : text;
+  const box = p.windowboxed ? " · windowboxed" : p.letterboxed ? " · letterboxed" : "";
+  const shown = p.enlarged ? ", enlarged" : p.filled ? ", filled to the screen" : "";
+  return `${shape}${box}${shown}${p.shots ? " · this shot" : ""}`;
 }
 
 function sourceClockText(clock) {

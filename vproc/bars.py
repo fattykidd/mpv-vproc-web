@@ -17,10 +17,17 @@ inserts), and a 30-second window is far too slow for them. With "Reframe every s
 picture is followed shot by shot instead. It still never hides picture for long: a frame lit
 beyond the current picture grows it at once. Only a smaller picture has to wait, for SETTLE
 seconds of frames that agree on it, since one dark frame looks just like a smaller shot.
+
+A letterboxed picture (a scope film on a 16:9 screen) can only be made bigger by losing a
+little of its sides or stretching it a little taller. With "Enlarge letterboxed pictures" on,
+it gets both, each up to its own limit: half the enlargement from each, and when one reaches
+its limit the other makes up the rest, up to its own. A picture wider than both allow is
+enlarged as far as they go and keeps thinner bars.
 """
 
 from __future__ import annotations
 
+import math
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -34,6 +41,7 @@ FILTER = f"@{LABEL}:lavfi=[cropdetect=limit=0.1:round=2:reset_count=1]"
 WINDOW = 30.0  # seconds of picture that decide where it is
 MIN_AREA = 0.1  # a lit box smaller than this (fraction of the frame) is a dark frame, not a picture
 MIN_BAR = 0.03  # a bar narrower than this (fraction of the side) is no bar
+MIN_LETTERBOX = 0.015  # the same for bars above and below only: thin enough for a 1.85:1 film on 16:9
 EVEN = 0.015  # opposite bars may differ by this much (fraction of the side)
 SHAPES = (1.33, 1.37, 1.66, 1.78, 1.85, 2.0, 2.2, 2.35, 2.39, 2.4, 2.76)  # usual picture aspect ratios
 SHAPE_TOLERANCE = 0.03
@@ -55,6 +63,22 @@ class Box:
 
     def to_mpv(self) -> str:
         return f"{self.w}x{self.h}+{self.x}+{self.y}"
+
+
+@dataclass(frozen=True)
+class Framing:
+    """How mpv shows the picture: the part of the frame it crops to, and how much taller it's stretched."""
+
+    crop: Box
+    stretch: float = 1.0
+
+
+@dataclass(frozen=True)
+class Enlarge:
+    """Limits for enlarging a letterboxed picture, as fractions: of its width cut off, and of stretch."""
+
+    cut: float
+    stretch: float
 
 
 def parse(metadata: Any, width: int, height: int) -> Box | None:
@@ -150,13 +174,44 @@ class BarDetector:
             return False
         return any(abs(self.aspect(box) - shape) <= SHAPE_TOLERANCE for shape in SHAPES)
 
-    def crop_for(self, picture: Box | None, current: Box | None) -> Box | None:
-        """The crop to use now: the picture when it's windowboxed, else none.
+    def letterboxed(self, box: Box) -> bool:
+        """Even bars above and below only, around a picture of a usual shape."""
+        left, right = box.x / self.width, (self.width - box.x - box.w) / self.width
+        top, bottom = box.y / self.height, (self.height - box.y - box.h) / self.height
+        if max(left, right) >= MIN_BAR or min(top, bottom) < MIN_LETTERBOX or abs(top - bottom) > EVEN:
+            return False
+        return any(abs(self.aspect(box) - shape) <= SHAPE_TOLERANCE for shape in SHAPES)
 
-        A crop never stays smaller than the picture by more than MOVE, so nothing is cut off
-        for long, and it isn't moved for smaller changes, which would only make mpv reconfigure.
+    def enlarged(self, picture: Box, limits: Enlarge) -> Framing:
+        """The picture made as big as the limits allow: its sides cut and it stretched taller, half and half."""
+        needed = self.aspect(picture) / (self.width / self.height)  # how much bigger it would have to be to fill
+        if needed <= 1:
+            return Framing(picture)
+        most_zoom, most_stretch = 1 / (1 - limits.cut), 1 + limits.stretch
+        zoom = min(math.sqrt(needed), most_zoom)
+        stretch = min(needed / zoom, most_stretch)
+        zoom = min(needed / stretch, most_zoom)
+        keep = round(picture.w / zoom / 2) * 2  # even, for 4:2:2
+        x = picture.x + (picture.w - keep) // 4 * 2
+        return Framing(Box(x, picture.y, keep, picture.h), round(stretch, 3))
+
+    def framing_for(self, picture: Box | None, current: Framing | None, fill_windowbox: bool,
+                    enlarge: Enlarge | None) -> Framing | None:
+        """How to show the picture now, or None to show the whole frame as it is.
+
+        A windowboxed picture is cropped to fill the screen (with fill_windowbox), and then, like a
+        letterboxed one, enlarged within the limits (with enlarge). A crop never stays smaller than
+        the picture by more than MOVE, so nothing is cut off for long, and it isn't moved for smaller
+        changes, which would only make mpv reconfigure.
         """
-        target = picture if picture is not None and self.windowboxed(picture) else None
+        target = None
+        if picture is not None:
+            boxed = fill_windowbox and self.windowboxed(picture)
+            if enlarge is not None and (boxed or self.letterboxed(picture)):
+                target = self.enlarged(picture, enlarge)
+            elif boxed:
+                target = Framing(picture)
         if target is None or current is None:
             return target
-        return current if self._close(target, current) else target
+        steady = self._close(target.crop, current.crop) and abs(target.stretch - current.stretch) < MOVE
+        return current if steady else target

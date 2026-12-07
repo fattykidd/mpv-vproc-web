@@ -3,7 +3,7 @@
 import pytest
 
 from vproc import bars
-from vproc.bars import BarDetector, Box, parse
+from vproc.bars import BarDetector, Box, Enlarge, Framing, parse
 
 W, H = 3840, 2160
 FULL = Box(0, 0, W, H)
@@ -36,6 +36,12 @@ def windowbox(aspect=2.39, inner_width=2880):
     return Box((W - inner_width) // 2, (H - h) // 2, inner_width, h)
 
 
+def crop(d, picture, current):
+    """The crop for a windowboxed-filling setup (no enlarging), or None for the whole frame."""
+    framing = d.framing_for(picture, Framing(current) if current else None, True, None)
+    return framing.crop if framing else None
+
+
 def meta(box):
     return {f"lavfi.cropdetect.{k}": str(getattr(box, k)) for k in ("x", "y", "w", "h")}
 
@@ -57,15 +63,15 @@ def test_nothing_is_decided_before_a_full_window():
 
 def test_only_a_windowboxed_picture_is_cropped():
     d, _ = detector()
-    assert d.crop_for(FULL, None) is None
-    assert d.crop_for(SCOPE, None) is None  # letterbox: already as big as it can be on 16:9
-    assert d.crop_for(PILLAR, None) is None  # pillarbox: likewise
-    assert d.crop_for(windowbox(2.39), None) == windowbox(2.39)
-    assert d.crop_for(windowbox(1.78, 2600), None) == windowbox(1.78, 2600)
+    assert crop(d, FULL, None) is None
+    assert crop(d, SCOPE, None) is None  # letterbox: already as big as it can be on 16:9
+    assert crop(d, PILLAR, None) is None  # pillarbox: likewise
+    assert crop(d, windowbox(2.39), None) == windowbox(2.39)
+    assert crop(d, windowbox(1.78, 2600), None) == windowbox(1.78, 2600)
     # Uneven bars, or an odd shape, are a picture's own darkness, not bars.
     lopsided = Box(300, 520, 2880, 1120)
-    assert d.crop_for(lopsided, None) is None
-    assert d.crop_for(windowbox(1.55), None) is None
+    assert crop(d, lopsided, None) is None
+    assert crop(d, windowbox(1.55), None) is None
 
 
 def test_the_picture_is_everything_lit_over_the_window():
@@ -77,15 +83,15 @@ def test_the_picture_is_everything_lit_over_the_window():
     # One frame lighting more of it (the picture was bigger all along) grows it at once.
     feed(d, clock, FULL, 0.25)
     assert d.picture() == FULL
-    assert d.crop_for(d.picture(), windowbox()) is None  # so the crop comes off straight away
+    assert crop(d, d.picture(), windowbox()) is None  # so the crop comes off straight away
 
 
 def test_small_changes_dont_move_the_crop():
     d, _ = detector()
     current = windowbox()
     nudged = Box(current.x - 4, current.y, current.w + 8, current.h)
-    assert d.crop_for(nudged, current) == current
-    assert d.crop_for(windowbox(1.85), current) == windowbox(1.85)
+    assert crop(d, nudged, current) == current
+    assert crop(d, windowbox(1.85), current) == windowbox(1.85)
 
 
 def test_a_shot_is_decided_after_it_settles():
@@ -119,7 +125,7 @@ def test_a_bigger_shot_is_shown_at_once():
     feed(d, clock, windowbox(2.39), 3)
     feed(d, clock, windowbox(1.78, 2600), 0.25)  # taller: lit beyond the current picture
     assert d.shot() == windowbox(2.39).union(windowbox(1.78, 2600))
-    assert d.crop_for(d.shot(), windowbox(2.39)) != windowbox(2.39)  # the crop opens straight away
+    assert crop(d, d.shot(), windowbox(2.39)) != windowbox(2.39)  # the crop opens straight away
     feed(d, clock, windowbox(1.78, 2600), bars.SETTLE + 0.5)
     assert d.shot() == windowbox(1.78, 2600)
 
@@ -128,6 +134,58 @@ def test_shots_dont_wait_for_the_long_window():
     d, clock = detector()
     feed(d, clock, windowbox(), 2)
     assert d.picture() is None and d.shot() == windowbox()
+
+
+USUAL = Enlarge(cut=0.08, stretch=0.05)
+
+
+def letterbox(aspect):
+    h = round(W / aspect / 2) * 2
+    return Box(0, (H - h) // 2, W, h)
+
+
+def shown(d, framing):
+    """The shape it's shown at on a 16:9 screen, and how much of the screen's height it fills."""
+    aspect = framing.crop.w / framing.crop.h / framing.stretch
+    return aspect, min(1.0, (W / H) / aspect)
+
+
+def test_letterboxes_are_enlarged_only_when_asked():
+    d, _ = detector()
+    assert d.framing_for(SCOPE, None, True, None) is None
+    assert d.framing_for(SCOPE, None, False, USUAL) is not None
+    assert d.framing_for(PILLAR, None, True, USUAL) is None  # only bars above and below
+    assert d.framing_for(Box(0, 300, W, 1500), None, True, USUAL) is None  # uneven: a dark picture, not bars
+
+
+def test_a_2_to_1_picture_fills_the_screen_within_the_limits():
+    d, _ = detector()
+    framing = d.framing_for(letterbox(2.0), None, False, USUAL)
+    assert shown(d, framing)[1] == pytest.approx(1, abs=0.005)
+    assert 1 - framing.crop.w / W <= 0.08 + 0.001 and framing.stretch <= 1.05
+    assert framing.crop.x == (W - framing.crop.w) // 2 and framing.crop.x % 2 == 0  # centred, 4:2:2 aligned
+
+
+def test_a_scope_film_is_enlarged_as_far_as_the_limits_go():
+    d, _ = detector()
+    framing = d.framing_for(SCOPE, None, False, USUAL)
+    assert framing.stretch == 1.05 and 1 - framing.crop.w / W == pytest.approx(0.08, abs=0.001)
+    height = shown(d, framing)[1]
+    assert 0.84 < height < 0.86  # bigger than 0.74, with thinner bars
+
+
+def test_limits_of_zero_stretch_or_cut_use_only_the_other():
+    d, _ = detector()
+    cut_only = d.framing_for(letterbox(1.85), None, False, Enlarge(cut=0.1, stretch=0))
+    assert cut_only.stretch == 1 and shown(d, cut_only)[1] == pytest.approx(1, abs=0.005)
+    stretch_only = d.framing_for(letterbox(1.85), None, False, Enlarge(cut=0, stretch=0.1))
+    assert stretch_only.crop.w == W and shown(d, stretch_only)[1] == pytest.approx(1, abs=0.005)
+
+
+def test_a_windowboxed_scope_picture_is_filled_then_enlarged():
+    d, _ = detector()
+    framing = d.framing_for(windowbox(2.39), None, True, USUAL)
+    assert framing.crop.y == windowbox(2.39).y and framing.crop.w < windowbox(2.39).w and framing.stretch == 1.05
 
 
 @pytest.mark.parametrize("box", [SCOPE, windowbox()])

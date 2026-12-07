@@ -71,6 +71,18 @@ FIELDS: tuple[Field, ...] = (
           "bigger picture is shown at once; a smaller one waits until it's sure, but a long, dark shot can "
           "still be taken for a smaller picture.",
           kind="toggle", live=True),
+    Field("ENLARGE_LETTERBOX", "enlarge_letterbox", "Enlarge letterboxed pictures", "Display",
+          "Makes a picture with bars above and below (a scope film on a 16:9 screen) bigger, by cutting a little "
+          "off its sides and stretching it a little taller, each up to the limits below. A 2:1 picture fills the "
+          "screen at the usual limits; a wider one gets as big as they allow and keeps thinner bars. Subtitles in "
+          "the bars may be cut off.",
+          kind="toggle", live=True),
+    Field("LETTERBOX_CUT", "letterbox_cut", "Most cut from the sides (%)", "Display",
+          "The most of the picture's width that enlarging may cut off, left and right together. 0 to 25.",
+          kind="number", placeholder="8", live=True),
+    Field("LETTERBOX_STRETCH", "letterbox_stretch", "Most stretch (%)", "Display",
+          "The most enlarging may stretch the picture taller. Past about 5 % faces start to look narrow. 0 to 15.",
+          kind="number", placeholder="5", live=True),
     Field("SWAPCHAIN_DEPTH", "swapchain_depth", "Render-ahead (frames)", "Display",
           "Frames the graphics card may prepare ahead of the display. Fewer means less delay; raise it if "
           "Dropped frames appear.", kind="number"),

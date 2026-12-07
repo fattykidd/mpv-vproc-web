@@ -94,6 +94,13 @@ online videos), turn on *Reframe every shot* as well: the crop then follows each
 seconds. A bigger picture still shows at once; a smaller one is taken only after 1.5 seconds of frames agree on
 it, though a long, dark shot can still be mistaken for one.
 
+**Enlarging letterboxed pictures.** A letterboxed picture (bars above and below, like a scope film on a 16:9
+screen) can only get bigger by losing a little of its sides or being stretched a little taller. *Enlarge
+letterboxed pictures* (System settings → Display) does both, half and half, each up to its own limit: by default
+8 % of the width cut off and 5 % of stretch. That fills the screen with a 1.85:1 or 2:1 picture, and takes a
+2.39:1 film from 74 % to 85 % of the screen's height. Subtitles sitting in the bars may be cut off. Leave it off
+with a constant-height (scope) screen setup, which handles the shape with its own zoom.
+
 **Calibration LUTs.** If you calibrate your display with a meter, upload the 3D LUT (`.cube`) your
 calibration software makes under *Display → Display 3D LUT*, and choose it for the preset. It's applied as the
 very last step, so make it for the same primaries and gamma as the preset's *Display* settings. Each preset can
@@ -254,6 +261,9 @@ The ones you're most likely to touch:
 | `VPROC_SCREEN_CONTRAST` | `1000` | Your screen's native contrast (`8700` for 8700:1): where the Simple controls' *Shadows* starts |
 | `VPROC_FILL_WINDOWBOX` | `false` | Crop a picture with black bars on all four sides so it fills the screen |
 | `VPROC_REFRAME_SHOTS` | `false` | With `VPROC_FILL_WINDOWBOX`, follow the picture's shape shot by shot instead of over 30 seconds |
+| `VPROC_ENLARGE_LETTERBOX` | `false` | Make a letterboxed picture bigger by cutting a little off its sides and stretching it a little taller |
+| `VPROC_LETTERBOX_CUT` | `8` | The most of the picture's width enlarging may cut off, in percent (0–25) |
+| `VPROC_LETTERBOX_STRETCH` | `5` | The most enlarging may stretch the picture taller, in percent (0–15) |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |
 | `VPROC_VULKAN_DISPLAY` | `0` | Which display, if the GPU has several connected |
 | `VPROC_GPU_API` / `VPROC_GPU_CONTEXT` | `vulkan` / `displayvk` | `opengl` / `drm` as an alternative |

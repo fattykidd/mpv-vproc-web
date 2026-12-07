@@ -39,15 +39,14 @@ reading); these close the remaining gap on the display side.
 
 ## Picture shape
 
-vproc finds the picture's shape and fills the screen with windowboxed pictures (0.3.0). Still to come:
+vproc finds the picture's shape and fills the screen with windowboxed pictures (0.3.0), and enlarges letterboxed
+ones within limits you set (next release). Still to come:
 
 - **Shot-by-shot framing**: *Reframe every shot* follows each shot's shape instead of deciding over 30 seconds
   (next release). Still to come with it:
   - **Smooth reframing**: ease the zoom between shapes instead of jumping, where a jump shows.
   - **Keep subtitles**: captions that sit in a black bar stay in view under the enlarged picture instead of
     being cropped off.
-  - **Stretch to fill**: stretch the picture slightly out of shape to fill the screen completely, with a limit
-    so faces don't look wide. Off by default.
 - **Scope screens**: presets for 2.35:1 and 2.40:1 screens (zoom, shift and masking), switched automatically from
   the detected shape, and lens memory for projectors that have it.
 

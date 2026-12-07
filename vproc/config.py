@@ -91,6 +91,11 @@ class Config:
     fill_windowbox: bool = False
     # Follow the picture's shape shot by shot instead of over 30 seconds (with fill_windowbox).
     reframe_shots: bool = False
+    # Enlarge a letterboxed picture by cutting a little off its sides and stretching it a
+    # little taller, each up to its limit (percent).
+    enlarge_letterbox: bool = False
+    letterbox_cut: float = 8.0
+    letterbox_stretch: float = 5.0
 
     # Output (mpv). Vulkan direct display by default; OpenGL over DRM/GBM is the alternative.
     mpv_bin: str = "mpv"
@@ -185,6 +190,12 @@ class Config:
             kw["fill_windowbox"] = _bool(v, "VPROC_FILL_WINDOWBOX")
         if (v := get("REFRAME_SHOTS")) is not None:
             kw["reframe_shots"] = _bool(v, "VPROC_REFRAME_SHOTS")
+        if (v := get("ENLARGE_LETTERBOX")) is not None:
+            kw["enlarge_letterbox"] = _bool(v, "VPROC_ENLARGE_LETTERBOX")
+        if (v := get("LETTERBOX_CUT")) is not None:
+            kw["letterbox_cut"] = _float(v, "VPROC_LETTERBOX_CUT")
+        if (v := get("LETTERBOX_STRETCH")) is not None:
+            kw["letterbox_stretch"] = _float(v, "VPROC_LETTERBOX_STRETCH")
         if (v := get("REFRESH_MAP")) is not None:
             kw["refresh_map"] = _refresh_map(v, "VPROC_REFRESH_MAP")
         if (v := get("MPV_EXTRA_ARGS")) is not None:
@@ -218,6 +229,10 @@ class Config:
             raise ConfigError("VPROC_SWAPCHAIN_DEPTH must be between 1 and 8")
         if not 10 <= self.screen_peak <= 10000:
             raise ConfigError("VPROC_SCREEN_PEAK must be between 10 and 10000 (nits)")
+        if not 0 <= self.letterbox_cut <= 25:
+            raise ConfigError("VPROC_LETTERBOX_CUT must be between 0 and 25 (percent)")
+        if not 0 <= self.letterbox_stretch <= 15:
+            raise ConfigError("VPROC_LETTERBOX_STRETCH must be between 0 and 15 (percent)")
         if not 10 <= self.screen_contrast <= 1_000_000:
             raise ConfigError("VPROC_SCREEN_CONTRAST must be between 10 and 1000000")
 

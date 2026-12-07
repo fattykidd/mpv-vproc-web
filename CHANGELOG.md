@@ -16,6 +16,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   instead of deciding over 30. It works with *Fill windowboxed pictures*. A bigger picture is shown at once, and
   a smaller one only once 1.5 seconds of frames agree on it. The Input panel's *Picture* row adds "this shot"
   while it's on.
+- *Enlarge letterboxed pictures* (System settings → Display, or `VPROC_ENLARGE_LETTERBOX`): makes a picture with
+  bars above and below bigger on a 16:9 screen, by cutting a little off its sides and stretching it a little
+  taller, half and half. Each has a limit you can set, by default 8 % cut and 5 % stretch: a 1.85:1 or 2:1 picture
+  then fills the screen, and a 2.39:1 film grows from 74 % to 85 % of the screen's height. A windowboxed
+  picture, once filled, is enlarged the same way.
 - `docs/assets/social-preview.png`, a 1280×640 image for the GitHub repository's social preview.
 
 ### Changed
