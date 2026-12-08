@@ -89,7 +89,7 @@ class Config:
     screen_contrast: int = 1000
     # Crop a picture with black bars on all four sides, so it fills the screen.
     fill_windowbox: bool = False
-    # Follow the picture's shape shot by shot instead of over 30 seconds (with fill_windowbox).
+    # Follow the picture's shape shot by shot instead of over 15 seconds (with fill_windowbox).
     reframe_shots: bool = False
     # Enlarge a letterboxed picture by cutting a little off its sides and stretching it a
     # little taller, each up to its limit (percent).

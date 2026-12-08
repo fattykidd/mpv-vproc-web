@@ -67,9 +67,9 @@ FIELDS: tuple[Field, ...] = (
           kind="toggle", live=True),
     Field("REFRAME_SHOTS", "reframe_shots", "Reframe every shot", "Display",
           "For videos whose picture changes shape from shot to shot (trailers, online videos). With Fill "
-          "windowboxed pictures on, the crop follows each shot within a couple of seconds instead of 30. A "
-          "bigger picture is shown at once; a smaller one waits until it's sure, but a long, dark shot can "
-          "still be taken for a smaller picture.",
+          "windowboxed pictures on, the crop follows each shot within a couple of seconds instead of 15. A "
+          "bigger picture is shown at once; a smaller one waits until 1.5 seconds of frames agree on it, and in "
+          "HDR only frames that aren't dark count, so a night scene can't zoom the picture in.",
           kind="toggle", live=True),
     Field("ENLARGE_LETTERBOX", "enlarge_letterbox", "Enlarge letterboxed pictures", "Display",
           "Makes a picture with bars above and below (a scope film on a 16:9 screen) bigger, by cutting a little "

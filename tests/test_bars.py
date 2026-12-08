@@ -24,10 +24,10 @@ def detector():
     return BarDetector(W, H, clock=clock), clock
 
 
-def feed(detector, clock, box, seconds, step=0.25):
+def feed(detector, clock, box, seconds, step=0.25, dark=False):
     for _ in range(int(seconds / step)):
         clock.now += step
-        detector.add(box)
+        detector.add(box, dark)
 
 
 def windowbox(aspect=2.39, inner_width=2880):
@@ -222,3 +222,43 @@ def test_the_preview_borders_what_a_size_keeps():
     border = next(e for e in events if "\\3c" in e)
     assert "m 128 120 l 3712 120 l 3712 2040 l 128 2040" in border
     assert events[-1].endswith("Picture size: Medium")
+
+
+def test_a_long_dark_scene_cant_shrink_the_picture():
+    # A 2.39 film; then a night scene (It Chapter Two's house) whose dark edges read as bars on
+    # every side, for longer than the window. Before, the picture shrank to 2.17 windowboxed.
+    d, clock = detector()
+    feed(d, clock, SCOPE, bars.WINDOW + 1)
+    assert d.picture() == SCOPE
+    night = Box(320, SCOPE.y + 40, W - 640, SCOPE.h - 80)
+    feed(d, clock, night, bars.WINDOW * 3, dark=True)
+    assert d.picture() == SCOPE
+
+
+def test_dark_frames_still_show_a_bigger_picture():
+    d, clock = detector()
+    feed(d, clock, SCOPE, bars.WINDOW + 1)
+    feed(d, clock, FULL, 1, dark=True)  # dim, but lit right to the top and bottom
+    assert d.picture() == FULL
+
+
+def test_a_bright_scene_can_shrink_the_picture():
+    d, clock = detector()
+    feed(d, clock, FULL, bars.WINDOW + 1)
+    feed(d, clock, SCOPE, bars.WINDOW + 1)  # an ad break gives way to a letterboxed film
+    assert d.picture() == SCOPE
+
+
+def test_shot_by_shot_ignores_dark_frames_for_a_smaller_picture():
+    d, clock = detector()
+    feed(d, clock, FULL, 3)
+    feed(d, clock, windowbox(), bars.SETTLE * 4, dark=True)
+    assert d.shot() == FULL  # a long dark shot doesn't zoom in
+    feed(d, clock, windowbox(), bars.SETTLE + 0.5)  # the same shape, bright: a real windowboxed shot
+    assert d.shot() == windowbox()
+
+
+def test_shot_by_shot_doesnt_start_from_a_dark_frame():
+    d, clock = detector()
+    feed(d, clock, windowbox(), 3, dark=True)
+    assert d.shot() is None

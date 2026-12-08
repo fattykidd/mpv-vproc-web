@@ -29,7 +29,7 @@ const STATUS_TIPS = {
   "Frame rate": "The frame rate the source says it is sending.",
   "Encoding": "How the signal carries colour (RGB or YCbCr 4:2:2) and its bit depth.",
   "MaxCLL / FALL": "From the HDR metadata: the brightest pixel in the film, and its brightest frame on average.",
-  "Picture": "The shape of the picture inside the frame, found from the black bars over the last 30 seconds, "
+  "Picture": "The shape of the picture inside the frame, found from the black bars over the last 15 seconds, "
     + "or for the current shot with Reframe every shot on. With Fill windowboxed pictures on (System settings), "
     + "a picture with bars on all four sides is cropped to fill the screen; with Enlarge letterboxed pictures on, "
     + "one with bars above and below is made bigger within your limits.",

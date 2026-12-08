@@ -35,11 +35,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `docs/assets/social-preview.png`, a 1280×640 image for the GitHub repository's social preview.
 
 ### Changed
+- The picture's shape is decided over 15 seconds instead of 30, so it follows the change at an ad break sooner.
 - A new look: vproc has a logo (a projector's beam drawn as a tone-mapping curve) and a purple and blue colour
   scheme. The web page shows the logo in its header and as its browser tab icon, and the project page has
   been restyled to match.
 
 ### Fixed
+- A long dark scene no longer changes the picture's shape. In HDR, a frame darker than 1 nit on average can show
+  that the picture is bigger but never that it's smaller, since a night scene's dark edges look just like bars
+  (a 2.39 film read as 2.17 windowboxed in one). That makes *Reframe every shot* safe for films too, and it no
+  longer starts from a dark frame.
 - vproc's delay is far lower: mpv decoded with one frame per CPU thread, so it held about a dozen frames (half a
   second at 24 fps) before showing any of them. It now splits each frame between its threads instead, and holds
   none. On a 23.976 film the audio delay needed went from 490 ms to 75 ms. Lower your lip-sync offset to match.

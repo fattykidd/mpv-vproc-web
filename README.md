@@ -84,15 +84,17 @@ most: the output size (with the refresh rates your display really offers), your 
 the display's gamma, lip sync and the remote. Every step can be skipped, and *Run setup again* in System
 settings brings it back.
 
-**Black bars.** vproc finds the picture inside the frame from the black bars over the last 30 seconds (YCbCr
+**Black bars.** vproc finds the picture inside the frame from the black bars over the last 15 seconds (YCbCr
 sources) and shows its shape under *Input*, e.g. `Picture 2.39:1`. On a 16:9 screen a letterboxed or
 pillarboxed picture already fills as much as it can, so it's left alone. A *windowboxed* picture, with bars on
 all four sides, is cropped to fill the screen when *Fill windowboxed pictures* is on (System settings → Display).
-It waits for 30 seconds of evidence before cropping, so a dark scene or a title on black isn't mistaken for bars,
-and uncrops at once if the picture turns out bigger. For videos that change shape from shot to shot (trailers,
+It waits for 15 seconds of evidence before cropping, so a title on black isn't mistaken for bars, and uncrops at
+once if the picture turns out bigger. In HDR, a dark scene's dark edges never count as bars, however long the
+scene lasts: only a reasonably bright frame (over 1 nit on average) can show that the picture is smaller. For videos that change shape from shot to shot (trailers,
 online videos), turn on *Reframe every shot* as well: the crop then follows each shot within a couple of
 seconds. A bigger picture still shows at once; a smaller one is taken only after 1.5 seconds of frames agree on
-it, though a long, dark shot can still be mistaken for one.
+it. In HDR, dark frames don't count towards a smaller picture, so a night scene can't zoom the picture in. SDR
+isn't measured, so there a long, dark shot can still be mistaken for a smaller picture.
 
 **Enlarging letterboxed pictures.** A letterboxed picture (bars above and below, like a scope film on a 16:9
 screen) can only get bigger by losing a little of its sides or being stretched a little taller. *Enlarge
@@ -269,7 +271,7 @@ The ones you're most likely to touch:
 | `VPROC_SCREEN_PEAK` | `100` | Your screen's measured peak in nits: where the Simple controls' *Brightness* starts |
 | `VPROC_SCREEN_CONTRAST` | `1000` | Your screen's native contrast (`8700` for 8700:1): where the Simple controls' *Shadows* starts |
 | `VPROC_FILL_WINDOWBOX` | `false` | Crop a picture with black bars on all four sides so it fills the screen |
-| `VPROC_REFRAME_SHOTS` | `false` | With `VPROC_FILL_WINDOWBOX`, follow the picture's shape shot by shot instead of over 30 seconds |
+| `VPROC_REFRAME_SHOTS` | `false` | With `VPROC_FILL_WINDOWBOX`, follow the picture's shape shot by shot instead of over 15 seconds |
 | `VPROC_ENLARGE_LETTERBOX` | `false` | Make a letterboxed picture bigger by cutting a little off its sides and stretching it a little taller |
 | `VPROC_LETTERBOX_CUT` | `8` | The most of the picture's width enlarging may cut off, in percent (0–25) |
 | `VPROC_LETTERBOX_STRETCH` | `5` | The most enlarging may stretch the picture taller, in percent (0–15) |

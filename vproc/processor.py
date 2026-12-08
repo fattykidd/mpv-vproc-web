@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .capture import CaptureProcess
+from .bars import DARK_NITS
 from .bars import LABEL as BARS_LABEL
 from .bars import SIZES, BarDetector, Box, Enlarge, Framing, describe_size, nearest_size, preview_overlay
 from .bars import parse as parse_bars
@@ -1157,17 +1158,19 @@ class Processor:
             if self._output_ready and self._loaded_segment is not None and self._mpv and self._mpv.client.connected:
                 with contextlib.suppress(MpvError):
                     sample = scene_sample(await self._mpv.client.get("video-out-params"))
-                    await self._track_bars()
+                    await self._track_bars(dark=sample is not None and sample["average"] < DARK_NITS)
             if sample != self._scene:
                 self._scene = sample
                 self._notify()
             await asyncio.sleep(SCENE_INTERVAL)
 
-    async def _track_bars(self) -> None:
+    async def _track_bars(self, dark: bool) -> None:
+        """Takes this moment's lit box (dark: the scene is too dark to show bars) and reframes to match."""
         bars = self._bars
         if bars is None:
             return
-        bars.add(parse_bars(await self._mpv.client.get(f"vf-metadata/{BARS_LABEL}"), bars.width, bars.height))
+        box = parse_bars(await self._mpv.client.get(f"vf-metadata/{BARS_LABEL}"), bars.width, bars.height)
+        bars.add(box, dark)
         picture = bars.shot() if self._reframe_shots else bars.picture()
         if picture != self._picture:
             self._picture = picture

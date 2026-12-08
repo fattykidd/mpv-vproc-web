@@ -5,6 +5,12 @@ a few times a second. One frame's answer can't be trusted: a dark scene, a fade 
 title on black all look like bars. So the picture is taken to be everything lit over the
 last WINDOW seconds, and nothing is decided until that much has been seen.
 
+Darkness is no evidence of bars: a night scene's dark edges look just like them, and can
+last far longer than any window. So a dark frame (one whose average brightness, as the tone
+mapping measures it, is under DARK_NITS) can only show the picture is bigger, never that
+it's smaller. While only dark frames have been seen, the picture holds where it was. SDR
+sources aren't measured, so all their frames count.
+
 On a 16:9 screen, letterboxed (scope) and pillarboxed (4:3) pictures already fill as
 much of the screen as they can, so they're left alone: cropping them would gain nothing
 and could cut off subtitles in the bars. Only a windowboxed picture, with bars on all
@@ -13,10 +19,10 @@ the picture itself to fill the screen. That happens only with "Fill windowboxed
 pictures" on, and only for a box with even bars and a usual film or TV shape.
 
 Some videos change shape from shot to shot (trailers, online videos, TV with windowboxed
-inserts), and a 30-second window is far too slow for them. With "Reframe every shot" on, the
+inserts), and a 15-second window is far too slow for them. With "Reframe every shot" on, the
 picture is followed shot by shot instead. It still never hides picture for long: a frame lit
 beyond the current picture grows it at once. Only a smaller picture has to wait, for SETTLE
-seconds of frames that agree on it, since one dark frame looks just like a smaller shot.
+seconds of frames that agree on it, and only frames that aren't dark count towards it.
 
 A letterboxed picture (a scope film on a 16:9 screen) can only be made bigger by losing a
 little of its sides or stretching it a little taller. With "Enlarge letterboxed pictures" on,
@@ -38,7 +44,8 @@ LABEL = "bars"
 # limited range); round=2 keeps 4:2:2 chroma aligned; reset_count=1 judges each frame alone.
 FILTER = f"@{LABEL}:lavfi=[cropdetect=limit=0.1:round=2:reset_count=1]"
 
-WINDOW = 30.0  # seconds of picture that decide where it is
+WINDOW = 15.0  # seconds of picture that decide where it is
+DARK_NITS = 1.0  # a frame darker than this on average (nits) can't show the picture is smaller
 MIN_AREA = 0.1  # a lit box smaller than this (fraction of the frame) is a dark frame, not a picture
 MIN_BAR = 0.03  # a bar narrower than this (fraction of the side) is no bar
 MIN_LETTERBOX = 0.015  # the same for bars above and below only: thin enough for a 1.85:1 film on 16:9
@@ -145,7 +152,8 @@ class BarDetector:
         self.width, self.height = width, height
         self.clock = clock
         self.started = clock()
-        self._samples: deque[tuple[float, Box]] = deque()
+        self._samples: deque[tuple[float, Box, bool]] = deque()  # when, the lit box, and whether it was dark
+        self._held: Box | None = None  # the picture last decided
         # Shot by shot: the current shot's picture and when it began, and a smaller picture
         # that might be the next shot, with when it was first seen.
         self._shot: Box | None = None
@@ -153,20 +161,24 @@ class BarDetector:
         self._next: Box | None = None
         self._next_since = 0.0
 
-    def add(self, box: Box | None) -> None:
+    def add(self, box: Box | None, dark: bool = False) -> None:
+        """One frame's lit box; dark when the frame is too dark to show where bars are."""
         now = self.clock()
         if box is not None:
-            self._samples.append((now, box))
-            self._follow_shot(box, now)
+            self._samples.append((now, box, dark))
+            self._follow_shot(box, now, dark)
         while self._samples and now - self._samples[0][0] > WINDOW:
             self._samples.popleft()
 
-    def _follow_shot(self, box: Box, now: float) -> None:
+    def _follow_shot(self, box: Box, now: float, dark: bool) -> None:
         shot = self._shot
         if shot is None:
-            self._shot, self._shot_since = box, now
+            if not dark:  # a dark first frame could make any picture look small
+                self._shot, self._shot_since = box, now
         elif not self._inside(box, shot):
             self._shot, self._next = shot.union(box), None  # lit beyond the picture: it's bigger
+        elif dark:
+            pass  # inside the picture and too dark to say whether it's smaller
         elif self._close(box, shot):
             self._next = None  # the same picture
         elif self._next is not None and self._close(box, self._next):
@@ -195,12 +207,18 @@ class BarDetector:
                 and a.y >= b.y - dy and a.y + a.h <= b.y + b.h + dy)
 
     def picture(self) -> Box | None:
-        """Everything lit over the window; None until a full window has been seen."""
+        """Everything lit over the window; None until a full window has been seen.
+
+        With only dark frames in the window, the picture can grow but not shrink.
+        """
         if self.clock() - self.started < WINDOW or not self._samples:
-            return None
+            return self._held
         found = self._samples[0][1]
-        for _, box in self._samples:
+        for _, box, _ in self._samples:
             found = found.union(box)
+        if self._held is not None and all(dark for _, _, dark in self._samples):
+            found = self._held.union(found)
+        self._held = found
         return found
 
     def aspect(self, box: Box) -> float:
