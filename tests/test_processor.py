@@ -804,3 +804,26 @@ def test_a_new_picture_size_is_previewed_on_the_whole_picture(tmp_path, monkeypa
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_frames_waiting_in_mpv_are_measured(tmp_path, monkeypatch):
+    from vproc import processor
+
+    monkeypatch.setattr(processor, "STARTUP_GRACE", 0.5)
+    monkeypatch.setenv("FAKE_MPV_WAITING", "6")  # mpv shows each frame six frames after reading it
+    h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch)
+    pipeline = lambda: h.processor.status()["output"]["pipeline"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: pipeline() is not None, what="a measurement", timeout=15)
+            measured = pipeline()
+            assert 5 <= measured["waiting_frames"] <= 7
+            # The measured delay is the estimate plus those frames, 16.7 ms each at 60 fps.
+            estimate = h.processor.status()["output"]["latency_ms"]
+            assert measured["latency_ms"] == pytest.approx(estimate + 1000 / 60 * measured["waiting_frames"], abs=2)
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

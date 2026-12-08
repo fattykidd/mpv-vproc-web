@@ -6,6 +6,7 @@ FAKE_MPV_LOG        append a JSON line per notable action to this file
 FAKE_MPV_BAD_MODES  comma-separated modes that "fail" (no VO)
 FAKE_MPV_MODES      the display's modes for --vulkan-display-mode, as WxH@RATE,...
 FAKE_MPV_VO_DELAY   seconds before the video output comes up
+FAKE_MPV_WAITING    frames to hold back from time-pos, like real mpv with frames queued for display
 FAKE_MPV_FREEZE     path of a marker file: the first fake mpv to play 20 frames creates it and
                     stops reading, like real mpv stuck on a display that went away
 """
@@ -164,6 +165,10 @@ class FakeMpv:
                 x, y, w, h = os.environ["FAKE_MPV_BARS"].split(",")
                 return "success", {"lavfi.cropdetect.x": x, "lavfi.cropdetect.y": y,
                                    "lavfi.cropdetect.w": w, "lavfi.cropdetect.h": h}
+            if prop == "time-pos" and self.reader and self.reader.frames:
+                # The rawvideo demuxer numbers frames from 0, 1/fps apart; time-pos is the one on show.
+                shown = max(0, self.reader.frames - 1 - int(os.environ.get("FAKE_MPV_WAITING", "0")))
+                return "success", shown / self.fps
             if prop in self.props:
                 return "success", self.props[prop]
             return "property unavailable", None
@@ -188,6 +193,7 @@ class FakeMpv:
             if "demuxer-rawvideo-size" not in options:  # an image, e.g. a test pattern: nothing to read
                 self.reader = None
                 return "success", {"playlist_entry_id": entry}
+            self.fps = float(options.get("demuxer-rawvideo-fps", 25))
             self.reader = Reader(args["url"], int(options["demuxer-rawvideo-size"]),
                                  lambda reason, frames: self.end_file(entry, reason, frames))
             self.reader.start()

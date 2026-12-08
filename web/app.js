@@ -40,6 +40,9 @@ const STATUS_TIPS = {
   "Rendering": "The rate frames are handed to the renderer.",
   "Target": "What the picture is prepared for: the display's gamut, gamma and peak brightness.",
   "Dropped": "Frames the renderer threw away because it fell behind. Each one is a visible stutter; it should stay at 0.",
+  "Measured": "vproc's delay as measured while it plays: the frames mpv has read but not yet shown, on top of "
+    + "the estimate above. More than a frame or so waiting means frames are queuing, and the picture is late "
+    + "by that much.",
   "Latency": "vproc's own delay from the capture card to the display, averaged over half a minute. "
     + "The display's own processing comes on top.",
   "Audio delay": "The delay last sent to the AV processor: vproc's latency plus your lip-sync offset.",
@@ -207,6 +210,8 @@ function renderStatus(s) {
     ["Target", target.primaries ? `${target.primaries} · ${target.gamma}${target["max-luma"] ? ` · ${fmt(target["max-luma"], 0)} nits` : ""}` : null],
     ["Dropped", String(drops), drops > 0],
     o.latency_ms != null && ["Latency", `≈ ${o.latency_ms} ms (vproc only)`],
+    o.pipeline && ["Measured", `${o.pipeline.latency_ms} ms · ${fmt(o.pipeline.waiting_frames, 1)} frames waiting in mpv`,
+      o.pipeline.waiting_frames >= 2],
     s.lipsync?.enabled && ["Audio delay", s.lipsync.error ? "Failed (see problems)"
       : s.lipsync.delay_ms != null ? `${s.lipsync.delay_ms} ms` : "Waiting for a signal", Boolean(s.lipsync.error)],
     o.hdmi_link?.watched && ["HDMI link",

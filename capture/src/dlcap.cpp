@@ -434,6 +434,7 @@ struct Options {
 struct Stats {
     std::atomic<uint64_t> captured{0};
     std::atomic<uint64_t> written{0};
+    std::atomic<uint64_t> segment_written{0};   // written into the current segment's FIFO
     std::atomic<uint64_t> no_signal{0};
     std::atomic<uint64_t> dropped_queue{0};     // reader too slow
     std::atomic<uint64_t> dropped_stale{0};     // belonged to a finished segment
@@ -619,6 +620,10 @@ public:
                  .boolean("signal", present)
                  .integer("captured", static_cast<int64_t>(stats_.captured))
                  .integer("written", static_cast<int64_t>(stats_.written))
+                 .integer("segment_written", static_cast<int64_t>(stats_.segment_written))
+                 // When these counts were taken, on the same clock as Python's time.monotonic(),
+                 // so the supervisor can line them up with what mpv is showing.
+                 .num("at", std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count())
                  .integer("no_signal", static_cast<int64_t>(stats_.no_signal))
                  .integer("dropped_queue", static_cast<int64_t>(stats_.dropped_queue))
                  .integer("dropped_stale", static_cast<int64_t>(stats_.dropped_stale))
@@ -854,11 +859,13 @@ private:
                     continue;
                 }
                 fd_generation = frame.generation();
+                stats_.segment_written = 0;
             }
 
             switch (write_frame(fd, frame)) {
             case WriteResult::Ok:
                 ++stats_.written;
+                ++stats_.segment_written;
                 break;
             case WriteResult::Skipped:
                 ++stats_.dropped_stale;

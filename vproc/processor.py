@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 import re
 import time
 from collections import deque
@@ -71,6 +72,7 @@ STALL_RETRY = 10.0  # minimum time between restarts while it stays frozen
 LINK_POLL = 2.0
 LINK_GRACE = 6.0
 LINK_UNLOCKED_READINGS = 2
+WAITING_READINGS = 5  # frames-waiting measurements kept, one per capture stats event (every 2 s)
 # Lip sync: how long a new signal plays before its delay counts as settled, and how many
 # latency readings (one per capture stats event, every 2 s) are averaged into the delay.
 LIPSYNC_SETTLE = 10.0
@@ -117,6 +119,8 @@ class Processor:
         self._capture_stats: dict[str, Any] = {}
         self._frames = FrameAccount()
         self._queue_avg = QueueAverage()
+        # Frames mpv has read from the FIFO but not yet shown: a few recent measurements.
+        self._waiting: deque[float] = deque(maxlen=WAITING_READINGS)
         self._stall_since: float | None = None
         self._last_stall_restart = 0.0
         self._output_since = 0.0
@@ -231,6 +235,7 @@ class Processor:
                 "target_params": self._props.get("video-target-params"),
                 "hdmi_link": dict(self._link),
                 "latency_ms": self._processing_latency_ms(),
+                "pipeline": self._pipeline_status(),
                 "scene": self._scene,
                 "picture": self._picture_status(),
             },
@@ -750,6 +755,7 @@ class Processor:
             self._loaded_segment = seg.id
             self._loaded_at = time.monotonic()
             self._queue_avg.reset()
+            self._waiting.clear()
             self._loaded_entry = (result or {}).get("playlist_entry_id")
             self._forget_picture()
             if not seg.is_rgb:
@@ -933,6 +939,46 @@ class Processor:
             latency += refresh_ms * self._swapchain_depth
         return round(latency)
 
+    async def _measure_waiting(self, stats: dict[str, Any]) -> None:
+        """Measures how many frames mpv holds between reading them from the FIFO and showing them.
+
+        dlcap reports how many frames it has written into the segment's FIFO, and when;
+        mpv reports the timestamp of the frame it's showing, and the rawvideo demuxer numbers
+        frames from 0 at 1/fps apart. The difference, brought up to now at the source's frame
+        rate, is the frames waiting inside mpv. The estimate leaves these out, so this is how
+        far it falls short.
+        """
+        segment, mpv = self._segment, self._mpv
+        if not (segment and segment.fps_num and mpv and mpv.client.connected):
+            return
+        written, at = stats.get("segment_written"), stats.get("at")
+        if not isinstance(written, int) or not isinstance(at, (int, float)) or stats.get("segment") != segment.id:
+            return
+        try:
+            position = await mpv.client.get("time-pos")
+        except MpvError:
+            return
+        if not isinstance(position, (int, float)) or self._loaded_segment != segment.id:
+            return
+        fps = segment.fps_num / segment.fps_den
+        shown = math.floor(position * fps + 0.5) + 1
+        waiting = written + (time.monotonic() - at) * fps - shown
+        self._waiting.append(max(0.0, waiting))
+
+    def _pipeline_status(self) -> dict[str, Any] | None:
+        """vproc's measured delay, frame by frame: the estimate plus the frames waiting in mpv."""
+        estimate, segment = self._processing_latency_ms(), self._segment
+        if estimate is None or not self._waiting or not segment or not segment.fps_num:
+            return None
+        waiting = sorted(self._waiting)[len(self._waiting) // 2]  # the median, so one odd reading can't sway it
+        frame_ms = 1000 * segment.fps_den / segment.fps_num
+        return {
+            "waiting_frames": round(waiting, 1),
+            "capture_queue": self._capture_stats.get("queue", 0),
+            "render_ahead": self._swapchain_depth,
+            "latency_ms": round(estimate + waiting * frame_ms),
+        }
+
     def _playback_settled(self) -> bool:
         """A segment has been playing long enough that any skip would show on screen."""
         return (
@@ -1036,6 +1082,8 @@ class Processor:
                 # Not before: while mpv opens the stream, frames back up and the queue reads full.
                 self._queue_avg.add(self._capture_stats)
             self._check_output_stall(previous, self._capture_stats)
+            if settled:
+                asyncio.create_task(self._measure_waiting(self._capture_stats), name="measure waiting")
             self._track_lipsync()
             self._notify()
         elif name == "hello":

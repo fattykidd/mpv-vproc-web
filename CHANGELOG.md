@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- *Measured* on the Output panel: vproc's delay measured while it plays, with the number of frames mpv has read
+  but not yet shown. The capture program now reports how many frames it has written into the current stream, and
+  when, and vproc lines that up with the frame mpv is showing. It's for finding where frames queue; lip sync still
+  uses the estimate for now.
 - *Reframe every shot* (System settings → Display, or `VPROC_REFRAME_SHOTS`): for trailers and online videos
   whose picture changes shape from shot to shot, the black-bar crop follows each shot within a couple of seconds
   instead of deciding over 30. It works with *Fill windowboxed pictures*. A bigger picture is shown at once, and
