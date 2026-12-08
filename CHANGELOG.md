@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
 ### Added
 - *Measured* on the Output panel: vproc's delay measured while it plays, with the number of frames mpv has read
   but not yet shown. The capture program now reports how many frames it has written into the current stream, and
@@ -242,7 +244,8 @@ The first public release.
 - A hardware-free simulation (`compose.sim.yml`) for trying it without a capture card.
 - Container images built and published on GitHub.
 
-[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.6...v0.3.0
 [0.2.6]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.4...v0.2.5
