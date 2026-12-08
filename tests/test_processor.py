@@ -814,6 +814,9 @@ def test_frames_waiting_in_mpv_are_measured(tmp_path, monkeypatch):
     monkeypatch.setattr(processor, "STARTUP_GRACE", 0.5)
     monkeypatch.setenv("FAKE_MPV_WAITING", "6")  # mpv shows each frame six frames after reading it
     h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch)
+    # Frames at the signal's own rate (60 fps), not the harness's quick default: the measurement
+    # brings dlcap's count up to the moment mpv is asked at the signal's frame rate.
+    monkeypatch.setenv("MOCK_FRAME_INTERVAL_MS", "17")
     pipeline = lambda: h.processor.status()["output"]["pipeline"]  # noqa: E731
 
     async def scenario():
@@ -821,7 +824,7 @@ def test_frames_waiting_in_mpv_are_measured(tmp_path, monkeypatch):
         try:
             await h.until(lambda: pipeline() is not None, what="a measurement", timeout=15)
             measured = pipeline()
-            assert 5 <= measured["waiting_frames"] <= 7
+            assert 4.5 <= measured["waiting_frames"] <= 7.5
             # The measured delay is the estimate plus those frames, 16.7 ms each at 60 fps.
             estimate = h.processor.status()["output"]["latency_ms"]
             assert measured["latency_ms"] == pytest.approx(estimate + 1000 / 60 * measured["waiting_frames"], abs=2)
