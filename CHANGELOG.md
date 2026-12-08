@@ -39,6 +39,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   scheme. The web page shows the logo in its header and as its browser tab icon, and the project page has
   been restyled to match.
 
+### Fixed
+- vproc's delay is far lower: mpv decoded with one frame per CPU thread, so it held about a dozen frames (half a
+  second at 24 fps) before showing any of them. It now splits each frame between its threads instead, and holds
+  none. On a 23.976 film the audio delay needed went from 490 ms to 75 ms. Lower your lip-sync offset to match.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

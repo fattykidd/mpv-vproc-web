@@ -560,6 +560,8 @@ def test_game_mode_lays_over_the_preset_and_restarts_for_render_ahead(tmp_path, 
         try:
             await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
             assert starts()[-1]["options"]["swapchain-depth"] == "2"
+            # Frame-threaded decoding would hold a frame per CPU thread; slice threads hold none.
+            assert starts()[-1]["options"]["vd-lavc-o"] == "thread_type=slice"
             preset = h.processor.store.values()
             before = len(starts())  # mpv has already restarted once, into the source's refresh rate
 

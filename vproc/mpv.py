@@ -169,6 +169,10 @@ def build_args(
         f"--gpu-api={gpu_api}",
         f"--gpu-context={gpu_context}",
         "--hwdec=no",
+        # Decode with threads that share out each frame, not threads that each take a frame:
+        # with one frame per thread, a frame only comes out once every thread has one, so
+        # mpv held a frame per CPU thread (12 on a 12-thread CPU, half a second at 24 fps).
+        "--vd-lavc-o=thread_type=slice",
         "--audio=no",
         "--osc=no",
         "--input-default-bindings=no",
