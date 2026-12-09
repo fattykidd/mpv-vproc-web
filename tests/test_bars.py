@@ -373,3 +373,20 @@ def test_the_preview_follows_a_moved_picture():
     sy = framing.scale(W, H)[1]
     top = round(0.52 * H - H / sy / 2)
     assert f"m 128 {top} " in border
+
+
+def test_a_subtitle_reaching_cropdetect_before_dlcap_doesnt_grow_the_picture():
+    # Shot by shot, one frame lit beyond the picture grows it at once. A subtitle that cropdetect sees
+    # before dlcap has reported it mustn't: only dlcap seeing the bar lit right across lets it grow.
+    d, clock = with_subtitles()
+    with_text = Box(0, SCOPE.y, W, SCOPE_TEXT_BOTTOM[1] - SCOPE.y)
+    for _ in range(8):
+        clock.now += 0.25
+        d.add(with_text)
+    assert d.shot() == SCOPE and d.picture() == SCOPE
+
+
+def test_subtitles_are_remembered_when_the_picture_changes():
+    d, clock = with_subtitles(SCOPE_TEXT_BOTTOM)
+    d.add_rows(bands(picture=letterbox(2.2)), letterbox(2.2))
+    assert d.subtitles() == (None, 2050)

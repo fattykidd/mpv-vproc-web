@@ -33,8 +33,8 @@ enlarged as far as they go and keeps thinner bars.
 Subtitles often sit in the bars, and enlarging would push them off the screen. dlcap reports
 a few times a second how much of each band of rows is lit (`add_rows`). Outside the picture, a
 band lit across only part of its width is text; one lit across most of it is picture. Text
-does two things. It isn't taken for picture: for TEXT_MEMORY seconds after text is seen in a
-bar, cropdetect's box can't grow into that bar. And the rows it was seen in are kept on screen
+does two things. It isn't taken for picture: cropdetect's box grows into a bar only once dlcap
+has seen that bar lit right across, within TEXT_MEMORY seconds. And the rows it was seen in are kept on screen
 for TEXT_HOLD seconds: a picture is enlarged only as far as keeps them in view, and moved up
 or down if that's what fits them. Text in one bar only usually costs nothing, as the picture
 moves into the other bar's space.
@@ -64,7 +64,7 @@ SHAPE_TOLERANCE = 0.03
 MOVE = 0.005  # a crop isn't adjusted for changes smaller than this (fraction of the side)
 SETTLE = 1.5  # shot by shot: seconds a smaller picture must hold before it's taken as the new shot
 TEXT_WIDE = 500  # a band lit across more of its width than this (per thousand) is picture, not text
-TEXT_MEMORY = 2.0  # seconds after text is seen in a bar that cropdetect can't grow the picture into it
+TEXT_MEMORY = 2.0  # seconds that dlcap seeing picture in a bar lets cropdetect grow the picture into it
 TEXT_HOLD = 600.0  # seconds the rows text was seen in stay on screen after the last of it
 TEXT_MARGIN = 0.01  # room kept beyond the text, as a fraction of the frame's height
 
@@ -226,10 +226,7 @@ class BarDetector:
         if picture is None or not lit:
             return
         now, band = self.clock(), self.height / len(lit)
-        if self._text_around != picture:
-            self._text_around = picture
-            self._text_seen.clear()
-            self._wide_seen.clear()  # the bars have moved: what was seen in them no longer applies
+        self._text_around = picture
         for i, share in enumerate(lit):
             top, bottom = round(i * band), round((i + 1) * band)
             if share <= 0:
@@ -257,19 +254,23 @@ class BarDetector:
                      for side in ("top", "bottom"))
 
     def _without_text(self, box: Box, now: float) -> Box:
-        """The box with any bar just seen to hold text (and no picture) left out: subtitles aren't picture."""
+        """The box kept out of any bar dlcap hasn't just seen picture in: subtitles aren't picture.
+
+        cropdetect can't tell text from picture, and a subtitle can reach it before dlcap's next report,
+        so growing into a bar waits for dlcap to see that bar lit right across. Until dlcap has reported
+        at all, cropdetect is taken as it is.
+        """
         picture = self._text_around
         if picture is None:
             return box
 
-        def text_only(side: str) -> bool:
-            return (now - self._text_seen.get(side, -math.inf) <= TEXT_MEMORY
-                    and now - self._wide_seen.get(side, -math.inf) > TEXT_MEMORY)
+        def confirmed(side: str) -> bool:
+            return now - self._wide_seen.get(side, -math.inf) <= TEXT_MEMORY
 
         top, bottom = box.y, box.y + box.h
-        if top < picture.y and text_only("top"):
+        if top < picture.y - MOVE * self.height and not confirmed("top"):
             top = min(picture.y, bottom)
-        if bottom > picture.y + picture.h and text_only("bottom"):
+        if bottom > picture.y + picture.h + MOVE * self.height and not confirmed("bottom"):
             bottom = max(picture.y + picture.h, top)
         return box if (top, bottom) == (box.y, box.y + box.h) else Box(box.x, top, box.w, bottom - top)
 
