@@ -71,7 +71,7 @@ MOVE = 0.005  # a crop isn't adjusted for changes smaller than this (fraction of
 SETTLE = 1.5  # shot by shot: seconds a smaller picture must hold before it's taken as the new shot
 TEXT_WIDE = 500  # a band lit across more of its width than this (per thousand) is picture, not text
 TEXT_MEMORY = 2.0  # seconds dlcap's sight of a dim picture's lit edges keeps them counted as picture
-ROWS_MEMORY = 60.0  # seconds of dlcap's reports that say which rows the picture takes up
+ROWS_MEMORY = 60.0  # seconds of dlcap's reports that say which rows the picture takes up (the last is kept)
 TEXT_HOLD = 600.0  # seconds the rows text was seen in stay on screen after the last of it
 TEXT_MARGIN = 0.01  # room kept beyond the text, as a fraction of the frame's height
 
@@ -242,8 +242,8 @@ class BarDetector:
         wide = [i for i in range(n) if lit[i] >= TEXT_WIDE]
         if wide:
             self._wide.append((now, rows(wide[0])[0], rows(wide[-1])[1]))
-        while self._wide and now - self._wide[0][0] > ROWS_MEMORY:
-            self._wide.popleft()
+        while len(self._wide) > 1 and now - self._wide[0][0] > ROWS_MEMORY:
+            self._wide.popleft()  # the latest stays, however old: a long dim scene doesn't forget the picture
         picture = self.picture_rows()
         if picture is None:
             return
@@ -274,7 +274,8 @@ class BarDetector:
 
     def picture_rows(self) -> tuple[int, int] | None:
         """The first row and the row after the last that dlcap has seen lit right across, over the
-        last ROWS_MEMORY seconds: where the picture is, whatever cropdetect makes of the bars."""
+        last ROWS_MEMORY seconds (or the last time it saw any, if longer ago): where the picture is,
+        whatever cropdetect makes of the bars."""
         if not self._wide:
             return None
         return min(first for _, first, _ in self._wide), max(end for _, _, end in self._wide)

@@ -423,3 +423,13 @@ def test_real_side_bars_still_count():
     d, clock = with_subtitles()
     watch(d, clock, bars.SETTLE + 1, Box(480, SCOPE.y, 2880, SCOPE.h), across=(125, 874))
     assert d.shot().x == 480 and d.shot().w == 2880
+
+
+def test_a_long_dim_scene_doesnt_forget_where_the_picture_is():
+    # Over a minute with no row lit right across, then subtitles that cropdetect takes in.
+    d, clock = with_subtitles()
+    watch(d, clock, bars.ROWS_MEMORY + 10, SCOPE, picture=None, dim=[(600, 1400)])
+    assert d.picture_rows() == (280, 1880)
+    tall = Box(0, SCOPE_TEXT_TOP[0], W, SCOPE_TEXT_BOTTOM[1] - SCOPE_TEXT_TOP[0])
+    watch(d, clock, 2, tall, SCOPE_TEXT_TOP, SCOPE_TEXT_BOTTOM, picture=None, dim=[(600, 1400)])
+    assert d.picture() == SCOPE and d.shot() == SCOPE
