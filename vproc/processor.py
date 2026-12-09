@@ -1094,7 +1094,7 @@ class Processor:
         elif name == "rows":
             bars = self._bars
             if bars and event.get("segment") == self._loaded_segment and event.get("height") == bars.height:
-                bars.add_rows(event.get("lit") or [], self._picture)
+                bars.add_rows(event.get("lit") or [], self._picture, event.get("left"), event.get("right"))
         elif name == "hello":
             self._capture_info.update(version=event.get("version"), driver=event.get("driver"))
         elif name == "devices":

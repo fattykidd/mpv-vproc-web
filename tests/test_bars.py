@@ -390,3 +390,43 @@ def test_subtitles_are_remembered_when_the_picture_changes():
     d, clock = with_subtitles(SCOPE_TEXT_BOTTOM)
     d.add_rows(bands(picture=letterbox(2.2)), letterbox(2.2))
     assert d.subtitles() == (None, 2050)
+
+
+def across(lit, first, last):
+    """dlcap's left and right for these bands: lit bands span first to last (per thousand)."""
+    return [first if v else -1 for v in lit], [last if v else -1 for v in lit]
+
+
+def test_a_dim_shot_with_dark_edges_isnt_taken_for_side_bars():
+    # Shot by shot in SDR, a dim shot whose left and right edges average below cropdetect's line looks
+    # pillarboxed, and the picture would stop being enlarged. dlcap still sees lit pixels at its edges.
+    d, clock = with_subtitles()
+    dim = Box(300, SCOPE.y, W - 600, SCOPE.h)
+    for _ in range(int((bars.SETTLE + 1) / 0.25)):
+        clock.now += 0.25
+        lit = bands()
+        d.add_rows(lit, SCOPE, *across(lit, 0, 999))
+        d.add(dim)
+    assert d.shot() == SCOPE
+    assert d.framing_for(d.shot(), None, False, USUAL) is not None
+
+
+def test_real_side_bars_still_count():
+    d, clock = with_subtitles()
+    for _ in range(int((bars.SETTLE + 1) / 0.25)):
+        clock.now += 0.25
+        lit = bands()
+        d.add_rows(lit, SCOPE, *across(lit, 125, 874))  # black beyond: a 4:3 picture's bars
+        d.add(PILLAR)
+    assert d.shot().x == PILLAR.x and d.shot().w == PILLAR.w
+
+
+def test_a_dim_shot_with_dark_top_and_bottom_isnt_taken_for_a_smaller_picture():
+    d, clock = with_subtitles()
+    dim = Box(0, SCOPE.y + 120, W, SCOPE.h - 240)
+    for _ in range(int((bars.SETTLE + 1) / 0.25)):
+        clock.now += 0.25
+        lit = bands()
+        d.add_rows(lit, SCOPE, *across(lit, 0, 999))
+        d.add(dim)
+    assert d.shot() == SCOPE

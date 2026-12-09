@@ -38,6 +38,13 @@ has seen that bar lit right across, within TEXT_MEMORY seconds. And the rows it 
 for TEXT_HOLD seconds: a picture is enlarged only as far as keeps them in view, and moved up
 or down if that's what fits them. Text in one bar only usually costs nothing, as the picture
 moves into the other bar's space.
+
+The same reports keep a dim picture from looking narrower than it is. cropdetect reads a column
+as bar when it's dark on average, so a shot with dim left and right edges looks pillarboxed, and
+with Reframe every shot on the picture would stop being enlarged. A real bar is black throughout;
+a dim edge nearly always has a few lit pixels, which dlcap sees. So the picture is taken to reach
+as far as dlcap has seen anything lit within it in the last TEXT_MEMORY seconds, left, right, up
+and down.
 """
 
 from __future__ import annotations
@@ -191,6 +198,8 @@ class BarDetector:
         self._text_edge: dict[str, int] = {}
         self._text_seen: dict[str, float] = {}
         self._wide_seen: dict[str, float] = {}
+        # The box dlcap last saw anything lit in within the picture, and when.
+        self._lit_within: tuple[Box, float] | None = None
 
     def add(self, box: Box | None, dark: bool = False) -> None:
         """One frame's lit box; dark when the frame is too dark to show where bars are."""
@@ -220,13 +229,16 @@ class BarDetector:
         else:
             self._next, self._next_since = box, now  # smaller: a new shot, or just a dark frame
 
-    def add_rows(self, lit: list[int], picture: Box | None) -> None:
-        """One frame's lit bands from dlcap (per thousand of each band's width, top to bottom),
-        and the picture as it stands: notes any text in the bars around it."""
+    def add_rows(self, lit: list[int], picture: Box | None, left: list[int] | None = None,
+                 right: list[int] | None = None) -> None:
+        """One frame's lit bands from dlcap, top to bottom: how much of each is lit and its first and last
+        lit sample (all per thousand of the width; -1 when none is lit), and the picture as it stands.
+        Notes any text in the bars around the picture, and how far across it anything is lit."""
         if picture is None or not lit:
             return
         now, band = self.clock(), self.height / len(lit)
         self._text_around = picture
+        self._note_lit_within(lit, left, right, picture, band, now)
         for i, share in enumerate(lit):
             top, bottom = round(i * band), round((i + 1) * band)
             if share <= 0:
@@ -246,6 +258,18 @@ class BarDetector:
             if fresh or further:
                 self._text_edge[side] = edge
             self._text_seen[side] = now
+
+    def _note_lit_within(self, lit: list[int], left: list[int] | None, right: list[int] | None, picture: Box,
+                         band: float, now: float) -> None:
+        if not left or not right or len(left) != len(lit) or len(right) != len(lit):
+            return
+        inside = [i for i in range(len(lit)) if lit[i] > 0 and left[i] >= 0
+                  and round(i * band) >= picture.y and round((i + 1) * band) <= picture.y + picture.h]
+        if inside:
+            x = min(left[i] for i in inside) * self.width // 1000 // 2 * 2  # even, like cropdetect's
+            end = min(self.width, (max(right[i] for i in inside) + 1) * self.width // 1000)
+            y, bottom = round(inside[0] * band), round((inside[-1] + 1) * band)
+            self._lit_within = (Box(x, y, end - x, bottom - y), now)
 
     def subtitles(self) -> tuple[int | None, int | None]:
         """The rows above and below the picture that text has been seen in lately, to keep in view."""
@@ -272,7 +296,10 @@ class BarDetector:
             top = min(picture.y, bottom)
         if bottom > picture.y + picture.h + MOVE * self.height and not confirmed("bottom"):
             bottom = max(picture.y + picture.h, top)
-        return box if (top, bottom) == (box.y, box.y + box.h) else Box(box.x, top, box.w, bottom - top)
+        box = box if (top, bottom) == (box.y, box.y + box.h) else Box(box.x, top, box.w, bottom - top)
+        if self._lit_within and now - self._lit_within[1] <= TEXT_MEMORY:
+            box = box.union(self._lit_within[0])
+        return box
 
     def shot(self) -> Box | None:
         """The current shot's picture; None until it has held for SETTLE seconds."""

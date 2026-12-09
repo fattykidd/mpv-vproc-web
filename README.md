@@ -93,8 +93,9 @@ once if the picture turns out bigger. In HDR, a dark scene's dark edges never co
 scene lasts: only a reasonably bright frame (over 1 nit on average) can show that the picture is smaller. For videos that change shape from shot to shot (trailers,
 online videos), turn on *Reframe every shot* as well: the crop then follows each shot within a couple of
 seconds. A bigger picture still shows at once; a smaller one is taken only after 1.5 seconds of frames agree on
-it. In HDR, dark frames don't count towards a smaller picture, so a night scene can't zoom the picture in. SDR
-isn't measured, so there a long, dark shot can still be mistaken for a smaller picture.
+it. In HDR, dark frames don't count towards a smaller picture, so a night scene can't zoom the picture in. In
+SDR, which isn't measured, a dim shot's edges still don't read as bars: the picture is taken to reach as far as
+the capture program has just seen anything lit in it, and a real bar is black throughout.
 
 **Enlarging letterboxed pictures.** A letterboxed picture (bars above and below, like a scope film on a 16:9
 screen) can only get bigger by losing a little of its sides or being stretched a little taller. *Enlarge
