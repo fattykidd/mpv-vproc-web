@@ -850,6 +850,7 @@ private:
                  .integer("width", width)
                  .integer("height", height)
                  .raw("lit", rows::json_array(bands, &rows::Band::lit))
+                 .raw("bright", rows::json_array(bands, &rows::Band::bright))
                  .raw("left", rows::json_array(bands, &rows::Band::left))
                  .raw("right", rows::json_array(bands, &rows::Band::right)));
     }

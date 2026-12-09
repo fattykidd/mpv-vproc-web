@@ -2,9 +2,10 @@
  * Where a frame is lit, band by band, for finding subtitles in black bars.
  *
  * The frame is cut into horizontal bands. For each band dlcap reports how much of
- * its width is lit and where the lit part starts and ends. A band of picture is lit
- * across most of its width; a line of subtitle text in a black bar is lit only in
- * scattered strokes, so the two are easy to tell apart.
+ * its width is lit, how much is bright, and where the lit part starts and ends. A
+ * band of picture is lit across most of its width; a line of subtitle text in a
+ * black bar is lit only in scattered strokes, and most of what's lit is bright,
+ * unlike the dim edge of a dark picture.
  *
  * Only a sample is read: one row from the middle of each band and every few pixels
  * along it, which is plenty for text and costs a fraction of a millisecond.
@@ -24,6 +25,7 @@ enum class Layout { V210, UYVY8, R210, BGRA8 };
 
 struct Band {
     int lit = 0;    // lit samples, per thousand
+    int bright = 0; // bright samples, per thousand
     int left = -1;  // first lit sample, per thousand of the width (-1: none lit)
     int right = -1; // last lit sample, per thousand of the width
 };
@@ -61,6 +63,8 @@ inline int sample_step(Layout layout) { return layout == Layout::V210 ? 6 : 4; }
 // A sample brighter than this (out of 1023) is lit: 10 % of full scale, the same line
 // the black-bar detector draws, well above limited-range black (64).
 constexpr int LIT = 102;
+// Brighter than this is bright: about 40 %, below subtitle white in SDR or in HDR.
+constexpr int BRIGHT = 400;
 
 inline std::vector<Band> analyse(const uint8_t* data, int width, int height, int64_t row_bytes, Layout layout,
                                  int bands) {
@@ -70,10 +74,12 @@ inline std::vector<Band> analyse(const uint8_t* data, int width, int height, int
     for (int b = 0; b < bands; ++b) {
         const int y = std::min(height - 1, (2 * b + 1) * height / (2 * bands));
         const uint8_t* row = data + row_bytes * y;
-        int samples = 0, lit = 0, first = -1, last = -1;
+        int samples = 0, lit = 0, bright = 0, first = -1, last = -1;
         for (int x = 0; x < width; x += step) {
             ++samples;
-            if (level_at(row, layout, x) > LIT) {
+            const int level = level_at(row, layout, x);
+            if (level > BRIGHT) ++bright;
+            if (level > LIT) {
                 ++lit;
                 if (first < 0) first = x;
                 last = x;
@@ -81,6 +87,7 @@ inline std::vector<Band> analyse(const uint8_t* data, int width, int height, int
         }
         Band& band = out[static_cast<size_t>(b)];
         band.lit = samples ? lit * 1000 / samples : 0;
+        band.bright = samples ? bright * 1000 / samples : 0;
         if (first >= 0) {
             band.left = static_cast<int>(int64_t(first) * 1000 / width);
             band.right = static_cast<int>(int64_t(last) * 1000 / width);

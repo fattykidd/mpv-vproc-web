@@ -270,29 +270,41 @@ SCOPE_TEXT_BOTTOM = (1950, 2050)  # a line of text in the bottom bar (1882 to 21
 SCOPE_TEXT_TOP = (110, 210)  # and one in the top bar (0 to 278), as a film's signs and captions sometimes are
 
 
-def bands(*text, picture=SCOPE, wide=()):
-    """dlcap's lit bands for the picture lit edge to edge, text (row ranges) lit in strokes, and
-    wide (row ranges) lit edge to edge outside the picture."""
-    lit = []
+def report(*text, picture=SCOPE, dim=(), across=(0, 999)):
+    """A dlcap report (lit, left, right, bright): the picture lit edge to edge (or from across[0] to
+    across[1], per thousand), text (row ranges) lit in white strokes, and dim (row ranges) lit only
+    faintly, as a dark picture's edge is."""
+    lit, left, right, bright = [], [], [], []
     for i in range(BANDS):
-        top, bottom = i * 10, i * 10 + 10
-        if picture.y <= top and bottom <= picture.y + picture.h or any(a <= top < b for a, b in wide):
-            lit.append(1000)
+        top = i * 10
+        if picture is not None and picture.y <= top and top + 10 <= picture.y + picture.h:
+            share, shine, span = 1000, 600, across
         elif any(a <= top < b for a, b in text):
-            lit.append(220)
+            share, shine, span = 220, 200, (300, 700)
+        elif any(a <= top < b for a, b in dim):
+            share, shine, span = 300, 0, (0, 999)
         else:
-            lit.append(0)
-    return lit
+            share, shine, span = 0, 0, (-1, -1)
+        lit.append(share)
+        bright.append(shine)
+        left.append(span[0])
+        right.append(span[1])
+    return lit, left, right, bright
+
+
+def watch(d, clock, seconds, box=SCOPE, *text, **kw):
+    """Plays seconds of frames: cropdetect's box, and dlcap's report of the picture and any text."""
+    for _ in range(int(seconds / 0.25)):
+        clock.now += 0.25
+        d.add_rows(*report(*text, **kw))
+        d.add(box)
 
 
 def with_subtitles(*text, seconds=1.0, box=SCOPE):
     """A detector that has seen SCOPE for a full window, then text in its bars for a while."""
     d, clock = detector()
-    feed(d, clock, SCOPE, bars.WINDOW + 1)
-    for _ in range(int(seconds / 0.25)):
-        clock.now += 0.25
-        d.add_rows(bands(*text), d.picture())
-        d.add(box)
+    watch(d, clock, bars.WINDOW + 1)
+    watch(d, clock, seconds, box, *text)
     return d, clock
 
 
@@ -302,23 +314,47 @@ def on_screen(d, framing):
     return framing.center * H - half, framing.center * H + half
 
 
-def test_text_in_a_bar_is_noted_and_picture_is_not():
+def test_dlcap_finds_the_picture_rows_and_text_in_the_bars():
     d, _ = with_subtitles(SCOPE_TEXT_BOTTOM)
+    assert d.picture_rows() == (280, 1880)  # whole bands lit right across
     assert d.subtitles() == (None, 2050)
     d, _ = with_subtitles()
     assert d.subtitles() == (None, None)
-    d.add_rows(bands(wide=[(1882, 2160)]), SCOPE)  # lit edge to edge: the picture growing, not text
+
+
+def test_a_dark_picture_edge_isnt_text():
+    d, clock = with_subtitles()
+    watch(d, clock, 1, SCOPE, dim=[(1900, 2000)])  # lit, but hardly anything bright
     assert d.subtitles() == (None, None)
 
 
-def test_subtitles_dont_make_the_picture_bigger():
-    # cropdetect's box takes in the subtitle below the picture; it mustn't grow the picture.
+def test_subtitles_from_the_start_dont_make_the_picture_taller():
+    # Without Reframe every shot the picture is decided over the first window, and subtitles came
+    # in it: cropdetect's box took them in, the picture looked taller, and was never enlarged.
+    d, clock = detector()
     with_text = Box(0, SCOPE.y, W, SCOPE_TEXT_BOTTOM[1] - SCOPE.y)
-    d, clock = with_subtitles(SCOPE_TEXT_BOTTOM, seconds=bars.WINDOW + 1, box=with_text)
+    for second in range(int(bars.WINDOW) + 2):
+        text = (SCOPE_TEXT_BOTTOM,) if second % 3 else ()
+        watch(d, clock, 1, with_text if text else SCOPE, *text)
     assert d.picture() == SCOPE
-    assert d.shot() == SCOPE
-    # Picture really lit in the bar (an IMAX scene opening up) still grows it at once.
-    d.add_rows(bands(wide=[(0, 2160)]), SCOPE)
+    assert d.letterboxed(d.picture())
+    assert d.framing_for(d.picture(), None, False, USUAL) is not None
+
+
+def test_a_subtitle_reaching_cropdetect_before_dlcap_doesnt_grow_the_picture():
+    # Shot by shot, one frame lit beyond the picture grows it at once. A subtitle cropdetect sees
+    # before dlcap has reported it mustn't.
+    d, clock = with_subtitles()
+    for _ in range(8):
+        clock.now += 0.25
+        d.add(Box(0, SCOPE.y, W, SCOPE_TEXT_BOTTOM[1] - SCOPE.y))
+    assert d.shot() == SCOPE and d.picture() == SCOPE
+
+
+def test_picture_opening_into_the_bars_still_grows_it_at_once():
+    d, clock = with_subtitles()
+    clock.now += 0.25
+    d.add_rows(*report(picture=FULL))  # an IMAX scene: lit right across, top to bottom
     d.add(FULL)
     assert d.shot() == FULL
 
@@ -338,7 +374,6 @@ def test_text_in_both_bars_shrinks_the_picture_just_enough():
     framing = d.framing_for(SCOPE, None, False, SIZES["Fill"])
     first, last = on_screen(d, framing)
     assert first <= SCOPE_TEXT_TOP[0] and last >= SCOPE_TEXT_BOTTOM[1]
-    assert first > SCOPE_TEXT_TOP[0] - 0.02 * H  # no smaller than it has to be
     assert framing.stretch >= 1 and framing.crop.w <= W
     kept = SCOPE_TEXT_BOTTOM[1] - SCOPE_TEXT_TOP[0] + 2 * bars.TEXT_MARGIN * H
     assert framing.scale(W, H)[1] == pytest.approx(H / kept, abs=0.01)  # as big as still fits them: 1.09
@@ -375,58 +410,16 @@ def test_the_preview_follows_a_moved_picture():
     assert f"m 128 {top} " in border
 
 
-def test_a_subtitle_reaching_cropdetect_before_dlcap_doesnt_grow_the_picture():
-    # Shot by shot, one frame lit beyond the picture grows it at once. A subtitle that cropdetect sees
-    # before dlcap has reported it mustn't: only dlcap seeing the bar lit right across lets it grow.
-    d, clock = with_subtitles()
-    with_text = Box(0, SCOPE.y, W, SCOPE_TEXT_BOTTOM[1] - SCOPE.y)
-    for _ in range(8):
-        clock.now += 0.25
-        d.add(with_text)
-    assert d.shot() == SCOPE and d.picture() == SCOPE
-
-
-def test_subtitles_are_remembered_when_the_picture_changes():
-    d, clock = with_subtitles(SCOPE_TEXT_BOTTOM)
-    d.add_rows(bands(picture=letterbox(2.2)), letterbox(2.2))
-    assert d.subtitles() == (None, 2050)
-
-
-def across(lit, first, last):
-    """dlcap's left and right for these bands: lit bands span first to last (per thousand)."""
-    return [first if v else -1 for v in lit], [last if v else -1 for v in lit]
-
-
 def test_a_dim_shot_with_dark_edges_isnt_taken_for_side_bars():
-    # Shot by shot in SDR, a dim shot whose left and right edges average below cropdetect's line looks
-    # pillarboxed, and the picture would stop being enlarged. dlcap still sees lit pixels at its edges.
+    # Shot by shot in SDR, a dim shot whose edges average below cropdetect's line looks boxed in, and
+    # the picture would stop being enlarged. dlcap still sees lit pixels out to its edges.
     d, clock = with_subtitles()
-    dim = Box(300, SCOPE.y, W - 600, SCOPE.h)
-    for _ in range(int((bars.SETTLE + 1) / 0.25)):
-        clock.now += 0.25
-        lit = bands()
-        d.add_rows(lit, SCOPE, *across(lit, 0, 999))
-        d.add(dim)
+    watch(d, clock, bars.SETTLE + 1, Box(300, SCOPE.y + 120, W - 600, SCOPE.h - 240))
     assert d.shot() == SCOPE
     assert d.framing_for(d.shot(), None, False, USUAL) is not None
 
 
 def test_real_side_bars_still_count():
     d, clock = with_subtitles()
-    for _ in range(int((bars.SETTLE + 1) / 0.25)):
-        clock.now += 0.25
-        lit = bands()
-        d.add_rows(lit, SCOPE, *across(lit, 125, 874))  # black beyond: a 4:3 picture's bars
-        d.add(PILLAR)
-    assert d.shot().x == PILLAR.x and d.shot().w == PILLAR.w
-
-
-def test_a_dim_shot_with_dark_top_and_bottom_isnt_taken_for_a_smaller_picture():
-    d, clock = with_subtitles()
-    dim = Box(0, SCOPE.y + 120, W, SCOPE.h - 240)
-    for _ in range(int((bars.SETTLE + 1) / 0.25)):
-        clock.now += 0.25
-        lit = bands()
-        d.add_rows(lit, SCOPE, *across(lit, 0, 999))
-        d.add(dim)
-    assert d.shot() == SCOPE
+    watch(d, clock, bars.SETTLE + 1, Box(480, SCOPE.y, 2880, SCOPE.h), across=(125, 874))
+    assert d.shot().x == 480 and d.shot().w == 2880

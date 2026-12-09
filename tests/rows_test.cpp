@@ -1,5 +1,5 @@
 // Checks capture/src/rows.hpp on small synthetic frames in every pixel layout dlcap captures.
-// Built and run by tests/test_rows.py. Prints one line per layout: band lit/left/right.
+// Built and run by tests/test_rows.py. Prints one line per layout: band lit/left/right/bright.
 
 #include "rows.hpp"
 
@@ -60,7 +60,7 @@ int main() {
             }
         const auto bands = rows::analyse(frame.data(), W, H, rb, l.layout, 4);
         std::printf("%s", l.name);
-        for (const auto& b : bands) std::printf(" %d/%d/%d", b.lit, b.left, b.right);
+        for (const auto& b : bands) std::printf(" %d/%d/%d/%d", b.lit, b.left, b.right, b.bright);
         std::printf("\n");
     }
     return 0;

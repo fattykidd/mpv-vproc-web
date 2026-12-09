@@ -20,12 +20,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - Subtitles in the bars no longer count as picture. They made the picture look taller than it is, which could
-  stop a letterboxed picture being enlarged, or change its size as lines came and went. The picture now grows
-  into a bar only once the capture program has seen that bar lit right across.
+  stop a letterboxed picture being enlarged, or change its size as lines came and went. The picture is now the
+  rows the capture program sees lit right across, so subtitles can't make it taller, from the first seconds on.
 - With *Reframe every shot* on, a dim shot no longer reads as a smaller picture. Its dark edges averaged below
   the black-bar line, so in SDR the picture looked pillarboxed and stopped being enlarged, coming back with the
   next brighter shot. The picture is now taken to reach as far as the capture program has just seen anything lit
-  in it.
+  in it. A dim edge also isn't taken for subtitles: those are mostly bright strokes, which the capture program
+  now counts too.
 
 ## [0.4.0] - 2026-12-07
 

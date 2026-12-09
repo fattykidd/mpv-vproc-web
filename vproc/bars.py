@@ -31,20 +31,19 @@ its limit the other makes up the rest, up to its own. A picture wider than both 
 enlarged as far as they go and keeps thinner bars.
 
 Subtitles often sit in the bars, and enlarging would push them off the screen. dlcap reports
-a few times a second how much of each band of rows is lit (`add_rows`). Outside the picture, a
-band lit across only part of its width is text; one lit across most of it is picture. Text
-does two things. It isn't taken for picture: cropdetect's box grows into a bar only once dlcap
-has seen that bar lit right across, within TEXT_MEMORY seconds. And the rows it was seen in are kept on screen
-for TEXT_HOLD seconds: a picture is enlarged only as far as keeps them in view, and moved up
-or down if that's what fits them. Text in one bar only usually costs nothing, as the picture
-moves into the other bar's space.
+a few times a second how much of each band of rows is lit, and how much is bright (`add_rows`).
+The picture is the rows lit right across, over the last ROWS_MEMORY seconds; cropdetect's box
+is kept within them, so text never makes the picture look taller. Outside them, a band lit only
+in strokes, mostly bright ones, is text (a dark picture's dim edge has hardly anything bright).
+The rows text was seen in are kept on screen for TEXT_HOLD seconds: a picture is enlarged only
+as far as keeps them in view, and moved up or down if that's what fits them. Text in one bar
+only usually costs nothing, as the picture moves into the other bar's space.
 
-The same reports keep a dim picture from looking narrower than it is. cropdetect reads a column
-as bar when it's dark on average, so a shot with dim left and right edges looks pillarboxed, and
-with Reframe every shot on the picture would stop being enlarged. A real bar is black throughout;
-a dim edge nearly always has a few lit pixels, which dlcap sees. So the picture is taken to reach
-as far as dlcap has seen anything lit within it in the last TEXT_MEMORY seconds, left, right, up
-and down.
+The same reports keep a dim picture from looking smaller than it is. cropdetect reads a row or
+column as bar when it's dark on average, so a shot with dim edges looks boxed in, and with
+Reframe every shot on the picture would stop being enlarged. A real bar is black throughout; a
+dim edge nearly always has a few lit pixels, which dlcap sees. So the picture is taken to reach
+as far as dlcap has seen anything lit within its rows in the last TEXT_MEMORY seconds.
 """
 
 from __future__ import annotations
@@ -71,7 +70,8 @@ SHAPE_TOLERANCE = 0.03
 MOVE = 0.005  # a crop isn't adjusted for changes smaller than this (fraction of the side)
 SETTLE = 1.5  # shot by shot: seconds a smaller picture must hold before it's taken as the new shot
 TEXT_WIDE = 500  # a band lit across more of its width than this (per thousand) is picture, not text
-TEXT_MEMORY = 2.0  # seconds that dlcap seeing picture in a bar lets cropdetect grow the picture into it
+TEXT_MEMORY = 2.0  # seconds dlcap's sight of a dim picture's lit edges keeps them counted as picture
+ROWS_MEMORY = 60.0  # seconds of dlcap's reports that say which rows the picture takes up
 TEXT_HOLD = 600.0  # seconds the rows text was seen in stay on screen after the last of it
 TEXT_MARGIN = 0.01  # room kept beyond the text, as a fraction of the frame's height
 
@@ -192,14 +192,14 @@ class BarDetector:
         self._shot_since = 0.0
         self._next: Box | None = None
         self._next_since = 0.0
-        # Subtitles in the bars, per bar ("top", "bottom"): the picture they were found around,
-        # the rows furthest from it that held text, and when text, or picture, was last seen there.
-        self._text_around: Box | None = None
+        # From dlcap's reports: the rows lit right across in each (when, first, end), so where the
+        # picture is; the box anything was lit in within those rows last time, and when; and, per
+        # bar ("top", "bottom"), the row furthest from the picture that held text, and when.
+        self._wide: deque[tuple[float, int, int]] = deque()
+        self._band = 0.0  # rows per band in dlcap's reports
+        self._lit_within: tuple[Box, float] | None = None
         self._text_edge: dict[str, int] = {}
         self._text_seen: dict[str, float] = {}
-        self._wide_seen: dict[str, float] = {}
-        # The box dlcap last saw anything lit in within the picture, and when.
-        self._lit_within: tuple[Box, float] | None = None
 
     def add(self, box: Box | None, dark: bool = False) -> None:
         """One frame's lit box; dark when the frame is too dark to show where bars are."""
@@ -229,47 +229,55 @@ class BarDetector:
         else:
             self._next, self._next_since = box, now  # smaller: a new shot, or just a dark frame
 
-    def add_rows(self, lit: list[int], picture: Box | None, left: list[int] | None = None,
-                 right: list[int] | None = None) -> None:
-        """One frame's lit bands from dlcap, top to bottom: how much of each is lit and its first and last
-        lit sample (all per thousand of the width; -1 when none is lit), and the picture as it stands.
-        Notes any text in the bars around the picture, and how far across it anything is lit."""
-        if picture is None or not lit:
+    def add_rows(self, lit: list[int], left: list[int], right: list[int], bright: list[int]) -> None:
+        """One frame's bands from dlcap, top to bottom: how much of each is lit, its first and last lit
+        sample, and how much is bright (all per thousand of the width; left and right -1 when none is lit)."""
+        n = len(lit)
+        if not n or not (len(left) == len(right) == len(bright) == n):
             return
-        now, band = self.clock(), self.height / len(lit)
-        self._text_around = picture
-        self._note_lit_within(lit, left, right, picture, band, now)
-        for i, share in enumerate(lit):
-            top, bottom = round(i * band), round((i + 1) * band)
-            if share <= 0:
-                continue
-            if bottom <= picture.y:
+        now, band = self.clock(), self.height / n
+        self._band = band
+        rows = lambda i: (round(i * band), round((i + 1) * band))  # noqa: E731
+
+        wide = [i for i in range(n) if lit[i] >= TEXT_WIDE]
+        if wide:
+            self._wide.append((now, rows(wide[0])[0], rows(wide[-1])[1]))
+        while self._wide and now - self._wide[0][0] > ROWS_MEMORY:
+            self._wide.popleft()
+        picture = self.picture_rows()
+        if picture is None:
+            return
+        first, end = picture
+
+        inside = [i for i in range(n) if lit[i] > 0 and left[i] >= 0 and rows(i)[0] >= first and rows(i)[1] <= end]
+        if inside:
+            x = min(left[i] for i in inside) * self.width // 1000 // 2 * 2  # even, like cropdetect's
+            x_end = min(self.width, (max(right[i] for i in inside) + 1) * self.width // 1000)
+            y, y_end = rows(inside[0])[0], rows(inside[-1])[1]
+            self._lit_within = (Box(x, y, x_end - x, y_end - y), now)
+
+        for i in range(n):
+            top, bottom = rows(i)
+            if not (0 < lit[i] < TEXT_WIDE and bright[i] * 3 >= lit[i]):
+                continue  # black, picture, or a dim part of the picture: not text
+            if bottom <= first:
                 side, edge = "top", top
-            elif top >= picture.y + picture.h:
+            elif top >= end:
                 side, edge = "bottom", bottom
             else:
                 continue
-            if share >= TEXT_WIDE:
-                self._wide_seen[side] = now
-                continue
             fresh = now - self._text_seen.get(side, -math.inf) > TEXT_HOLD
             known = self._text_edge.get(side)
-            further = known is None or (edge < known if side == "top" else edge > known)
-            if fresh or further:
+            if fresh or known is None or (edge < known if side == "top" else edge > known):
                 self._text_edge[side] = edge
             self._text_seen[side] = now
 
-    def _note_lit_within(self, lit: list[int], left: list[int] | None, right: list[int] | None, picture: Box,
-                         band: float, now: float) -> None:
-        if not left or not right or len(left) != len(lit) or len(right) != len(lit):
-            return
-        inside = [i for i in range(len(lit)) if lit[i] > 0 and left[i] >= 0
-                  and round(i * band) >= picture.y and round((i + 1) * band) <= picture.y + picture.h]
-        if inside:
-            x = min(left[i] for i in inside) * self.width // 1000 // 2 * 2  # even, like cropdetect's
-            end = min(self.width, (max(right[i] for i in inside) + 1) * self.width // 1000)
-            y, bottom = round(inside[0] * band), round((inside[-1] + 1) * band)
-            self._lit_within = (Box(x, y, end - x, bottom - y), now)
+    def picture_rows(self) -> tuple[int, int] | None:
+        """The first row and the row after the last that dlcap has seen lit right across, over the
+        last ROWS_MEMORY seconds: where the picture is, whatever cropdetect makes of the bars."""
+        if not self._wide:
+            return None
+        return min(first for _, first, _ in self._wide), max(end for _, _, end in self._wide)
 
     def subtitles(self) -> tuple[int | None, int | None]:
         """The rows above and below the picture that text has been seen in lately, to keep in view."""
@@ -278,25 +286,19 @@ class BarDetector:
                      for side in ("top", "bottom"))
 
     def _without_text(self, box: Box, now: float) -> Box:
-        """The box kept out of any bar dlcap hasn't just seen picture in: subtitles aren't picture.
-
-        cropdetect can't tell text from picture, and a subtitle can reach it before dlcap's next report,
-        so growing into a bar waits for dlcap to see that bar lit right across. Until dlcap has reported
-        at all, cropdetect is taken as it is.
-        """
-        picture = self._text_around
-        if picture is None:
+        """cropdetect's box made to agree with dlcap: no taller than the rows dlcap has seen lit right
+        across, so subtitles in the bars aren't picture, and reaching as far as dlcap has just seen
+        anything lit within those rows, so a dim picture's dark edges aren't bars. A box within a band
+        of dlcap's rows is left alone, as cropdetect finds the edge more finely. Until dlcap has seen a
+        picture, cropdetect is taken as it is."""
+        rows = self.picture_rows()
+        if rows is None:
             return box
-
-        def confirmed(side: str) -> bool:
-            return now - self._wide_seen.get(side, -math.inf) <= TEXT_MEMORY
-
-        top, bottom = box.y, box.y + box.h
-        if top < picture.y - MOVE * self.height and not confirmed("top"):
-            top = min(picture.y, bottom)
-        if bottom > picture.y + picture.h + MOVE * self.height and not confirmed("bottom"):
-            bottom = max(picture.y + picture.h, top)
-        box = box if (top, bottom) == (box.y, box.y + box.h) else Box(box.x, top, box.w, bottom - top)
+        slack = math.ceil(self._band)
+        top = rows[0] if box.y < rows[0] - slack else box.y
+        bottom = rows[1] if box.y + box.h > rows[1] + slack else box.y + box.h
+        if bottom > top:
+            box = Box(box.x, top, box.w, bottom - top)
         if self._lit_within and now - self._lit_within[1] <= TEXT_MEMORY:
             box = box.union(self._lit_within[0])
         return box
