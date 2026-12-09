@@ -10,6 +10,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Subtitles in the black bars stay on screen when a letterboxed picture is enlarged. The capture program now
+  reports, five times a second, how much of each band of rows is lit; outside the picture, a band lit only in
+  scattered strokes is text. With text in one bar, the picture moves a little the other way (mpv's
+  `video-align-y`) and keeps its full size; with text in both, it's enlarged only as far as still fits them. The
+  rows are kept for 10 minutes after the last subtitle, and a new signal starts afresh. The Input panel's
+  *Picture* row says "subtitles in the bottom bar kept in view", and the size preview shows the moved picture.
+
+### Fixed
+- Subtitles in the bars no longer count as picture. They made the picture look taller than it is, which could
+  stop a letterboxed picture being enlarged, or change its size as lines came and went.
+
 ## [0.4.0] - 2026-12-07
 
 ### Added

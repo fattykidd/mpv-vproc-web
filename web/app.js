@@ -32,7 +32,8 @@ const STATUS_TIPS = {
   "Picture": "The shape of the picture inside the frame, found from the black bars over the last 15 seconds, "
     + "or for the current shot with Reframe every shot on. With Fill windowboxed pictures on (System settings), "
     + "a picture with bars on all four sides is cropped to fill the screen; with Enlarge letterboxed pictures on, "
-    + "one with bars above and below is made bigger within your limits.",
+    + "one with bars above and below is made bigger within your limits. Subtitles found in the bars are kept "
+    + "in view: the picture moves up or down, or is enlarged less, so they stay on screen.",
   "Mastering": "The brightness range of the display the film was graded on.",
   "State": "Playing: the picture is on screen. Ready: the output is up and waiting for a signal.",
   "Mode": "The resolution and refresh rate the display is driven at.",
@@ -403,7 +404,14 @@ function pictureText(p, size) {
   const box = p.windowboxed ? " · windowboxed" : p.letterboxed ? " · letterboxed" : "";
   const shown = p.enlarged ? ", enlarged" : p.filled ? ", filled to the screen" : "";
   const chosen = size && size.chosen ? ` · size ${size.current} for this signal` : "";
-  return `${shape}${box}${shown}${chosen}${p.shots ? " · this shot" : ""}`;
+  const subtitles = subtitlesText(p.subtitles || []);
+  return `${shape}${box}${shown}${chosen}${subtitles}${p.shots ? " · this shot" : ""}`;
+}
+
+function subtitlesText(sides) {
+  if (!sides.length) return "";
+  const where = sides.length === 2 ? "both bars" : `the ${sides[0]} bar`;
+  return ` · subtitles in ${where} kept in view`;
 }
 
 function sourceClockText(clock) {

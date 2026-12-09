@@ -262,3 +262,114 @@ def test_shot_by_shot_doesnt_start_from_a_dark_frame():
     d, clock = detector()
     feed(d, clock, windowbox(), 3, dark=True)
     assert d.shot() is None
+
+
+# Subtitles in the bars. dlcap's bands are 10 rows each here (216 bands of a 2160-row frame).
+BANDS = 216
+SCOPE_TEXT_BOTTOM = (1950, 2050)  # a line of text in the bottom bar (1882 to 2160)
+SCOPE_TEXT_TOP = (110, 210)  # and one in the top bar (0 to 278), as a film's signs and captions sometimes are
+
+
+def bands(*text, picture=SCOPE, wide=()):
+    """dlcap's lit bands for the picture lit edge to edge, text (row ranges) lit in strokes, and
+    wide (row ranges) lit edge to edge outside the picture."""
+    lit = []
+    for i in range(BANDS):
+        top, bottom = i * 10, i * 10 + 10
+        if picture.y <= top and bottom <= picture.y + picture.h or any(a <= top < b for a, b in wide):
+            lit.append(1000)
+        elif any(a <= top < b for a, b in text):
+            lit.append(220)
+        else:
+            lit.append(0)
+    return lit
+
+
+def with_subtitles(*text, seconds=1.0, box=SCOPE):
+    """A detector that has seen SCOPE for a full window, then text in its bars for a while."""
+    d, clock = detector()
+    feed(d, clock, SCOPE, bars.WINDOW + 1)
+    for _ in range(int(seconds / 0.25)):
+        clock.now += 0.25
+        d.add_rows(bands(*text), d.picture())
+        d.add(box)
+    return d, clock
+
+
+def on_screen(d, framing):
+    """The first and last rows of the frame on screen."""
+    half = H / framing.scale(W, H)[1] / 2
+    return framing.center * H - half, framing.center * H + half
+
+
+def test_text_in_a_bar_is_noted_and_picture_is_not():
+    d, _ = with_subtitles(SCOPE_TEXT_BOTTOM)
+    assert d.subtitles() == (None, 2050)
+    d, _ = with_subtitles()
+    assert d.subtitles() == (None, None)
+    d.add_rows(bands(wide=[(1882, 2160)]), SCOPE)  # lit edge to edge: the picture growing, not text
+    assert d.subtitles() == (None, None)
+
+
+def test_subtitles_dont_make_the_picture_bigger():
+    # cropdetect's box takes in the subtitle below the picture; it mustn't grow the picture.
+    with_text = Box(0, SCOPE.y, W, SCOPE_TEXT_BOTTOM[1] - SCOPE.y)
+    d, clock = with_subtitles(SCOPE_TEXT_BOTTOM, seconds=bars.WINDOW + 1, box=with_text)
+    assert d.picture() == SCOPE
+    assert d.shot() == SCOPE
+    # Picture really lit in the bar (an IMAX scene opening up) still grows it at once.
+    d.add_rows(bands(wide=[(0, 2160)]), SCOPE)
+    d.add(FULL)
+    assert d.shot() == FULL
+
+
+def test_text_only_in_the_bottom_bar_moves_the_picture_up_and_costs_no_size():
+    d, _ = with_subtitles(SCOPE_TEXT_BOTTOM)
+    plain = detector()[0].framing_for(SCOPE, None, False, USUAL)
+    framing = d.framing_for(SCOPE, None, False, USUAL)
+    assert framing.scale(W, H) == plain.scale(W, H)  # Medium's full size
+    first, last = on_screen(d, framing)
+    assert first <= SCOPE.y and last >= SCOPE_TEXT_BOTTOM[1]  # picture and subtitles all in view
+    assert framing.center > 0.5 and framing.align(W, H) > 0
+
+
+def test_text_in_both_bars_shrinks_the_picture_just_enough():
+    d, _ = with_subtitles(SCOPE_TEXT_TOP, SCOPE_TEXT_BOTTOM)
+    framing = d.framing_for(SCOPE, None, False, SIZES["Fill"])
+    first, last = on_screen(d, framing)
+    assert first <= SCOPE_TEXT_TOP[0] and last >= SCOPE_TEXT_BOTTOM[1]
+    assert first > SCOPE_TEXT_TOP[0] - 0.02 * H  # no smaller than it has to be
+    assert framing.stretch >= 1 and framing.crop.w <= W
+    kept = SCOPE_TEXT_BOTTOM[1] - SCOPE_TEXT_TOP[0] + 2 * bars.TEXT_MARGIN * H
+    assert framing.scale(W, H)[1] == pytest.approx(H / kept, abs=0.01)  # as big as still fits them: 1.09
+
+
+def test_subtitles_are_kept_in_view_for_a_while_after_the_last():
+    d, clock = with_subtitles(SCOPE_TEXT_BOTTOM)
+    clock.now += bars.TEXT_HOLD - 1
+    assert d.subtitles() == (None, 2050)
+    clock.now += 2
+    assert d.subtitles() == (None, None)
+    assert d.framing_for(SCOPE, None, False, USUAL).center == 0.5
+
+
+def test_a_picture_without_subtitles_stays_centred():
+    d, _ = detector()
+    framing = d.framing_for(SCOPE, None, False, USUAL)
+    assert framing.center == 0.5 and framing.align(W, H) == 0
+
+
+def test_align_puts_the_centre_row_in_the_middle_of_the_screen():
+    framing = Framing(Box(0, 278, 3534, 1604), 1.05, center=0.55)
+    zoom = framing.scale(W, H)[1]
+    top = H * (1 - zoom) * (1 + framing.align(W, H)) / 2  # where mpv puts the picture's top
+    middle_row = (H / 2 - top) / zoom
+    assert middle_row == pytest.approx(0.55 * H, abs=1)
+
+
+def test_the_preview_follows_a_moved_picture():
+    framing = Framing(Box(128, 120, 3584, 1920), 1.05, center=0.52)
+    border = next(e for e in preview_overlay(framing, W, H, "x").split("\n") if "\\3c" in e)
+    sy = framing.scale(W, H)[1]
+    top = round(0.52 * H - H / sy / 2)
+    assert f"m 128 {top} " in border

@@ -50,6 +50,10 @@ PREVIEW_SECONDS = 4.0  # how long it shows, after the last change of size, befor
 SCENE_INTERVAL = 0.25  # seconds between Live view samples
 REFRAME_SECONDS = 0.5  # how long the picture takes to ease to a new size
 REFRAME_STEP = 1 / 30  # seconds between steps while it eases
+# Where the picture is placed: mpv's video-scale-x, video-scale-y and video-align-y, in that order.
+Placement = tuple[float, float, float]
+PLACEMENT_OPTIONS = ("video-scale-x", "video-scale-y", "video-align-y")
+WHOLE_FRAME: Placement = (1.0, 1.0, 0.0)
 
 OBSERVED = (
     "video-out-params",
@@ -162,7 +166,7 @@ class Processor:
         self._bars: BarDetector | None = None  # finds the picture in the playing segment's frame
         self._picture: Box | None = None  # where it is, once known
         self._framing: Framing | None = None  # how it's being shown: enlarged, and maybe stretched
-        self._scale = (1.0, 1.0)  # mpv's video-scale-x and -y right now
+        self._placement = WHOLE_FRAME  # mpv's video-scale-x, video-scale-y and video-align-y right now
         self._reframing: asyncio.Task | None = None  # easing the picture to a new size
         self._previewing: asyncio.Task | None = None  # showing the whole picture with what a new size keeps
         self._pattern: str | None = None  # the test pattern asked for
@@ -338,7 +342,7 @@ class Processor:
         Another change of size in the meantime starts a new preview in place of this one.
         """
         self._stop_reframing()
-        self._reframing = asyncio.create_task(self._ease_scale((1.0, 1.0)), name="reframe")
+        self._reframing = asyncio.create_task(self._ease_placement(WHOLE_FRAME), name="reframe")
         try:
             await self._mpv.client.command_named(
                 "osd-overlay", id=PREVIEW_OVERLAY_ID, format="ass-events",
@@ -573,7 +577,7 @@ class Processor:
             if self._previewing:
                 self._previewing.cancel()
                 self._previewing = None
-            self._scale = (1.0, 1.0)
+            self._placement = WHOLE_FRAME
             try:
                 await self._mpv.start()
                 await self._prepare_mpv()
@@ -1087,6 +1091,10 @@ class Processor:
                 asyncio.create_task(self._measure_waiting(self._capture_stats), name="measure waiting")
             self._track_lipsync()
             self._notify()
+        elif name == "rows":
+            bars = self._bars
+            if bars and event.get("segment") == self._loaded_segment and event.get("height") == bars.height:
+                bars.add_rows(event.get("lit") or [], self._picture)
         elif name == "hello":
             self._capture_info.update(version=event.get("version"), driver=event.get("driver"))
         elif name == "devices":
@@ -1183,43 +1191,47 @@ class Processor:
         if framing == self._framing:
             return
         bars = self._bars
-        target = framing.scale(bars.width, bars.height) if framing and bars else (1.0, 1.0)
+        target = WHOLE_FRAME
+        if framing and bars:
+            target = (*framing.scale(bars.width, bars.height), framing.align(bars.width, bars.height))
         self._stop_reframing()
         if ease and REFRAME_SECONDS > 0:
-            self._reframing = asyncio.create_task(self._ease_scale(target), name="reframe")
+            self._reframing = asyncio.create_task(self._ease_placement(target), name="reframe")
         else:
-            await self._apply_scale(target)
+            await self._apply_placement(target)
         if framing:
-            log.info("framing the picture: %s, stretch %.3f", framing.crop.to_mpv(), framing.stretch)
+            log.info("framing the picture: %s, stretch %.3f, centre row %.3f", framing.crop.to_mpv(),
+                     framing.stretch, framing.center)
         elif self._framing:
             log.info("showing the whole frame again")
         self._framing = framing
         self._notify()
 
-    async def _ease_scale(self, target: tuple[float, float]) -> None:
-        """Moves the picture's size to target over REFRAME_SECONDS, slow at both ends."""
-        start, began = self._scale, time.monotonic()
+    async def _ease_placement(self, target: Placement) -> None:
+        """Moves the picture's size and position to target over REFRAME_SECONDS, slow at both ends."""
+        start, began = self._placement, time.monotonic()
         while True:
             done = min(1.0, (time.monotonic() - began) / REFRAME_SECONDS)
             eased = done * done * (3 - 2 * done)
             step = tuple(round(a + (b - a) * eased, 4) for a, b in zip(start, target))
-            if not await self._apply_scale(step) or done >= 1:
+            if not await self._apply_placement(step) or done >= 1:
                 return
             await asyncio.sleep(REFRAME_STEP)
 
-    async def _apply_scale(self, scale: tuple[float, float]) -> bool:
-        if scale == self._scale:
+    async def _apply_placement(self, placement: Placement) -> bool:
+        if placement == self._placement:
             return True
         if not (self._mpv and self._mpv.client.connected):
-            self._scale = (1.0, 1.0)  # a new mpv starts at full frame
+            self._placement = WHOLE_FRAME  # a new mpv starts at full frame
             return False
         try:
-            await self._mpv.client.set("video-scale-x", scale[0])
-            await self._mpv.client.set("video-scale-y", scale[1])
+            for name, value, current in zip(PLACEMENT_OPTIONS, placement, self._placement):
+                if value != current:
+                    await self._mpv.client.set(name, value)
         except MpvError as exc:
             self._error("output", f"could not resize the picture: {exc}")
             return False
-        self._scale = scale
+        self._placement = placement
         return True
 
     def _stop_reframing(self) -> None:
@@ -1240,7 +1252,8 @@ class Processor:
         enlarged = framing is not None and (framing.crop.w < picture.w or framing.stretch > 1)
         return {"aspect": round(bars.aspect(picture), 2), "windowboxed": bars.windowboxed(picture),
                 "letterboxed": bars.letterboxed(picture), "filled": framing is not None and bars.windowboxed(picture),
-                "enlarged": enlarged, "fill": self._fill_windowbox, "shots": self._reframe_shots}
+                "enlarged": enlarged, "fill": self._fill_windowbox, "shots": self._reframe_shots,
+                "subtitles": [side for side, row in zip(("top", "bottom"), bars.subtitles()) if row is not None]}
 
     def _persist(self) -> None:
         """Saves presets shortly after the last change (slider drags send many)."""

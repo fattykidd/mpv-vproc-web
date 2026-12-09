@@ -74,8 +74,8 @@ FIELDS: tuple[Field, ...] = (
     Field("ENLARGE_LETTERBOX", "enlarge_letterbox", "Enlarge letterboxed pictures", "Display",
           "Makes a picture with bars above and below (a scope film on a 16:9 screen) bigger, by cutting a little "
           "off its sides and stretching it a little taller, each up to the limits below. A 2:1 picture fills the "
-          "screen at the usual limits; a wider one gets as big as they allow and keeps thinner bars. Subtitles in "
-          "the bars may be cut off.",
+          "screen at the usual limits; a wider one gets as big as they allow and keeps thinner bars. Subtitles "
+          "found in the bars are kept in view: the picture moves up or down, or is enlarged less, to fit them.",
           kind="toggle", live=True),
     Field("LETTERBOX_CUT", "letterbox_cut", "Most cut from the sides (%)", "Display",
           "The most of the picture's width that enlarging may cut off, left and right together. 0 to 25.",

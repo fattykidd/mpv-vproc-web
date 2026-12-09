@@ -266,6 +266,22 @@ def test_reports_the_average_queue(run, tmp_path):
     assert stats["queue_avg"] is not None and 0 <= stats["queue_avg"] <= 2
 
 
+def test_reports_where_frames_are_lit(run):
+    d = run("1080p60:yuv10:sdr:100000", interval_ms=17, extra_env={"MOCK_PICTURE": "letterbox"})
+    seg = d.wait_for("segment")
+    threading.Thread(target=read_frames, args=(seg["path"], seg["frame_bytes"], 60), daemon=True).start()
+    rows = d.wait_for("rows", segment=seg["segment"])
+    assert (rows["width"], rows["height"]) == (1920, 1080)
+    lit, left, right = rows["lit"], rows["left"], rows["right"]
+    assert len(lit) == len(left) == len(right) == 216
+    # 216 bands of 5 rows: black bars, the picture from 13 % to 87 %, text from 90 % to 93 %.
+    assert lit[:25] == [0] * 25 and lit[188:194] == [0] * 6 and lit[202:] == [0] * 14
+    assert all(v == 1000 for v in lit[29:188])
+    text = [i for i, v in enumerate(lit) if 0 < v < 500]
+    assert text == list(range(194, 201))
+    assert all(290 <= left[i] <= 310 and 600 <= right[i] <= 700 for i in text)
+
+
 def test_edid_offers_hlg_by_default(run):
     d = run("1080p60:yuv10:sdr:5")
     log = d.wait_for("log", level="info")

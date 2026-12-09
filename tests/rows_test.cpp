@@ -1,0 +1,67 @@
+// Checks capture/src/rows.hpp on small synthetic frames in every pixel layout dlcap captures.
+// Built and run by tests/test_rows.py. Prints one line per layout: band lit/left/right.
+
+#include "rows.hpp"
+
+#include <cstdio>
+#include <cstring>
+#include <vector>
+
+namespace {
+
+constexpr int W = 96, H = 40;
+
+// Writes one sample of `level` (0-1023) at x, in the layout's own encoding.
+void put(std::vector<uint8_t>& frame, int64_t row_bytes, rows::Layout layout, int x, int y, int level) {
+    uint8_t* row = frame.data() + row_bytes * y;
+    switch (layout) {
+    case rows::Layout::V210: {
+        if (x % 6) return;  // the analysis reads Y0 of each group
+        uint8_t* p = row + (x / 6) * 16;
+        const uint32_t word = 512u | (static_cast<uint32_t>(level) << 10) | (512u << 20);
+        std::memcpy(p, &word, 4);
+        return;
+    }
+    case rows::Layout::UYVY8: row[x * 2 + 1] = static_cast<uint8_t>(level * 255 / 1023); return;
+    case rows::Layout::R210: {
+        const uint32_t word = static_cast<uint32_t>(level) << 10;  // green only
+        uint8_t* p = row + x * 4;
+        p[0] = word >> 24; p[1] = word >> 16; p[2] = word >> 8; p[3] = word;
+        return;
+    }
+    case rows::Layout::BGRA8: row[x * 4 + 2] = static_cast<uint8_t>(level * 255 / 1023); return;
+    }
+}
+
+int64_t row_bytes_for(rows::Layout layout) {
+    switch (layout) {
+    case rows::Layout::V210: return (W + 47) / 48 * 128;
+    case rows::Layout::UYVY8: return W * 2;
+    default: return W * 4;
+    }
+}
+
+}  // namespace
+
+int main() {
+    const struct { const char* name; rows::Layout layout; int black; } layouts[] = {
+        {"v210", rows::Layout::V210, 64}, {"2vuy", rows::Layout::UYVY8, 64},
+        {"r210", rows::Layout::R210, 0}, {"bgra", rows::Layout::BGRA8, 0},
+    };
+    for (const auto& l : layouts) {
+        const int64_t rb = row_bytes_for(l.layout);
+        std::vector<uint8_t> frame(static_cast<size_t>(rb * H), 0);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                int level = l.black;
+                if (y >= 10 && y < 30) level = 500;                         // picture: bands 1 and 2
+                if (y >= 30 && x >= 24 && x < 48) level = 900;              // text, middle quarter: band 3
+                put(frame, rb, l.layout, x, y, level);
+            }
+        const auto bands = rows::analyse(frame.data(), W, H, rb, l.layout, 4);
+        std::printf("%s", l.name);
+        for (const auto& b : bands) std::printf(" %d/%d/%d", b.lit, b.left, b.right);
+        std::printf("\n");
+    }
+    return 0;
+}

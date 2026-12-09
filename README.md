@@ -100,9 +100,16 @@ isn't measured, so there a long, dark shot can still be mistaken for a smaller p
 screen) can only get bigger by losing a little of its sides or being stretched a little taller. *Enlarge
 letterboxed pictures* (System settings → Display) does both, half and half, each up to its own limit: by default
 8 % of the width cut off and 5 % of stretch. That fills the screen with a 1.85:1 or 2:1 picture, and takes a
-2.39:1 film from 74 % to 85 % of the screen's height. Every change of size eases over half a second. Subtitles
-sitting in the bars may be cut off. Leave it off
+2.39:1 film from 74 % to 85 % of the screen's height. Every change of size eases over half a second. Leave it off
 with a constant-height (scope) screen setup, which handles the shape with its own zoom.
+
+**Subtitles in the bars.** Some players put subtitles in the black bars, where enlarging would push them off the
+screen. vproc finds them (the capture program reports, a few times a second, which rows of the frame are lit
+right across and which only in scattered strokes, as text is) and keeps them in view. With text in one bar only,
+the picture moves a little the other way and keeps its full size; with text in both, it's enlarged only as far as
+still fits them. The rows stay kept for 10 minutes after the last subtitle, so the picture doesn't resize with
+every line, and a new signal starts afresh. Subtitles aren't mistaken for picture either, so they no longer
+make the black-bar detector think the picture got taller. The *Picture* row says when it's keeping subtitles.
 
 The remote's *Picture size* select changes this while you watch: *Off*, *Small* (4 % cut, 2.5 % stretch),
 *Medium* (8 %, 5 %), *Large* (12 %, 6 %) or *Fill* (up to 25 %, 8 %: a scope film fills the screen). At each step

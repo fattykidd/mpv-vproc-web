@@ -752,6 +752,39 @@ def test_a_letterboxed_picture_is_enlarged(tmp_path, monkeypatch):
     run(scenario())
 
 
+def align(h):
+    """mpv's video-align-y as last set."""
+    return (h.entries(event="set", name="video-align-y") or [{"value": 0.0}])[-1]["value"]
+
+
+def test_subtitles_in_the_bottom_bar_stay_in_view(tmp_path, monkeypatch):
+    from vproc import bars
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    # The simulated card's letterbox picture: a 2.4:1 picture from row 140 to 940, and a line of
+    # text in the bottom bar from 972 to 1004 that dlcap finds.
+    monkeypatch.setenv("MOCK_PICTURE", "letterbox")
+    monkeypatch.setenv("FAKE_MPV_BARS", "0,140,1920,800")
+    h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch, enlarge_letterbox=True, letterbox_cut=12,
+                letterbox_stretch=6)
+    picture = lambda: h.processor.status()["output"]["picture"]  # noqa: E731
+    large = bars.BarDetector(1920, 1080).enlarged(bars.Box(0, 140, 1920, 800), bars.SIZES["Large"]).scale(1920, 1080)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: picture() and picture()["subtitles"] == ["bottom"], what="the subtitles found")
+            # Large's full size (which would push the text off), moved up so the text stays on screen.
+            await h.until(lambda: scale(h) == large and align(h) > 0, what="the picture moved up")
+            zoom = large[1]
+            top = 1080 * (1 - zoom) * (1 + align(h)) / 2  # where mpv puts the frame's top on screen
+            assert (1080 - top) / zoom >= 1004  # the last row on screen is below the text
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_a_picture_size_lasts_until_the_signal_changes(tmp_path, monkeypatch):
     from vproc import bars
 

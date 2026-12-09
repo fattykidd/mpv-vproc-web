@@ -29,6 +29,15 @@ little of its sides or stretching it a little taller. With "Enlarge letterboxed 
 it gets both, each up to its own limit: half the enlargement from each, and when one reaches
 its limit the other makes up the rest, up to its own. A picture wider than both allow is
 enlarged as far as they go and keeps thinner bars.
+
+Subtitles often sit in the bars, and enlarging would push them off the screen. dlcap reports
+a few times a second how much of each band of rows is lit (`add_rows`). Outside the picture, a
+band lit across only part of its width is text; one lit across most of it is picture. Text
+does two things. It isn't taken for picture: for TEXT_MEMORY seconds after text is seen in a
+bar, cropdetect's box can't grow into that bar. And the rows it was seen in are kept on screen
+for TEXT_HOLD seconds: a picture is enlarged only as far as keeps them in view, and moved up
+or down if that's what fits them. Text in one bar only usually costs nothing, as the picture
+moves into the other bar's space.
 """
 
 from __future__ import annotations
@@ -54,6 +63,10 @@ SHAPES = (1.33, 1.37, 1.66, 1.78, 1.85, 2.0, 2.2, 2.35, 2.39, 2.4, 2.76)  # usua
 SHAPE_TOLERANCE = 0.03
 MOVE = 0.005  # a crop isn't adjusted for changes smaller than this (fraction of the side)
 SETTLE = 1.5  # shot by shot: seconds a smaller picture must hold before it's taken as the new shot
+TEXT_WIDE = 500  # a band lit across more of its width than this (per thousand) is picture, not text
+TEXT_MEMORY = 2.0  # seconds after text is seen in a bar that cropdetect can't grow the picture into it
+TEXT_HOLD = 600.0  # seconds the rows text was seen in stay on screen after the last of it
+TEXT_MARGIN = 0.01  # room kept beyond the text, as a fraction of the frame's height
 
 
 @dataclass(frozen=True)
@@ -78,6 +91,7 @@ class Framing:
 
     crop: Box
     stretch: float = 1.0
+    center: float = 0.5  # which row of the frame sits in the middle of the screen, as a fraction of its height
 
     def scale(self, width: int, height: int) -> tuple[float, float]:
         """mpv's video-scale-x and -y that show this on a screen the frame's shape.
@@ -88,6 +102,17 @@ class Framing:
         """
         zoom = min(width / self.crop.w, height / self.crop.h)
         return round(zoom, 4), round(zoom * self.stretch, 4)
+
+    def align(self, width: int, height: int) -> float:
+        """mpv's video-align-y that puts the row at `center` in the middle of the screen.
+
+        mpv places a picture taller than the screen with its top at (screen - picture) × (1 + align) / 2,
+        so -1 shows its top, 0 its middle and 1 its bottom.
+        """
+        zoom = self.scale(width, height)[1]
+        if zoom <= 1:
+            return 0.0
+        return round(min(1.0, max(-1.0, 2 * (0.5 - self.center * zoom) / (1 - zoom) - 1)), 4)
 
 
 @dataclass(frozen=True)
@@ -160,11 +185,18 @@ class BarDetector:
         self._shot_since = 0.0
         self._next: Box | None = None
         self._next_since = 0.0
+        # Subtitles in the bars, per bar ("top", "bottom"): the picture they were found around,
+        # the rows furthest from it that held text, and when text, or picture, was last seen there.
+        self._text_around: Box | None = None
+        self._text_edge: dict[str, int] = {}
+        self._text_seen: dict[str, float] = {}
+        self._wide_seen: dict[str, float] = {}
 
     def add(self, box: Box | None, dark: bool = False) -> None:
         """One frame's lit box; dark when the frame is too dark to show where bars are."""
         now = self.clock()
         if box is not None:
+            box = self._without_text(box, now)
             self._samples.append((now, box, dark))
             self._follow_shot(box, now, dark)
         while self._samples and now - self._samples[0][0] > WINDOW:
@@ -187,6 +219,59 @@ class BarDetector:
                 self._shot, self._shot_since, self._next = self._next, self._next_since, None
         else:
             self._next, self._next_since = box, now  # smaller: a new shot, or just a dark frame
+
+    def add_rows(self, lit: list[int], picture: Box | None) -> None:
+        """One frame's lit bands from dlcap (per thousand of each band's width, top to bottom),
+        and the picture as it stands: notes any text in the bars around it."""
+        if picture is None or not lit:
+            return
+        now, band = self.clock(), self.height / len(lit)
+        if self._text_around != picture:
+            self._text_around = picture
+            self._text_seen.clear()
+            self._wide_seen.clear()  # the bars have moved: what was seen in them no longer applies
+        for i, share in enumerate(lit):
+            top, bottom = round(i * band), round((i + 1) * band)
+            if share <= 0:
+                continue
+            if bottom <= picture.y:
+                side, edge = "top", top
+            elif top >= picture.y + picture.h:
+                side, edge = "bottom", bottom
+            else:
+                continue
+            if share >= TEXT_WIDE:
+                self._wide_seen[side] = now
+                continue
+            fresh = now - self._text_seen.get(side, -math.inf) > TEXT_HOLD
+            known = self._text_edge.get(side)
+            further = known is None or (edge < known if side == "top" else edge > known)
+            if fresh or further:
+                self._text_edge[side] = edge
+            self._text_seen[side] = now
+
+    def subtitles(self) -> tuple[int | None, int | None]:
+        """The rows above and below the picture that text has been seen in lately, to keep in view."""
+        now = self.clock()
+        return tuple(self._text_edge.get(side) if now - self._text_seen.get(side, -math.inf) <= TEXT_HOLD else None
+                     for side in ("top", "bottom"))
+
+    def _without_text(self, box: Box, now: float) -> Box:
+        """The box with any bar just seen to hold text (and no picture) left out: subtitles aren't picture."""
+        picture = self._text_around
+        if picture is None:
+            return box
+
+        def text_only(side: str) -> bool:
+            return (now - self._text_seen.get(side, -math.inf) <= TEXT_MEMORY
+                    and now - self._wide_seen.get(side, -math.inf) > TEXT_MEMORY)
+
+        top, bottom = box.y, box.y + box.h
+        if top < picture.y and text_only("top"):
+            top = min(picture.y, bottom)
+        if bottom > picture.y + picture.h and text_only("bottom"):
+            bottom = max(picture.y + picture.h, top)
+        return box if (top, bottom) == (box.y, box.y + box.h) else Box(box.x, top, box.w, bottom - top)
 
     def shot(self) -> Box | None:
         """The current shot's picture; None until it has held for SETTLE seconds."""
@@ -271,18 +356,47 @@ class BarDetector:
                 target = self.enlarged(picture, enlarge)
             elif boxed:
                 target = Framing(picture)
+        if target is not None:
+            target = self._keeping_subtitles(target, picture)
         if target is None or current is None:
             return target
-        steady = self._close(target.crop, current.crop) and abs(target.stretch - current.stretch) < MOVE
+        steady = (self._close(target.crop, current.crop) and abs(target.stretch - current.stretch) < MOVE
+                  and abs(target.center - current.center) < MOVE)
         return current if steady else target
+
+    def _keeping_subtitles(self, framing: Framing, picture: Box) -> Framing:
+        """The framing made small enough, and moved up or down, to keep the picture and any subtitles
+        seen in its bars on screen. Shrinking takes back stretch and cut half and half."""
+        top_text, bottom_text = self.subtitles()
+        margin = TEXT_MARGIN * self.height
+        top = max(0.0, top_text - margin) if top_text is not None else float(picture.y)
+        bottom = min(float(self.height), bottom_text + margin) if bottom_text is not None else picture.y + picture.h
+        top, bottom = min(top, picture.y), max(bottom, picture.y + picture.h)
+
+        zoom_x, zoom_y = framing.scale(self.width, self.height)
+        if bottom - top > self.height / zoom_y:  # too big to keep it all: shrink until it fits
+            shrink = (self.height / (bottom - top)) / zoom_y
+            stretch = max(1.0, framing.stretch * math.sqrt(shrink))
+            zoom = max(1.0, zoom_y * shrink / stretch)
+            stretch = max(1.0, zoom_y * shrink / zoom)
+            keep = min(self.width, round(self.width / zoom / 2) * 2)
+            middle = framing.crop.x + framing.crop.w / 2
+            x = int(min(max(0, round((middle - keep / 2) / 2) * 2), self.width - keep))
+            framing = Framing(Box(x, framing.crop.y, keep, framing.crop.h), round(stretch, 3))
+            zoom_y = framing.scale(self.width, self.height)[1]
+
+        half = self.height / zoom_y / 2  # half the rows on screen
+        center = min(max(self.height / 2, bottom - half), top + half)
+        center = min(max(center, half), self.height - half)
+        return Framing(framing.crop, framing.stretch, round(center / self.height, 4))
 
 
 def preview_overlay(framing: Framing, width: int, height: int, label: str) -> str:
     """An overlay for the whole frame showing what this framing keeps: what goes is darkened,
     and what stays has a border, with the label along its top. ASS events in frame coordinates."""
     sx, sy = framing.scale(width, height)
-    left, top = round((width - width / sx) / 2), round((height - height / sy) / 2)
-    right, bottom = width - left, height - top
+    left, top = round((width - width / sx) / 2), round(framing.center * height - height / sy / 2)
+    right, bottom = width - left, round(framing.center * height + height / sy / 2)
     line = max(2, height // 270)
 
     def shape(style: str, points: list[tuple[int, int]]) -> str:

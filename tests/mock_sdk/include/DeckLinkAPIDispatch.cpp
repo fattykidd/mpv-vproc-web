@@ -13,6 +13,8 @@
 // MOCK_DEVICES           comma-separated device names
 // MOCK_NO_EDID           the card offers no IDeckLinkHDMIInputEDID
 // MOCK_EDID_FAIL         WriteToEDID fails
+// MOCK_PICTURE           letterbox: 10-bit YCbCr frames show a grey 2.39:1 picture between black
+//                        bars, with a line of "subtitle" blocks in the bottom bar
 //
 // An EDID write is reported on stderr as "mock-edid: dynamic range <bits>".
 //
@@ -180,6 +182,7 @@ public:
         const uint32_t pf32 = pf, w32 = static_cast<uint32_t>(w);
         std::memcpy(bytes_.data() + 24, &pf32, 4);
         std::memcpy(bytes_.data() + 28, &w32, 4);
+        if (pf == bmdFormat10BitYUV && std::getenv("MOCK_PICTURE")) paint_letterbox();
     }
     ~Frame() override { --g_live_frames; }
 
@@ -213,6 +216,29 @@ public:
     }
 
 private:
+    // A grey picture in the middle 74 % of the height, and below it, from 90 % to 93 %, blocks of
+    // white filling every other sixth of the middle 40 % of the width. Rows above 1 % are left
+    // alone so the header survives. v210: each 16 bytes hold 6 pixels.
+    void paint_letterbox() {
+        const long row_bytes = row_bytes_for(pf_, w_);
+        auto word = [](uint32_t a, uint32_t b, uint32_t c) { return a | (b << 10) | (c << 20); };
+        for (long y = h_ / 100; y < h_; ++y) {
+            const bool picture = y >= h_ * 13 / 100 && y < h_ * 87 / 100;
+            const bool text = y >= h_ * 90 / 100 && y < h_ * 93 / 100;
+            uint8_t* row = bytes_.data() + row_bytes * y;
+            for (long g = 0; g < w_ / 6; ++g) {
+                const long x = g * 6;
+                uint32_t luma = 64;
+                if (picture) luma = 512;
+                const long from = w_ * 30 / 100, span = w_ * 40 / 100;
+                if (text && x >= from && x < from + span && ((x - from) * 6 / span) % 2 == 0) luma = 940;
+                const uint32_t words[4] = {word(512, luma, 512), word(luma, 512, luma), word(512, luma, 512),
+                                           word(luma, 512, luma)};
+                std::memcpy(row + g * 16, words, 16);
+            }
+        }
+    }
+
     long w_, h_;
     BMDPixelFormat pf_;
     BMDFrameFlags flags_;
