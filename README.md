@@ -161,6 +161,12 @@ scene's peak (what it maps down to your display) and average, against your displ
 brightest pixel. It shows how a film's brightness moves and what Brightness, Highlights and Adaptation do to it.
 *Show curve on screen* turns on *Visualize curve* for the active preset.
 
+Under the graph, **Highlights over the curve** counts frames whose own peak was more than 10 % over the peak the
+tone mapping used for them, so their brightest highlights clipped. The measurement is smoothed over a few frames,
+so a scene that brightens without a cut can get ahead of it. The capture program measures every frame's peak (at
+the same Peak percentile as the tone mapping), and vproc lines that up, frame by frame, with the peak mpv used to
+show it. Each run of clipped frames is also logged, with when it happened into the signal.
+
 Set the display's own gamma to match. With the default *Display transfer* of `bt.1886`, set the projector or
 TV to gamma **2.4**. Many picture modes ship with gamma correction **off**, which leaves the panel's native
 response (often nearer 2.2): faces and mid-tones then look too bright and flat.

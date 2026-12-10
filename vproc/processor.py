@@ -34,7 +34,8 @@ from .game import GameMode
 from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
 from .luts import LutStore
-from .live import scene_sample
+from .highlights import HighlightWatch
+from .live import pq_to_nits, scene_sample
 from .patterns import BY_NAME as PATTERNS_BY_NAME
 from .patterns import LOAD_OPTIONS as PATTERN_OPTIONS
 from .patterns import PATTERNS, pattern_file
@@ -48,6 +49,8 @@ OVERLAY_ID = 1
 PREVIEW_OVERLAY_ID = 2  # the border showing what a picture size keeps
 PREVIEW_SECONDS = 4.0  # how long it shows, after the last change of size, before the picture is resized
 SCENE_INTERVAL = 0.25  # seconds between Live view samples
+HIGHLIGHT_INTERVAL = 0.05  # seconds between readings of the tone mapping's peak for the highlight check
+PEAK_PERCENTILE = 99.995  # mpv's Peak percentile when no preset sets it
 REFRAME_SECONDS = 0.5  # how long the picture takes to ease to a new size
 REFRAME_STEP = 1 / 30  # seconds between steps while it eases
 # Where the picture is placed: mpv's video-scale-x, video-scale-y and video-align-y, in that order.
@@ -164,6 +167,8 @@ class Processor:
         self._enlarge = _enlarge_limits(config)
         self._size: str | None = None  # a picture size chosen for the signal now playing, over the settings
         self._bars: BarDetector | None = None  # finds the picture in the playing segment's frame
+        self._highlights: HighlightWatch | None = None  # counts clipped highlights in the playing PQ segment
+        self._percentile = PEAK_PERCENTILE  # mpv's Peak percentile, as last read
         self._picture: Box | None = None  # where it is, once known
         self._framing: Framing | None = None  # how it's being shown: enlarged, and maybe stretched
         self._placement = WHOLE_FRAME  # mpv's video-scale-x, video-scale-y and video-align-y right now
@@ -187,6 +192,7 @@ class Processor:
             asyncio.create_task(self._supervise_capture(), name="capture"),
             asyncio.create_task(self._broadcast(), name="broadcast"),
             asyncio.create_task(self._sample_picture(), name="picture"),
+            asyncio.create_task(self._watch_highlights(), name="highlights"),
         ]
         if self._ddc:
             self._tasks.append(asyncio.create_task(self._watch_hdmi_link(), name="hdmi-link"))
@@ -243,6 +249,7 @@ class Processor:
                 "pipeline": self._pipeline_status(),
                 "scene": self._scene,
                 "picture": self._picture_status(),
+                "highlights": self._highlights.status() if self._highlights else None,
             },
             "lipsync": self.lipsync.status(),
             "capture": {
@@ -765,6 +772,9 @@ class Processor:
             self._forget_picture()
             if not seg.is_rgb:
                 self._bars = BarDetector(seg.width, seg.height)
+            if self._colorimetry and self._colorimetry.transfer == "pq" and seg.fps_num:
+                self._highlights = HighlightWatch(seg.fps_num / seg.fps_den,
+                                                  full_range=seg.is_rgb and self.config.rgb_range == "full")
             await self._set_overlay(None)
             log.info("playing segment %d: %s", seg.id, describe(seg, self._colorimetry))
             self._notify()
@@ -1092,9 +1102,13 @@ class Processor:
             self._track_lipsync()
             self._notify()
         elif name == "rows":
+            if event.get("segment") != self._loaded_segment:
+                return
             bars = self._bars
-            if bars and event.get("segment") == self._loaded_segment and event.get("height") == bars.height:
+            if bars and event.get("height") == bars.height:
                 bars.add_rows(*(event.get(key) or [] for key in ("lit", "left", "right", "bright")))
+            if self._highlights:
+                self._highlights.add_frames(event.get("frames") or [], self._percentile)
         elif name == "hello":
             self._capture_info.update(version=event.get("version"), driver=event.get("driver"))
         elif name == "devices":
@@ -1172,6 +1186,33 @@ class Processor:
                 self._notify()
             await asyncio.sleep(SCENE_INTERVAL)
 
+    async def _watch_highlights(self) -> None:
+        """Reads, 20 times a second while a PQ segment plays, which frame mpv is showing and the peak
+        its tone mapping used, for the highlight check (see highlights.py)."""
+        readings = 0
+        while True:
+            watch, segment, mpv = self._highlights, self._segment, self._mpv
+            if (watch and segment and segment.fps_num and self._output_ready and mpv and mpv.client.connected
+                    and self._loaded_segment == segment.id):
+                with contextlib.suppress(MpvError):
+                    if readings % 40 == 0:  # every 2 s: the setting rarely changes
+                        percentile = await mpv.client.get("hdr-peak-percentile")
+                        if isinstance(percentile, (int, float)):
+                            self._percentile = float(percentile)
+                    readings += 1
+                    position = await mpv.client.get("time-pos")
+                    params = await mpv.client.get("video-out-params") or {}
+                    peak = params.get("max-pq-y")
+                    if (isinstance(position, (int, float)) and isinstance(peak, (int, float)) and peak > 0
+                            and self._highlights is watch):
+                        shown = math.floor(position * segment.fps_num / segment.fps_den + 0.5)
+                        for episode in watch.add_curve(shown, pq_to_nits(peak)):
+                            log.info("highlights clipped for %d frame%s at %s into the signal: "
+                                     "frame peak %.0f nits, curve %.0f nits", episode.frames, "" if episode.frames == 1 else "s",
+                                     _clock(episode.first * segment.fps_den / segment.fps_num),
+                                     episode.frame_peak, episode.curve_peak)
+            await asyncio.sleep(HIGHLIGHT_INTERVAL)
+
     async def _track_bars(self, dark: bool) -> None:
         """Takes this moment's lit box (dark: the scene is too dark to show bars) and reframes to match."""
         bars = self._bars
@@ -1242,6 +1283,7 @@ class Processor:
     def _forget_picture(self) -> None:
         self._bars = None
         self._picture = None
+        self._highlights = None
 
     def _picture_status(self) -> dict[str, Any] | None:
         """Where the picture is in the frame, once known: its shape, and whether it's cropped to fill."""
@@ -1274,3 +1316,10 @@ def _enlarge_limits(config: Config) -> Enlarge | None:
     if not config.enlarge_letterbox:
         return None
     return Enlarge(cut=config.letterbox_cut / 100, stretch=config.letterbox_stretch / 100)
+
+
+def _clock(seconds: float) -> str:
+    """Seconds as h:mm:ss, or m:ss under an hour."""
+    total = int(seconds)
+    hours, rest = divmod(total, 3600)
+    return f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else f"{rest // 60}:{rest % 60:02d}"

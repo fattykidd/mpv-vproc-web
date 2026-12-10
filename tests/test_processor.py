@@ -785,6 +785,41 @@ def test_subtitles_in_the_bottom_bar_stay_in_view(tmp_path, monkeypatch):
     run(scenario())
 
 
+def test_highlights_over_the_curve_are_counted(tmp_path, monkeypatch):
+    # The simulated card's letterbox picture has white text at full PQ (10 000 nits); the fake mpv's
+    # tone mapping peaks at a few hundred, so every frame it shows clipped.
+    monkeypatch.setenv("MOCK_PICTURE", "letterbox")
+    h = Harness(tmp_path, "1080p60:yuv10:pq:100000:1000", monkeypatch)
+    highlights = lambda: h.processor.status()["output"]["highlights"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: highlights() and highlights()["checked"] >= 20, what="frames checked")
+            status = highlights()
+            assert status["clipped"] == status["checked"] and status["episodes"] == 1
+            assert status["recent"][0]["frame_peak"] == 10000
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_sdr_has_no_highlight_check(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.processor.status()["output"]["playing"], what="playing")
+            await asyncio.sleep(0.5)
+            assert h.processor.status()["output"]["highlights"] is None
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_a_picture_size_lasts_until_the_signal_changes(tmp_path, monkeypatch):
     from vproc import bars
 

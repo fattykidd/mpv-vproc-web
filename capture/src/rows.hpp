@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -93,6 +94,42 @@ inline std::vector<Band> analyse(const uint8_t* data, int width, int height, int
             band.right = static_cast<int>(int64_t(last) * 1000 / width);
         }
     }
+    return out;
+}
+
+// The brightest samples of a frame, brightest first, out of `samples` read: one row in every
+// `row_step` and every few pixels along it. vproc picks from them the level the tone mapping's
+// peak percentile would, so a few stray bright pixels don't count, just as they don't there.
+struct Peak {
+    int samples = 0;
+    std::vector<int> top;
+};
+
+constexpr size_t PEAK_KEEP = 64;  // brightest samples kept per frame
+
+inline Peak peak(const uint8_t* data, int width, int height, int64_t row_bytes, Layout layout, int row_step) {
+    Peak out;
+    if (!data || width <= 0 || height <= 0 || row_step <= 0) return out;
+    std::vector<int> heap;  // a min-heap of the brightest so far
+    heap.reserve(PEAK_KEEP + 1);
+    const int step = sample_step(layout);
+    for (int y = row_step / 2; y < height; y += row_step) {
+        const uint8_t* row = data + row_bytes * y;
+        for (int x = 0; x < width; x += step) {
+            ++out.samples;
+            const int level = level_at(row, layout, x);
+            if (heap.size() < PEAK_KEEP) {
+                heap.push_back(level);
+                std::push_heap(heap.begin(), heap.end(), std::greater<int>());
+            } else if (level > heap.front()) {
+                std::pop_heap(heap.begin(), heap.end(), std::greater<int>());
+                heap.back() = level;
+                std::push_heap(heap.begin(), heap.end(), std::greater<int>());
+            }
+        }
+    }
+    std::sort(heap.begin(), heap.end(), std::greater<int>());
+    out.top = std::move(heap);
     return out;
 }
 

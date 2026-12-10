@@ -16,7 +16,7 @@ CXX = shutil.which("g++") or shutil.which("c++")
 
 
 @pytest.fixture(scope="module")
-def output(tmp_path_factory) -> dict[str, list[tuple[int, int, int, int]]]:
+def output(tmp_path_factory) -> dict[str, list[tuple[int, ...]]]:
     if CXX is None:
         pytest.skip("no C++ compiler")
     binary = tmp_path_factory.mktemp("rows") / "rows_test"
@@ -25,8 +25,10 @@ def output(tmp_path_factory) -> dict[str, list[tuple[int, int, int, int]]]:
     lines = subprocess.run([str(binary)], check=True, capture_output=True, text=True).stdout.split("\n")
     result = {}
     for line in filter(None, lines):
-        name, *bands = line.split()
+        name, *fields = line.split()
+        bands, peak = fields[:fields.index("peak")], fields[-1]
         result[name] = [tuple(int(v) for v in band.split("/")) for band in bands]
+        result[name + " peak"] = [tuple(int(v) for v in peak.split("/"))]
     return result
 
 
@@ -39,3 +41,12 @@ def test_bands_tell_picture_from_text(output, layout):
     lit, left, right, bright = text
     assert 150 <= lit <= 350 and bright == lit  # only the middle quarter, and all of it bright
     assert 240 <= left <= 260 and 430 <= right <= 500
+
+
+@pytest.mark.parametrize("layout", ["v210", "2vuy", "r210", "bgra"])
+def test_a_frames_peak_is_its_brightest_samples(output, layout):
+    ((samples, brightest, last),) = output[layout + " peak"]
+    step = 6 if layout == "v210" else 4
+    assert samples == 20 * (96 // step)  # every 2nd of 40 rows
+    assert 880 <= brightest <= 900  # the text (900, or 8 bits' nearest)
+    assert 490 <= last <= 500  # fewer than 64 text samples, so the 64th brightest is picture (500)

@@ -281,6 +281,32 @@ function renderLive(s) {
   curve.textContent = preset["tone-mapping-visualize"] ? "Hide curve on screen" : "Show curve on screen";
 
   drawLive($("#live-graph"), state.live, now, displayPeak, sourcePeak);
+  renderClips($("#live-clips"), o.highlights);
+}
+
+function renderClips(target, h) {
+  target.hidden = !h || !h.checked;
+  if (target.hidden) return;
+  const frames = (n) => `${n.toLocaleString()} frame${n === 1 ? "" : "s"}`;
+  let text = `Highlights over the curve: none in ${frames(h.checked)}.`;
+  if (h.clipped) {
+    const share = fmt(100 * h.clipped / h.checked, h.clipped * 1000 < h.checked ? 2 : 1);
+    text = `Highlights over the curve: ${h.episodes.toLocaleString()} time${h.episodes === 1 ? "" : "s"} in `
+      + `${frames(h.checked)} (${frames(h.clipped)}, ${share} %), longest ${frames(h.longest)}.`;
+    const last = (h.recent || [])[0];
+    if (last) {
+      text += ` Last: ${clock(last.at)} into this signal, ${frames(last.frames)}, a ${last.frame_peak.toLocaleString()}-nit frame `
+        + `on a ${last.curve_peak.toLocaleString()}-nit curve.`;
+    }
+  }
+  target.textContent = text;
+}
+
+function clock(seconds) {
+  if (seconds == null) return "—";
+  const s = Math.floor(seconds), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
 const LIVE_TIPS = {

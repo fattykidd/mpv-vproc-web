@@ -281,6 +281,10 @@ def test_reports_where_frames_are_lit(run):
     assert text == list(range(194, 201))
     assert all(290 <= left[i] <= 310 and 600 <= right[i] <= 700 for i in text)
     assert all(bright[i] == lit[i] for i in text)  # white text
+    # Every frame's peak since the last report, numbered within the segment: the text's white.
+    frames = rows["frames"]
+    assert frames and [f["n"] for f in frames] == list(range(frames[0]["n"], frames[0]["n"] + len(frames)))
+    assert all(f["samples"] == 540 * 320 and len(f["top"]) == 64 and f["top"][0] == 940 for f in frames)
 
 
 def test_edid_offers_hlg_by_default(run):

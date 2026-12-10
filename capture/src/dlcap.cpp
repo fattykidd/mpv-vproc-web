@@ -13,7 +13,7 @@
  *
  * Protocol (one JSON object per line):
  *   stdout  events   hello, devices, device, signal, segment, colorimetry,
- *                    reader_gone, stats, rows, log, error, exit
+ *                    reader_gone, stats, rows (with each frame's peak), log, error, exit
  *   stdin   commands {"cmd":"new_segment"} {"cmd":"stats"} {"cmd":"quit"}
  *
  * dlcap exits when stdin closes, so it never outlives its supervisor.
@@ -827,13 +827,10 @@ private:
         return WriteResult::Ok;
     }
 
-    // A few times a second, reports where the frame just written is lit, band by band
-    // (see rows.hpp). Runs after the frame is in the FIFO, so it never delays the picture.
+    // Measures the frame just written (see rows.hpp): every frame's peak, and a few times a
+    // second where it's lit, band by band, reported with the peaks gathered since. Runs after
+    // the frame is in the FIFO, so it never delays the picture.
     void report_rows(IDeckLinkVideoInputFrame* f, const uint8_t* data, uint64_t generation) {
-        const auto now = std::chrono::steady_clock::now();
-        if (now < next_rows_) return;
-        next_rows_ = now + ROWS_INTERVAL;
-
         rows::Layout layout;
         switch (f->GetPixelFormat()) {
         case bmdFormat10BitYUV: layout = rows::Layout::V210; break;
@@ -843,6 +840,20 @@ private:
         default: return;
         }
         const int width = static_cast<int>(f->GetWidth()), height = static_cast<int>(f->GetHeight());
+        const auto now = std::chrono::steady_clock::now();
+        const int row_step = std::max(1, height / PEAK_ROWS);
+        const rows::Peak peak = rows::peak(data, width, height, f->GetRowBytes(), layout, row_step);
+        std::string top = "[";
+        for (size_t i = 0; i < peak.top.size(); ++i) top += (i ? "," : "") + std::to_string(peak.top[i]);
+        if (!peaks_.empty()) peaks_ += ',';
+        peaks_ += Json()
+                      .integer("n", static_cast<int64_t>(stats_.segment_written))  // its number in the segment, from 0
+                      .integer("samples", peak.samples)
+                      .raw("top", top + "]")
+                      .text();
+
+        if (now < next_rows_) return;
+        next_rows_ = now + ROWS_INTERVAL;
         const std::vector<rows::Band> bands = rows::analyse(data, width, height, f->GetRowBytes(), layout, ROW_BANDS);
         emit(Json()
                  .str("event", "rows")
@@ -852,7 +863,9 @@ private:
                  .raw("lit", rows::json_array(bands, &rows::Band::lit))
                  .raw("bright", rows::json_array(bands, &rows::Band::bright))
                  .raw("left", rows::json_array(bands, &rows::Band::left))
-                 .raw("right", rows::json_array(bands, &rows::Band::right)));
+                 .raw("right", rows::json_array(bands, &rows::Band::right))
+                 .raw("frames", "[" + peaks_ + "]"));
+        peaks_.clear();
     }
 
     void writer_loop() {
@@ -917,6 +930,7 @@ private:
 
     static constexpr auto ROWS_INTERVAL = 200ms;  // how often the lit bands are reported
     static constexpr int ROW_BANDS = 216;          // bands per frame: 5 rows each at 1080 lines
+    static constexpr int PEAK_ROWS = 540;          // rows read per frame for its peak: every 2nd at 1080 lines
 
     IDeckLinkInput* input_;
     Options options_;
@@ -927,6 +941,7 @@ private:
     std::atomic<bool> stopping_{false};
     bool started_ = false;
     std::chrono::steady_clock::time_point next_rows_{};  // the writer thread's alone
+    std::string peaks_;  // frames' peaks since the last report, as JSON objects (the writer thread's alone)
 
     // Touched only from the SDK's format-change callback (and start()).
     BMDDisplayMode enabled_mode_ = bmdModeUnknown;

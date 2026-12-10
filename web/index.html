@@ -50,6 +50,11 @@
       </div>
       <dl class="live-facts" id="live-facts"></dl>
       <canvas id="live-graph" height="180" aria-label="Measured scene brightness over the last minute"></canvas>
+      <p class="live-clips" id="live-clips" hidden
+         title="Frames whose own peak was more than 10 % over the peak the tone mapping used for them, so their
+brightest highlights clipped: what happens when a scene brightens faster than the measurement follows. Counted
+since this signal started. A few short runs are normal; long or frequent ones are what highlight protection would
+fix."></p>
       <p class="hint" id="live-hint">What the tone mapping measures, frame by frame: each scene's peak (what it
         maps against) and average, over the last minute, with your display's peak and the source's brightest pixel
         for comparison. It needs an HDR source and <i>Dynamic peak detection</i> on.</p>
