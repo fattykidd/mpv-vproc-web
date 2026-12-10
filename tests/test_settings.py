@@ -62,7 +62,8 @@ def test_rename_and_delete_keep_references_consistent(tmp_path):
     store.delete("Projector HDR")
     assert store.state.active == "SDR"
     assert store.state.auto["hdr10"] is None
-    with pytest.raises(ValueError):
+    store.delete("HDR Film")
+    with pytest.raises(ValueError):  # the last preset stays
         store.delete("SDR")
     with pytest.raises(ValueError):
         store.create("bad/name")

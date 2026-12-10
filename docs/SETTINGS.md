@@ -106,9 +106,11 @@ monitor are safe choices.
 
 ## Presets and automatic switching
 
-A **preset** is a saved set of settings. Two come with mpv-vproc-web:
+A **preset** is a saved set of settings. Three come with mpv-vproc-web:
 - **SDR** for normal video. It mostly sets the display and scaling.
 - **HDR to SDR** for HDR10 and HLG. It adds dynamic tone mapping tuned for projectors.
+- **HDR Film**, the same with Curve parameter 0.7 and Knee adaptation 0.75: deeper mid-tones and calmer bright
+  scenes, closer to how films are graded. Dark scenes keep their shadow detail on a projector.
 
 With **Switch preset by signal type** on, mpv-vproc-web picks the preset automatically when the source changes
 between SDR, HDR10 and HLG. Each signal type can have its own preset.

@@ -130,10 +130,13 @@ of the source: black level, white level, a grey ramp, colour bars and a full whi
 brightness. They pass through the same processing as a source, like a test disc would, and a note on screen says
 what to look for. Choose *Off* to go back to the source. They work without a source connected too.
 
-**Presets.** Two presets are created to start with:
+**Presets.** Three presets are created to start with:
 * **SDR** for SDR sources.
 * **HDR to SDR** for HDR10 and HLG: `spline` tone mapping, dynamic peak detection (99.995th percentile),
   contrast recovery, perceptual gamut mapping, and output in BT.709 / BT.1886 at **100 nits**.
+* **HDR Film**, the same with more contrast through the mid-tones (Curve parameter 0.7) and the mid-tones scaled
+  down with the highlights (Knee adaptation 0.75): a calmer picture, closer to how films are graded. Choose it
+  for HDR10 under *Switch preset by signal type* if you prefer it.
 
 **Game mode.** Turn it on for games, from the web page or a remote activity. It lays a few changes over the
 active preset (render one frame ahead, lighter scaling, no chroma shader or debanding, quick HDR adaptation) and

@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- An **HDR Film** starting preset: HDR to SDR with Curve parameter 0.7 and Knee adaptation 0.75, for a calmer
+  picture closer to the grade. Created for new installs; existing presets are left as they are.
 - **Knee adaptation** under Tone mapping: how far mid-tones are scaled down along with the highlights (0.4 by
   default). Higher looks darker and calmer; lower keeps mid-tones brighter. Changing it while HDR
   plays restarts the output for a couple of seconds, since mpv only reads it as it starts. The curve parameter's

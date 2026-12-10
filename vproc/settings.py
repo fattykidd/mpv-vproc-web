@@ -363,6 +363,26 @@ DEFAULT_PRESETS: dict[str, dict[str, Value]] = {
         "sigmoid-upscaling": True,
         "dither-depth": "auto",
     },
+    "HDR Film": {
+        # HDR to SDR with more contrast through the mid-tones and the mid-tones scaled down with the
+        # highlights: calmer and closer to the grade. Set on a projector with IT Chapter Two and Minions.
+        "tone-mapping": "spline",
+        "tone-mapping-param": 0.7,
+        "knee-adaptation": 0.75,
+        "target-peak": 100,
+        "target-prim": "bt.709",
+        "target-trc": "bt.1886",
+        "hdr-compute-peak": "yes",
+        "hdr-peak-percentile": 99.995,
+        "hdr-contrast-recovery": 0.3,
+        "gamut-mapping-mode": "perceptual",
+        "scale": "ewa_lanczossharp",
+        "cscale": "ewa_lanczossharp",
+        "dscale": "mitchell",
+        "correct-downscaling": True,
+        "sigmoid-upscaling": True,
+        "dither-depth": "auto",
+    },
 }
 DEFAULT_AUTO = {"sdr": "SDR", "hdr10": "HDR to SDR", "hlg": "HDR to SDR"}
 
