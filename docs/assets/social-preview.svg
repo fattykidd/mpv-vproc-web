@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <radialGradient id="hazeP" cx="0.18" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#aa5cc3" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#aa5cc3" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="hazeB" cx="0.92" cy="0.95" r="0.6">
+      <stop offset="0" stop-color="#00a4dc" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#00a4dc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tileGlow">
+      <stop offset="0.55" stop-color="#aa5cc3" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#aa5cc3" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0 H0 V64" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="640" fill="#0d0e14"/>
+  <rect width="1280" height="640" fill="url(#grid)"/>
+  <rect width="1280" height="640" fill="url(#hazeP)"/>
+  <rect width="1280" height="640" fill="url(#hazeB)"/>
+  <circle cx="270" cy="320" r="260" fill="url(#tileGlow)"/>
+  <svg x="120" y="170" width="300" height="300" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b1d29"/>
+      <stop offset="1" stop-color="#12131b"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00a4dc" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#aa5cc3" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#aa5cc3" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#aa5cc3" stop-opacity="0.32"/>
+    </linearGradient>
+    <linearGradient id="curve" x1="20" y1="0" x2="90" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7a6cf0"/>
+      <stop offset="0.45" stop-color="#aa5cc3"/>
+      <stop offset="1" stop-color="#c77ddf"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="20" y1="0" x2="90" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4fb6f0"/>
+      <stop offset="1" stop-color="#7a6cf0"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop offset="0" stop-color="#00a4dc" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#00a4dc" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.2"/>
+    </filter>
+  </defs>
+
+  <rect x="1" y="1" width="98" height="98" rx="22" fill="url(#tile)" stroke="url(#edge)" stroke-width="1.5"/>
+
+  <!-- The graph the curve is drawn on -->
+  <g stroke="#ffffff" stroke-opacity="0.07" stroke-width="0.6" stroke-dasharray="2 2">
+    <path d="M14 30 H88"/>
+    <path d="M14 82 H88"/>
+    <path d="M55 16 V86"/>
+  </g>
+
+  <!-- The beam: the tone curve as its top edge, the floor as its bottom -->
+  <path d="M20 60 C44 52 54 30 90 22 L90 80 Z" fill="url(#beam)"/>
+
+  <!-- Light spreading inside the beam: each its own colour, so they separate -->
+  <path d="M21 61 C46 56 60 40 88 32" stroke="#d6a6ea" stroke-width="1.1" stroke-linecap="round" fill="none" opacity="0.55"/>
+  <path d="M21 62 C47 60 62 50 86 44" stroke="#8f86f5" stroke-width="1" stroke-linecap="round" fill="none" opacity="0.5"/>
+  <path d="M24 66 L80 77" stroke="#4fb6f0" stroke-width="0.9" stroke-linecap="round" opacity="0.35"/>
+
+  <!-- The floor and the curve -->
+  <path d="M20 64 L90 80" stroke="url(#floor)" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>
+  <path d="M20 60 C44 52 54 30 90 22" stroke="#aa5cc3" stroke-width="7" stroke-linecap="round" fill="none"
+        opacity="0.45" filter="url(#glow)"/>
+  <path d="M20 60 C44 52 54 30 90 22" stroke="url(#curve)" stroke-width="6" stroke-linecap="round" fill="none"/>
+  <path d="M30 56 C48 48 58 31 88 23.5" stroke="#f1dcf8" stroke-width="1.2" stroke-linecap="round" fill="none"
+        opacity="0.45"/>
+
+  <!-- The lens -->
+  <circle cx="15" cy="62" r="15" fill="url(#halo)"/>
+  <circle cx="15" cy="62" r="8" fill="#00a4dc"/>
+  <circle cx="13.5" cy="60.5" r="3.4" fill="#8fe3ff" opacity="0.8"/>
+  </svg>
+  <text x="500" y="325" font-family="Inter" font-weight="800" font-size="132" letter-spacing="-4"><tspan fill="#eef0f6">v</tspan><tspan fill="#aa5cc3">proc</tspan></text>
+  <text x="504" y="382" font-family="Inter" font-weight="400" font-size="34" fill="#c9cdd8">Open-source HDR video processor</text>
+  <text x="504" y="432" font-family="DejaVu Sans Mono" font-size="21" fill="#9aa1b2">DeckLink <tspan fill="#00a4dc">•</tspan> mpv <tspan fill="#00a4dc">•</tspan> libplacebo <tspan fill="#00a4dc">•</tspan> Vulkan</text>
+</svg>
