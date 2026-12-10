@@ -183,10 +183,21 @@ def test_live_settings_and_hdr_metadata_updates(tmp_path, monkeypatch):
             with pytest.raises(ValueError):
                 await h.processor.update_settings({"input-ipc-server": "/tmp/evil"})
 
-            # A libplacebo-only setting reaches mpv through libplacebo-opts, never under its own name.
+            # A libplacebo-only setting reaches mpv through libplacebo-opts, which mpv reads only as its
+            # output starts: so mpv starts again with it.
+            starts = len(h.entries(event="start"))
             await h.processor.update_settings({"knee-adaptation": 0.25})
-            assert h.entries(event="set", name="libplacebo-opts", value="knee_adaptation=0.25")
+            started = await h.until(lambda: h.entries(event="start")[starts:], what="output restarted")
+            assert started[0]["options"]["libplacebo-opts"] == "knee_adaptation=0.25"
             assert not h.entries(event="set", name="knee-adaptation")
+            await h.until(lambda: h.entries(event="show-text"), what="the restart's message")
+            await h.processor.update_settings({"knee-adaptation": 0.25})  # unchanged: no restart
+            assert len(h.entries(event="start")) == starts + 1
+            await h.processor.update_settings({"knee-adaptation": 0.4})  # libplacebo's default: none sent
+            await h.until(lambda: len(h.entries(event="start")) == starts + 2, what="second restart")
+            assert "libplacebo-opts" not in h.entries(event="start")[-1]["options"]
+            await h.until(lambda: h.entries(event="frames", frames=10)[-1]["pid"] != started[0].get("pid"),
+                          what="playback after the restarts")
 
             vf = await h.until(lambda: h.entries(event="set", name="vf"), what="live vf update")
             assert "max-luma=4000" in vf[-1]["value"]
@@ -194,7 +205,6 @@ def test_live_settings_and_hdr_metadata_updates(tmp_path, monkeypatch):
             await h.processor.activate_preset("SDR")
             # Options the SDR preset doesn't set go back to mpv's default.
             assert h.entries(event="set", name="tone-mapping", value="default")
-            assert h.entries(event="set", name="libplacebo-opts")[-1]["value"] == ""
             await h.processor.show_message("hello", 1000)
             assert h.entries(event="show-text")
         finally:
@@ -902,6 +912,24 @@ def test_frames_waiting_in_mpv_are_measured(tmp_path, monkeypatch):
             # The measured delay is the estimate plus those frames, 16.7 ms each at 60 fps.
             estimate = h.processor.status()["output"]["latency_ms"]
             assert measured["latency_ms"] == pytest.approx(estimate + 1000 / 60 * measured["waiting_frames"], abs=2)
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_a_tone_curve_change_waits_while_sdr_plays(tmp_path, monkeypatch):
+    # Only HDR is tone-mapped, so changing a libplacebo-only setting during SDR doesn't restart mpv.
+    h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            starts = len(h.entries(event="start"))
+            await h.processor.update_settings({"knee-adaptation": 0.25})
+            await asyncio.sleep(0.5)
+            assert len(h.entries(event="start")) == starts
         finally:
             await h.processor.stop()
 

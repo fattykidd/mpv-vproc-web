@@ -152,6 +152,7 @@ class Processor:
         self._display_mode = self._home_mode
         self._swapchain_depth = config.swapchain_depth  # what the running mpv was started with
         self._message_after_restart: str | None = None
+        self._libplacebo_running = ""  # the libplacebo-opts mpv was started with
         self._given_upto = 0  # highest segment id handed to an mpv reader
         self._loaded_segment: int | None = None
         self._loaded_entry: int | None = None
@@ -670,8 +671,9 @@ class Processor:
         """Settings as mpv's options, with the libplacebo-only ones gathered into libplacebo-opts."""
         options = {name: self._mpv_value(name, value) for name, value in values.items()
                    if not (name in OPTIONS and OPTIONS[name].libplacebo)}
-        if opts := libplacebo_opts(values):
-            options["libplacebo-opts"] = opts
+        self._libplacebo_running = libplacebo_opts(values)
+        if self._libplacebo_running:
+            options["libplacebo-opts"] = self._libplacebo_running
         return options
 
     async def lut_changed(self, name: str) -> None:
@@ -698,12 +700,12 @@ class Processor:
         self._notify()
         if not (self._mpv and self._mpv.client.connected):
             return
+        if await self._update_libplacebo(target):
+            self._applied = target
+            return
+        for option in LIBPLACEBO_OPTIONS:
+            changes.pop(option.name, None)
         failed = []
-        if any(OPTIONS[name].libplacebo for name in changes if name in OPTIONS):
-            # These reach libplacebo together, as one list.
-            for option in LIBPLACEBO_OPTIONS:
-                changes.pop(option.name, None)
-            changes["libplacebo-opts"] = libplacebo_opts(target)
         for name, value in changes.items():
             try:
                 await self._mpv.client.set(name, self._mpv_value(name, value))
@@ -712,6 +714,20 @@ class Processor:
         self._applied = target
         if failed:
             self._error("settings", "mpv rejected " + "; ".join(failed))
+
+    async def _update_libplacebo(self, target: dict[str, Value]) -> bool:
+        """mpv reads libplacebo-opts only as its video output starts, so a change to the settings it
+        carries means starting mpv again: a couple of seconds without a picture. Only HDR is tone-mapped,
+        so while SDR plays the change waits for the next HDR signal. True if mpv is restarting."""
+        wanted = libplacebo_opts(target)
+        if wanted == self._libplacebo_running or not (self._colorimetry and self._colorimetry.kind != "sdr"):
+            return False
+        if not (self._mpv and self._mpv.client.connected) or self._restart_output:
+            return self._restart_output
+        log.info("restarting the output to change libplacebo-opts to %r", wanted)
+        self._message_after_restart = "Tone curve updated"
+        await self.restart_output()
+        return True
 
     async def _maybe_auto_switch(self) -> None:
         state = self.store.state
@@ -764,6 +780,8 @@ class Processor:
                 return
 
             await self._maybe_auto_switch()
+            if self._restart_output or await self._update_libplacebo(self._target_values()):
+                return  # mpv is starting again; this runs again once it's up
             try:
                 options = load_options(seg, self._colorimetry, self.config.rgb_range)
             except UnsupportedSignal as exc:
@@ -1153,6 +1171,8 @@ class Processor:
         self._notify()
         if colorimetry.kind != previous_kind:
             await self._maybe_auto_switch()
+            if await self._update_libplacebo(self._target_values()):
+                return
         if self._loaded_segment == self._segment.id and self._mpv and self._mpv.client.connected:
             try:
                 await self._mpv.client.set("vf", video_filter(self._segment, colorimetry, self.config.rgb_range))

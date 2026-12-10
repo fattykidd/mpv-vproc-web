@@ -152,7 +152,9 @@ highlights to leaving the picture alone, from each scene's average brightness. A
 brought up to your display's matching level, so dim scenes are lifted the most and everything looks brighter and
 flatter; at 0, mid-tones stay where the source put them and only highlights are squeezed. The default, 0.4, sits
 between. If HDR looks a little washed out or "raised" compared with how you'd expect the film to look, try 0.3 or
-0.25. It has no mpv option of its own, so vproc passes it to the renderer through mpv's `libplacebo-opts`.
+0.25. It has no mpv option of its own, so vproc passes it to the renderer through mpv's `libplacebo-opts`, which
+mpv only reads as it starts: changing it while HDR plays restarts the output, a couple of seconds without a picture.
+While SDR plays, nothing is tone-mapped, so the change waits for the next HDR signal.
 
 ### Dynamic peak detection — `hdr-compute-peak`
 

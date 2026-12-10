@@ -241,7 +241,7 @@ class FakeMpv:
         self.loop = asyncio.get_running_loop()
         mode = mode_label(self.opts)
         record(event="start", mode=mode,
-               options={k: v for k, v in self.opts.items() if k in {"target-peak", "scale", "swapchain-depth", "vd-lavc-o"}})
+               options={k: v for k, v in self.opts.items() if k in {"target-peak", "scale", "swapchain-depth", "vd-lavc-o", "libplacebo-opts"}})
         if mode in filter(None, os.environ.get("FAKE_MPV_BAD_MODES", "").split(",")):
             self.props["current-vo"] = None
         elif os.environ.get("FAKE_MPV_VO_DELAY"):
