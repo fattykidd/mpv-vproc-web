@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Knee adaptation** under Tone mapping: how far each scene's mid-tones are lifted toward the display's (0.4 by
+  default). Lower keeps HDR closer to the source's grade; higher is brighter and flatter. The curve parameter's
+  help now says that for spline it is the contrast.
 - Live view counts **highlights over the curve**: frames whose own peak was more than 10 % over the peak the tone
   mapping used for them, because the scene brightened faster than the smoothed measurement followed. The capture
   program measures every frame's peak; vproc lines each frame up with the peak mpv showed it with, and logs each

@@ -75,3 +75,13 @@ def test_corrupt_file_falls_back_to_defaults(tmp_path):
     path.write_text(json.dumps({"presets": {"A": {"target-peak": 1}, "B": {"scale": "spline36"}}, "active": "A"}))
     store = PresetStore(path)
     assert list(store.state.presets) == ["B"] and store.state.active == "B"
+
+
+def test_libplacebo_settings_gather_into_libplacebo_opts():
+    from vproc.settings import libplacebo_opts
+    assert validate_values({"knee-adaptation": 0.25}) == {"knee-adaptation": 0.25}
+    assert libplacebo_opts({"knee-adaptation": 0.25, "target-peak": 100}) == "knee_adaptation=0.25"
+    assert libplacebo_opts({"knee-adaptation": 0.4}) == ""  # libplacebo's default: nothing to send
+    assert libplacebo_opts({}) == ""
+    with pytest.raises(ValueError):
+        validate_values({"knee-adaptation": 1.5})

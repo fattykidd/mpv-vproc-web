@@ -45,6 +45,10 @@ class Option:
     step: float | None = None
     keywords: tuple[str, ...] = ()  # non-numeric values a number option accepts, e.g. "auto"
     about: str = ""  # a fuller explanation, shown when hovering over or tapping the setting's name
+    # A libplacebo option mpv has no option of its own for: it reaches libplacebo through mpv's
+    # libplacebo-opts, and default is libplacebo's own value for it.
+    libplacebo: str = ""
+    default: Value | None = None
 
     def validate(self, value: Any) -> Value:
         if self.kind == "toggle":
@@ -113,9 +117,19 @@ SCHEMA: tuple[Option, ...] = (
                   "conservative; st2094-40 and st2094-10 follow the dynamic HDR standards; reinhard, mobius and "
                   "hable are older curves; clip cuts highlights off without compressing them.")),
     Option("tone-mapping-param", "Curve parameter", "Tone mapping", "number",
-           "Curve-specific knob; 0 uses the curve's default.", minimum=0, maximum=10, step=0.01,
-           about=("What it changes depends on the curve, e.g. the knee or contrast of the spline. Leave it at 0 "
-                  "unless you are fine-tuning a particular curve.")),
+           "Curve-specific knob; 0 uses the curve's default. For spline, its contrast.", minimum=0, maximum=10,
+           step=0.01,
+           about=("What it changes depends on the curve. For spline it is the contrast through the mid-tones "
+                  "(0.5 when left at 0): higher keeps mid-tones punchier at the cost of shadow and highlight "
+                  "detail; lower is flatter. Leave it at 0 unless you are fine-tuning a particular curve.")),
+    Option("knee-adaptation", "Knee adaptation", "Tone mapping", "number",
+           "How far each scene's mid-tones are lifted toward the display's. 0.4 is the default.",
+           minimum=0, maximum=1, step=0.05, libplacebo="knee_adaptation", default=0.4,
+           about=("Sets where the curve bends (its knee) from each scene's average brightness, for spline, "
+                  "st2094-40 and st2094-10. At 1 a scene's average is always brought to the display's matching "
+                  "level, so dim scenes are lifted the most; at 0 mid-tones stay where the source put them and "
+                  "only the highlights are compressed. Lower looks darker and more like the source's grade; "
+                  "higher looks brighter and flatter.")),
     Option("target-peak", "Display peak (nits)", "Tone mapping", "number",
            "Measured peak brightness of the screen. Projectors: typically 50–200.",
            minimum=10, maximum=10000, step=1, keywords=("auto",),
@@ -285,6 +299,20 @@ SCHEMA: tuple[Option, ...] = (
 )
 
 OPTIONS: dict[str, Option] = {o.name: o for o in SCHEMA}
+
+
+LIBPLACEBO_OPTIONS = tuple(o for o in SCHEMA if o.libplacebo)
+
+
+def libplacebo_opts(values: dict[str, Value]) -> str:
+    """mpv's libplacebo-opts for the libplacebo-only settings among values, leaving out any at
+    libplacebo's own default."""
+    pairs = []
+    for option in LIBPLACEBO_OPTIONS:
+        value = values.get(option.name)
+        if value is not None and value != option.default:
+            pairs.append(f"{option.libplacebo}={float(value):g}")
+    return ",".join(pairs)
 
 
 def to_mpv(name: str, value: Any) -> Any:

@@ -183,12 +183,18 @@ def test_live_settings_and_hdr_metadata_updates(tmp_path, monkeypatch):
             with pytest.raises(ValueError):
                 await h.processor.update_settings({"input-ipc-server": "/tmp/evil"})
 
+            # A libplacebo-only setting reaches mpv through libplacebo-opts, never under its own name.
+            await h.processor.update_settings({"knee-adaptation": 0.25})
+            assert h.entries(event="set", name="libplacebo-opts", value="knee_adaptation=0.25")
+            assert not h.entries(event="set", name="knee-adaptation")
+
             vf = await h.until(lambda: h.entries(event="set", name="vf"), what="live vf update")
             assert "max-luma=4000" in vf[-1]["value"]
 
             await h.processor.activate_preset("SDR")
             # Options the SDR preset doesn't set go back to mpv's default.
             assert h.entries(event="set", name="tone-mapping", value="default")
+            assert h.entries(event="set", name="libplacebo-opts")[-1]["value"] == ""
             await h.processor.show_message("hello", 1000)
             assert h.entries(event="show-text")
         finally:

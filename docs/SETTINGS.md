@@ -144,7 +144,15 @@ know well.
 | `clip` | No squeezing at all: anything brighter than your display is cut off. Accurate below that, but bright skies and lamps turn into flat white blobs. |
 
 **Curve parameter** (`tone-mapping-param`) fine-tunes the chosen curve; its meaning differs per curve. Leave it at
-0 (the curve's own default) unless you're experimenting.
+0 (the curve's own default) unless you're experimenting. For `spline` it is the contrast through the mid-tones
+(0.5 at 0): higher keeps mid-tones punchier at the cost of detail in shadows and highlights, lower looks flatter.
+
+**Knee adaptation** (`knee-adaptation`) sets where `spline`, `st2094-40` and `st2094-10` bend from compressing
+highlights to leaving the picture alone, from each scene's average brightness. At 1, a scene's average is always
+brought up to your display's matching level, so dim scenes are lifted the most and everything looks brighter and
+flatter; at 0, mid-tones stay where the source put them and only highlights are squeezed. The default, 0.4, sits
+between. If HDR looks a little washed out or "raised" compared with how you'd expect the film to look, try 0.3 or
+0.25. It has no mpv option of its own, so vproc passes it to the renderer through mpv's `libplacebo-opts`.
 
 ### Dynamic peak detection — `hdr-compute-peak`
 

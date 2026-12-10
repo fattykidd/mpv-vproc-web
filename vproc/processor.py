@@ -26,7 +26,7 @@ from .bars import SIZES, BarDetector, Box, Enlarge, Framing, describe_size, near
 from .bars import parse as parse_bars
 from .config import Config
 from .mpv import MpvError, MpvProcess, build_args
-from .settings import OPTIONS, PresetStore, Value, to_mpv
+from .settings import LIBPLACEBO_OPTIONS, OPTIONS, PresetStore, Value, libplacebo_opts, to_mpv
 from .displays import DisplayMode, find_mode, probe_vulkan_modes
 from .ddc import DdcBus, is_real_device, link_locked
 from .diagnostics import GRAB_KINDS, grab_path, prune_grabs
@@ -568,7 +568,7 @@ class Processor:
                     drm_connector=self.config.drm_connector,
                     log_level=self.config.mpv_log_level,
                     swapchain_depth=depth,
-                    options={name: self._mpv_value(name, value) for name, value in self._target_values().items()},
+                    options=self._mpv_options(self._target_values()),
                     extra_args=self.config.mpv_extra_args,
                 ),
                 self.config.mpv_socket,
@@ -639,7 +639,10 @@ class Processor:
             await client.observe(prop)
         if not self._defaults:
             defaults: dict[str, Any] = {}
-            for name in OPTIONS:
+            for name, option in OPTIONS.items():
+                if option.libplacebo:
+                    defaults[name] = option.default
+                    continue
                 try:
                     defaults[name] = await client.command("get_property", f"option-info/{name}/default-value")
                 except MpvError:
@@ -662,6 +665,14 @@ class Processor:
             self._error("settings", f"the 3D LUT {value} isn't uploaded; showing the picture without it")
             return ""
         return str(path)
+
+    def _mpv_options(self, values: dict[str, Value]) -> dict[str, Any]:
+        """Settings as mpv's options, with the libplacebo-only ones gathered into libplacebo-opts."""
+        options = {name: self._mpv_value(name, value) for name, value in values.items()
+                   if not (name in OPTIONS and OPTIONS[name].libplacebo)}
+        if opts := libplacebo_opts(values):
+            options["libplacebo-opts"] = opts
+        return options
 
     async def lut_changed(self, name: str) -> None:
         """Reloads a LUT that was just replaced, if the picture is using it."""
@@ -688,6 +699,11 @@ class Processor:
         if not (self._mpv and self._mpv.client.connected):
             return
         failed = []
+        if any(OPTIONS[name].libplacebo for name in changes if name in OPTIONS):
+            # These reach libplacebo together, as one list.
+            for option in LIBPLACEBO_OPTIONS:
+                changes.pop(option.name, None)
+            changes["libplacebo-opts"] = libplacebo_opts(target)
         for name, value in changes.items():
             try:
                 await self._mpv.client.set(name, self._mpv_value(name, value))
