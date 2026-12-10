@@ -43,7 +43,8 @@ def test_levels_read_back_as_nits():
 
 def test_frames_the_curve_covers_dont_count():
     w = watch_with([800] * 10, [800] * 10)
-    assert w.status() == {"checked": 10, "clipped": 0, "episodes": 0, "longest": 0, "recent": []}
+    assert w.status() == {"checked": 10, "clipped": 0, "episodes": 0, "longest": 0, "recent": [],
+                          "frame_peak": pytest.approx(800, rel=0.02)}
 
 
 def test_a_brightening_the_curve_lags_behind_counts_once():
@@ -82,3 +83,20 @@ def test_the_margin():
     assert watch_with([800 * MARGIN * 0.99], [800]).status()["clipped"] == 0
     assert watch_with([800 * MARGIN * 1.02], [800]).status()["clipped"] == 1
     assert math.isclose(pq_to_nits(1.0), 10000)
+
+
+def test_frames_from_before_the_first_reading_are_not_checked():
+    w = HighlightWatch(24.0)
+    w.add_frames([frame(n, 1000) for n in range(240)], 99.995)  # ten seconds before mpv showed anything
+    assert w.add_curve(239, 200) == []
+    assert w.checked == round(24 * 0.25) + 1  # only the frames this reading covers
+    assert w.status()["frame_peak"] == pytest.approx(1000, rel=0.02)
+
+
+def test_nothing_clips_below_the_displays_own_peak():
+    w = HighlightWatch(24.0)
+    w.add_frames([frame(0, 90), frame(1, 300)], 99.995)
+    w.add_curve(0, 20, display_peak=100)  # a dim scene: 90 nits fits on a 100-nit display
+    assert w.clipped == 0
+    w.add_curve(1, 20, display_peak=100)
+    assert w.clipped == 1

@@ -260,7 +260,8 @@ function renderLive(s) {
   const scene = o.scene;
   const now = Date.now();
   state.live = (state.live || []).filter((p) => now - p.t <= LIVE_SECONDS * 1000);
-  state.live.push({ t: now, peak: scene?.peak ?? null, average: scene?.average ?? null });
+  state.live.push({ t: now, peak: scene?.peak ?? null, average: scene?.average ?? null,
+    frame: o.highlights?.frame_peak ?? null });
 
   const c = s.signal.colorimetry;
   const displayPeak = (o.target_params || {})["max-luma"] ?? null;
@@ -268,6 +269,7 @@ function renderLive(s) {
   const nits = (v, digits = 0) => v == null ? "—" : `${fmt(v, digits)} nits`;
   facts($("#live-facts"), [
     ["Scene peak", nits(scene?.peak)],
+    ...(o.highlights ? [["Frame peak", nits(o.highlights.frame_peak)]] : []),
     ["Scene average", nits(scene?.average, scene?.average < 10 ? 1 : 0)],
     ["Display peak", nits(displayPeak)],
     ["Source peak", nits(sourcePeak)],
@@ -312,6 +314,8 @@ function clock(seconds) {
 const LIVE_TIPS = {
   "Scene peak": "The brightest part of the picture, as the tone mapping measures it after Peak percentile. "
     + "This is what it maps down to your display's peak.",
+  "Frame peak": "The capture's own measurement of each frame's peak, at the same Peak percentile: the thin amber "
+    + "line. Where it runs well above Scene peak, the frame's highlights were over the curve.",
   "Scene average": "The picture's average brightness. Dark scenes sit low; a cut to daylight jumps.",
   "Display peak": "The brightness the tone mapping aims at (Display peak, or Brightness under Simple).",
   "Source peak": "The source's brightest pixel (MaxCLL), or its mastering display's peak when MaxCLL isn't sent.",
@@ -377,6 +381,7 @@ function drawLive(canvas, points, now, displayPeak, sourcePeak) {
     g.stroke();
   };
   line("average", "--muted", 1.5);
+  line("frame", "--warn", 1);
   line("peak", "--accent", 2);
 }
 

@@ -165,7 +165,10 @@ Under the graph, **Highlights over the curve** counts frames whose own peak was 
 tone mapping used for them, so their brightest highlights clipped. The measurement is smoothed over a few frames,
 so a scene that brightens without a cut can get ahead of it. The capture program measures every frame's peak (at
 the same Peak percentile as the tone mapping), and vproc lines that up, frame by frame, with the peak mpv used to
-show it. Each run of clipped frames is also logged, with when it happened into the signal.
+show it. Each run of clipped frames is also logged, with when it happened into the signal. That
+measurement is the thin amber line on the graph and the *Frame peak* figure: where it runs well above *Scene peak*,
+the curve was behind. A frame only counts when it's also brighter than the display's own peak, since a curve set
+for a dimmer scene has nothing to compress below that.
 
 Set the display's own gamma to match. With the default *Display transfer* of `bt.1886`, set the projector or
 TV to gamma **2.4**. Many picture modes ship with gamma correction **off**, which leaves the panel's native

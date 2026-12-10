@@ -1206,7 +1206,10 @@ class Processor:
                     if (isinstance(position, (int, float)) and isinstance(peak, (int, float)) and peak > 0
                             and self._highlights is watch):
                         shown = math.floor(position * segment.fps_num / segment.fps_den + 0.5)
-                        for episode in watch.add_curve(shown, pq_to_nits(peak)):
+                        target = self._props.get("video-target-params") or {}
+                        display = target.get("max-luma") if isinstance(target, dict) else None
+                        display = float(display) if isinstance(display, (int, float)) else 0.0
+                        for episode in watch.add_curve(shown, pq_to_nits(peak), display):
                             log.info("highlights clipped for %d frame%s at %s into the signal: "
                                      "frame peak %.0f nits, curve %.0f nits", episode.frames, "" if episode.frames == 1 else "s",
                                      _clock(episode.first * segment.fps_den / segment.fps_num),

@@ -14,7 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Live view counts **highlights over the curve**: frames whose own peak was more than 10 % over the peak the tone
   mapping used for them, because the scene brightened faster than the smoothed measurement followed. The capture
   program measures every frame's peak; vproc lines each frame up with the peak mpv showed it with, and logs each
-  run of clipped frames. This measures whether highlight protection is worth building.
+  run of clipped frames. This measures whether highlight protection is worth building. The graph draws each
+  frame's peak as a thin amber line, with a *Frame peak* figure beside *Scene peak*.
 - Subtitles in the black bars stay on screen when a letterboxed picture is enlarged. The capture program now
   reports, five times a second, how much of each band of rows is lit; outside the picture, a band lit only in
   scattered strokes is text. With text in one bar, the picture moves a little the other way (mpv's

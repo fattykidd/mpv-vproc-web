@@ -13,10 +13,14 @@ Two measurements are lined up frame by frame:
 - mpv reports the peak the tone mapping used (video-out-params' max-pq-y) and which frame it is
   showing (time-pos), read 20 times a second.
 
-A frame clipped when its own peak is more than MARGIN above the peak the curve used for it.
+A frame clipped when its own peak is more than MARGIN above the peak the curve used for it, and
+above the display's peak: a curve set for a scene dimmer than the display has nothing to compress,
+so it doesn't cut off what's brighter until the display's own peak.
+
 Frames between two readings of mpv take the later reading's peak: right at a cut to a brighter
 scene the curve resets at once, so this never counts a cut, and it can only miss a clip by a
-reading's interval.
+reading's interval. Frames more than STALE seconds older than the reading (from before playback
+started, or while readings stalled) are dropped unchecked, since that reading isn't theirs.
 """
 
 from __future__ import annotations
@@ -31,6 +35,8 @@ from .live import pq_to_nits
 MARGIN = 1.10  # a frame this much brighter than the curve's peak clipped
 FRAMES_KEPT = 600  # measured frames held while waiting for mpv to show them
 RECENT = 5  # clip episodes listed in the status
+STALE = 0.25  # seconds: frames this much older than mpv's reading aren't checked against it
+SHOWN_PEAK = 0.25  # seconds of checked frames the status's frame peak covers
 
 
 @dataclass
@@ -65,6 +71,7 @@ class HighlightWatch:
         self.longest = 0
         self.recent: deque[Episode] = deque(maxlen=RECENT)
         self._run: Episode | None = None
+        self._latest: deque[tuple[int, float]] = deque()  # recently checked frames, for frame_peak
 
     def nits(self, level: int) -> float:
         """A sample level (0-1023, as dlcap reports it) in nits, on the PQ scale."""
@@ -82,27 +89,35 @@ class HighlightWatch:
             rank = min(len(top) - 1, max(0, math.ceil(samples * share) - 1))
             self._frames.append((n, self.nits(int(top[rank]))))
 
-    def add_curve(self, shown: int, curve_peak: float) -> list[Episode]:
-        """mpv is showing frame number shown, tone-mapped for a peak of curve_peak nits: every
-        measured frame up to it is checked against that peak. Returns the clip episodes that ended."""
+    def add_curve(self, shown: int, curve_peak: float, display_peak: float = 0.0) -> list[Episode]:
+        """mpv is showing frame number shown, tone-mapped for a peak of curve_peak nits on a display
+        of display_peak nits: every measured frame up to it is checked against that peak. Returns
+        the clip episodes that ended."""
         ended: list[Episode] = []
+        oldest = shown - max(1, round(self.fps * STALE))
         while self._frames and self._frames[0][0] <= shown:
             n, peak = self._frames.popleft()
             if n < self._next:
                 continue
             self._next = n + 1
-            if (done := self._check(n, peak, curve_peak)) is not None:
+            if n < oldest:
+                continue
+            self._latest.append((n, peak))
+            if (done := self._check(n, peak, max(curve_peak, display_peak))) is not None:
                 ended.append(done)
+        while self._latest and self._latest[0][0] < shown - self.fps * SHOWN_PEAK:
+            self._latest.popleft()
         return ended
 
     def _check(self, n: int, peak: float, curve: float) -> Episode | None:
+        """curve is the peak above which the tone mapping clips."""
         self.checked += 1
         if peak <= curve * MARGIN:
             done, self._run = self._run, None
             return done
         self.clipped += 1
-        run = self._run
-        if run is None or n != run.first + run.frames:
+        run = self._run  # a run goes on until a checked frame is covered, across any left unchecked
+        if run is None:
             run = self._run = Episode(n)
             self.episodes += 1
             self.recent.append(run)
@@ -118,5 +133,6 @@ class HighlightWatch:
             "clipped": self.clipped,
             "episodes": self.episodes,
             "longest": self.longest,
+            "frame_peak": round(max(p for _, p in self._latest), 1) if self._latest else None,
             "recent": [e.to_dict(self.fps) for e in reversed(self.recent)],
         }
