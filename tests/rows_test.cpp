@@ -4,6 +4,7 @@
 
 #include "rows.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -66,5 +67,30 @@ int main() {
         std::printf(" peak %d/%d/%d\n", peak.samples, peak.top.empty() ? -1 : peak.top.front(),
                     peak.top.empty() ? -1 : peak.top.back());
     }
+
+    // Cuts: a steady shot, a cut to a brighter one, then fast motion (a bright square jumping
+    // about, every frame very different from the last), then a fade (each frame a little brighter).
+    // Prints each frame's change per thousand, with * after a cut.
+    const rows::Layout layout = rows::Layout::V210;
+    const int64_t rb = row_bytes_for(layout);
+    auto flat = [&](int level, int square_at = -1) {
+        std::vector<uint8_t> frame(static_cast<size_t>(rb * H), 0);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                const bool in_square = square_at >= 0 && x >= square_at && x < square_at + 36 && y < 30;
+                put(frame, rb, layout, x, y, in_square ? 940 : level);
+            }
+        return frame;
+    };
+    std::vector<std::vector<uint8_t>> frames = {flat(300), flat(300), flat(300), flat(700), flat(700)};
+    for (int i = 0; i < 4; ++i) frames.push_back(flat(200, (i % 2) * 60));
+    for (int level = 200; level <= 320; level += 30) frames.push_back(flat(level));
+    rows::CutDetector cuts;
+    std::printf("cuts");
+    for (const auto& f : frames) {
+        const auto r = cuts.add(rows::thumbnail(f.data(), W, H, rb, layout));
+        std::printf(" %ld%s", std::lround(r.change * 1000), r.cut ? "*" : "");
+    }
+    std::printf("\n");
     return 0;
 }

@@ -173,6 +173,10 @@ measurement is the thin amber line on the graph and the *Frame peak* figure: whe
 the curve was behind. A frame only counts when it's also brighter than the display's own peak, since a curve set
 for a dimmer scene has nothing to compress below that.
 
+**Cuts between shots** counts the cuts the capture program finds by comparing each frame, as it arrives, with the
+one before: a cut is a sudden change of at least 6 %, and at least twice the change the frame before had, so fast
+motion and fades don't count. Each cut is a short tick along the bottom of the graph.
+
 Set the display's own gamma to match. With the default *Display transfer* of `bt.1886`, set the projector or
 TV to gamma **2.4**. Many picture modes ship with gamma correction **off**, which leaves the panel's native
 response (often nearer 2.2): faces and mid-tones then look too bright and flat.

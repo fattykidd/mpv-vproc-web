@@ -815,6 +815,8 @@ def test_highlights_over_the_curve_are_counted(tmp_path, monkeypatch):
             status = highlights()
             assert status["clipped"] == status["checked"] and status["episodes"] == 1
             assert status["recent"][0]["frame_peak"] == 10000
+            cuts = h.processor.status()["output"]["cuts"]  # a still picture: no cuts, but counted
+            assert cuts["cuts"] == 0 and cuts["seconds"] > 0
         finally:
             await h.processor.stop()
 

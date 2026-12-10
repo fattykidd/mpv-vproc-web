@@ -9,11 +9,15 @@
  *
  * Only a sample is read: one row from the middle of each band and every few pixels
  * along it, which is plenty for text and costs a fraction of a millisecond.
+ *
+ * Also here: each frame's peak, for the highlight check, and a tiny thumbnail of it for
+ * finding the cuts between shots.
  */
 
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -132,6 +136,77 @@ inline Peak peak(const uint8_t* data, int width, int height, int64_t row_bytes, 
     out.top = std::move(heap);
     return out;
 }
+
+// A tiny picture of the frame for telling one shot from the next: the average level of
+// each cell of a THUMB_COLS x THUMB_ROWS grid, as a fraction of full scale. A few rows per
+// cell and every few pixels along them are enough, and it takes a fraction of a millisecond.
+constexpr int THUMB_COLS = 16;
+constexpr int THUMB_ROWS = 9;
+constexpr int THUMB_ROWS_PER_CELL = 4;
+
+inline std::vector<float> thumbnail(const uint8_t* data, int width, int height, int64_t row_bytes, Layout layout) {
+    std::vector<float> out(THUMB_COLS * THUMB_ROWS, 0.0f);
+    if (!data || width < THUMB_COLS || height < THUMB_ROWS) return out;
+    const int step = sample_step(layout) * 2;
+    for (int cy = 0; cy < THUMB_ROWS; ++cy) {
+        std::vector<int64_t> sum(THUMB_COLS, 0), count(THUMB_COLS, 0);
+        for (int k = 0; k < THUMB_ROWS_PER_CELL; ++k) {
+            const int y = (cy * THUMB_ROWS_PER_CELL + k) * height / (THUMB_ROWS * THUMB_ROWS_PER_CELL) +
+                          height / (THUMB_ROWS * THUMB_ROWS_PER_CELL * 2);
+            const uint8_t* row = data + row_bytes * std::min(y, height - 1);
+            for (int x = 0; x < width; x += step) {
+                const int cx = x * THUMB_COLS / width;
+                sum[cx] += level_at(row, layout, x);
+                ++count[cx];
+            }
+        }
+        for (int cx = 0; cx < THUMB_COLS; ++cx)
+            if (count[cx]) out[cy * THUMB_COLS + cx] = static_cast<float>(sum[cx]) / (1023.0f * count[cx]);
+    }
+    return out;
+}
+
+// How different two thumbnails are: the average difference of their cells, 0 to 1.
+inline double difference(const std::vector<float>& a, const std::vector<float>& b) {
+    if (a.empty() || a.size() != b.size()) return 0.0;
+    double total = 0.0;
+    for (size_t i = 0; i < a.size(); ++i) total += std::abs(static_cast<double>(a[i]) - b[i]);
+    return total / static_cast<double>(a.size());
+}
+
+// Finds cuts: a frame that differs from the one before by at least CUT_CHANGE, and by at least
+// CUT_JUMP times as much as that one differed from its own predecessor. The second rule keeps
+// fast motion, where every frame differs a lot from the last, from counting as a cut after cut.
+constexpr double CUT_CHANGE = 0.06;
+constexpr double CUT_JUMP = 2.0;
+
+class CutDetector {
+public:
+    struct Result {
+        double change = 0.0;  // how much this frame differs from the last
+        bool cut = false;     // it starts a new shot
+    };
+
+    Result add(std::vector<float> thumb) {
+        Result r;
+        if (!last_.empty()) {
+            r.change = difference(thumb, last_);
+            r.cut = r.change >= CUT_CHANGE && r.change >= CUT_JUMP * last_change_;
+        }
+        last_ = std::move(thumb);
+        last_change_ = r.change;
+        return r;
+    }
+
+    void reset() {
+        last_.clear();
+        last_change_ = 0.0;
+    }
+
+private:
+    std::vector<float> last_;
+    double last_change_ = 0.0;
+};
 
 // One field of every band as a JSON array, e.g. json_array(bands, &Band::lit).
 inline std::string json_array(const std::vector<Band>& bands, int Band::*field) {

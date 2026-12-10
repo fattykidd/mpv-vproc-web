@@ -34,6 +34,7 @@ from .game import GameMode
 from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
 from .luts import LutStore
+from .cuts import CutCount
 from .highlights import HighlightWatch
 from .live import pq_to_nits, scene_sample
 from .patterns import BY_NAME as PATTERNS_BY_NAME
@@ -177,6 +178,7 @@ class Processor:
         self._size: str | None = None  # a picture size chosen for the signal now playing, over the settings
         self._bars: BarDetector | None = None  # finds the picture in the playing segment's frame
         self._highlights: HighlightWatch | None = None  # counts clipped highlights in the playing PQ segment
+        self._cuts: CutCount | None = None  # counts the cuts between shots in the playing segment
         self._percentile = PEAK_PERCENTILE  # mpv's Peak percentile, as last read
         self._picture: Box | None = None  # where it is, once known
         self._framing: Framing | None = None  # how it's being shown: enlarged, and maybe stretched
@@ -259,6 +261,7 @@ class Processor:
                 "scene": self._scene,
                 "picture": self._picture_status(),
                 "highlights": self._highlights.status() if self._highlights else None,
+                "cuts": self._cuts.status() if self._cuts else None,
             },
             "lipsync": self.lipsync.status(),
             "capture": {
@@ -814,6 +817,8 @@ class Processor:
             self._forget_picture()
             if not seg.is_rgb:
                 self._bars = BarDetector(seg.width, seg.height)
+            if seg.fps_num:
+                self._cuts = CutCount(seg.fps_num / seg.fps_den)
             if self._colorimetry and self._colorimetry.transfer == "pq" and seg.fps_num:
                 self._highlights = HighlightWatch(seg.fps_num / seg.fps_den,
                                                   full_range=seg.is_rgb and self.config.rgb_range == "full")
@@ -1152,6 +1157,8 @@ class Processor:
                 bars.add_rows(*(event.get(key) or [] for key in ("lit", "left", "right", "bright")))
             if self._highlights:
                 self._highlights.add_frames(event.get("frames") or [], self._percentile)
+            if self._cuts:
+                self._cuts.add_frames(event.get("frames") or [])
             await self._check_lldv(event.get("frames") or [])
         elif name == "hello":
             self._capture_info.update(version=event.get("version"), driver=event.get("driver"))
@@ -1365,6 +1372,7 @@ class Processor:
         self._bars = None
         self._picture = None
         self._highlights = None
+        self._cuts = None
 
     def _picture_status(self) -> dict[str, Any] | None:
         """Where the picture is in the frame, once known: its shape, and whether it's cropped to fill."""

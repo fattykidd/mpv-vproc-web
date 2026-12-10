@@ -26,6 +26,9 @@ def output(tmp_path_factory) -> dict[str, list[tuple[int, ...]]]:
     result = {}
     for line in filter(None, lines):
         name, *fields = line.split()
+        if name == "cuts":
+            result["cuts"] = [(int(f.rstrip("*")), f.endswith("*")) for f in fields]
+            continue
         bands, peak = fields[:fields.index("peak")], fields[-1]
         result[name] = [tuple(int(v) for v in band.split("/")) for band in bands]
         result[name + " peak"] = [tuple(int(v) for v in peak.split("/"))]
@@ -50,3 +53,11 @@ def test_a_frames_peak_is_its_brightest_samples(output, layout):
     assert samples == 20 * (96 // step)  # every 2nd of 40 rows
     assert 880 <= brightest <= 900  # the text (900, or 8 bits' nearest)
     assert 490 <= last <= 500  # fewer than 64 text samples, so the 64th brightest is picture (500)
+
+
+def test_cuts_are_sudden_changes_not_motion_or_fades(output):
+    cuts = output["cuts"]
+    assert [i for i, (_, cut) in enumerate(cuts) if cut] == [3, 5]  # the cut to a brighter shot, then to motion
+    assert cuts[0][0] == 0 and cuts[1][0] == cuts[2][0] == 0  # nothing to compare the first with; a still shot
+    assert all(change >= 60 for change, _ in cuts[5:9])  # fast motion changes a lot every frame...
+    assert not any(cut for _, cut in cuts[6:])  # ...but only its first frame is a cut, and a fade never is

@@ -313,15 +313,18 @@ Colorimetry read_colorimetry(IDeckLinkVideoInputFrame* frame, const SignalFormat
 class FrameRef {
 public:
     FrameRef() = default;
-    FrameRef(IDeckLinkVideoInputFrame* frame, uint64_t generation) : frame_(frame), generation_(generation) {
+    FrameRef(IDeckLinkVideoInputFrame* frame, uint64_t generation, rows::CutDetector::Result shot = {})
+        : frame_(frame), generation_(generation), shot_(shot) {
         if (frame_) frame_->AddRef();
     }
-    FrameRef(FrameRef&& o) noexcept : frame_(std::exchange(o.frame_, nullptr)), generation_(o.generation_) {}
+    FrameRef(FrameRef&& o) noexcept
+        : frame_(std::exchange(o.frame_, nullptr)), generation_(o.generation_), shot_(o.shot_) {}
     FrameRef& operator=(FrameRef&& o) noexcept {
         if (this != &o) {
             reset();
             frame_ = std::exchange(o.frame_, nullptr);
             generation_ = o.generation_;
+            shot_ = o.shot_;
         }
         return *this;
     }
@@ -335,10 +338,13 @@ public:
     }
     IDeckLinkVideoInputFrame* get() const { return frame_; }
     uint64_t generation() const { return generation_; }
+    // How much the frame differs from the one before, and whether it starts a new shot.
+    const rows::CutDetector::Result& shot() const { return shot_; }
 
 private:
     IDeckLinkVideoInputFrame* frame_ = nullptr;
     uint64_t generation_ = 0;
+    rows::CutDetector::Result shot_;
 };
 
 // Read access to a frame's pixels for the lifetime of this object.
@@ -716,9 +722,10 @@ public:
         const uint64_t generation = generation_;
         lock.unlock();
 
+        const rows::CutDetector::Result shot = detect_cut(frame, generation);
         stats_.queue_waiting += queue_.size();
         ++stats_.queue_samples;
-        stats_.dropped_queue += queue_.push(FrameRef(frame, generation));
+        stats_.dropped_queue += queue_.push(FrameRef(frame, generation, shot));
         return S_OK;
     }
 
@@ -823,22 +830,43 @@ private:
             }
             return WriteResult::ReaderGone;  // EPIPE or another hard error
         }
-        report_rows(f, bytes.data(), frame.generation());
+        report_rows(f, bytes.data(), frame.generation(), frame.shot());
         return WriteResult::Ok;
     }
 
-    // Measures the frame just written (see rows.hpp): every frame's peak, and a few times a
-    // second where it's lit, band by band, reported with the peaks gathered since. Runs after
-    // the frame is in the FIFO, so it never delays the picture.
-    void report_rows(IDeckLinkVideoInputFrame* f, const uint8_t* data, uint64_t generation) {
-        rows::Layout layout;
+    static bool layout_of(IDeckLinkVideoInputFrame* f, rows::Layout& layout) {
         switch (f->GetPixelFormat()) {
-        case bmdFormat10BitYUV: layout = rows::Layout::V210; break;
-        case bmdFormat8BitYUV: layout = rows::Layout::UYVY8; break;
-        case bmdFormat10BitRGB: layout = rows::Layout::R210; break;
-        case bmdFormat8BitBGRA: layout = rows::Layout::BGRA8; break;
-        default: return;
+        case bmdFormat10BitYUV: layout = rows::Layout::V210; return true;
+        case bmdFormat8BitYUV: layout = rows::Layout::UYVY8; return true;
+        case bmdFormat10BitRGB: layout = rows::Layout::R210; return true;
+        case bmdFormat8BitBGRA: layout = rows::Layout::BGRA8; return true;
+        default: return false;
         }
+    }
+
+    // Compares a frame that just arrived with the one before it (see rows.hpp), on the SDK's
+    // callback thread, so the frame carries the result through the queue. A new segment starts
+    // afresh: its first frame has nothing to differ from.
+    rows::CutDetector::Result detect_cut(IDeckLinkVideoInputFrame* f, uint64_t generation) {
+        rows::Layout layout;
+        if (!layout_of(f, layout)) return {};
+        if (generation != cut_generation_) {
+            cuts_.reset();
+            cut_generation_ = generation;
+        }
+        FrameBytes bytes(f);
+        if (!bytes.data()) return {};
+        return cuts_.add(rows::thumbnail(bytes.data(), static_cast<int>(f->GetWidth()),
+                                         static_cast<int>(f->GetHeight()), f->GetRowBytes(), layout));
+    }
+
+    // Measures the frame just written (see rows.hpp): every frame's peak and how much it changed
+    // from the last, and a few times a second where it's lit, band by band, reported with the
+    // frames gathered since. Runs after the frame is in the FIFO, so it never delays the picture.
+    void report_rows(IDeckLinkVideoInputFrame* f, const uint8_t* data, uint64_t generation,
+                     const rows::CutDetector::Result& shot) {
+        rows::Layout layout;
+        if (!layout_of(f, layout)) return;
         const int width = static_cast<int>(f->GetWidth()), height = static_cast<int>(f->GetHeight());
         const auto now = std::chrono::steady_clock::now();
         const int row_step = std::max(1, height / PEAK_ROWS);
@@ -850,6 +878,8 @@ private:
                       .integer("n", static_cast<int64_t>(stats_.segment_written))  // its number in the segment, from 0
                       .integer("samples", peak.samples)
                       .raw("top", top + "]")
+                      .integer("change", std::lround(shot.change * 1000))  // from the frame before, per thousand
+                      .boolean("cut", shot.cut)
                       .text();
 
         if (now < next_rows_) return;
@@ -932,6 +962,8 @@ private:
     static constexpr int ROW_BANDS = 216;          // bands per frame: 5 rows each at 1080 lines
     static constexpr int PEAK_ROWS = 540;          // rows read per frame for its peak: every 2nd at 1080 lines
 
+    rows::CutDetector cuts_;      // the callback thread's: finds the cuts between shots
+    uint64_t cut_generation_ = 0;  // the segment cuts_ is following
     IDeckLinkInput* input_;
     Options options_;
     FrameQueue queue_;

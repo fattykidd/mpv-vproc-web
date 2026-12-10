@@ -285,6 +285,8 @@ def test_reports_where_frames_are_lit(run):
     frames = rows["frames"]
     assert frames and [f["n"] for f in frames] == list(range(frames[0]["n"], frames[0]["n"] + len(frames)))
     assert all(f["samples"] == 540 * 320 and len(f["top"]) == 64 and f["top"][0] == 940 for f in frames)
+    # The simulated picture never changes: no frame differs from the last, so none is a cut.
+    assert all(f["change"] == 0 and f["cut"] is False for f in frames)
 
 
 def test_edid_offers_hlg_by_default(run):

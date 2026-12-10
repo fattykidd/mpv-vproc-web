@@ -260,8 +260,12 @@ function renderLive(s) {
   const scene = o.scene;
   const now = Date.now();
   state.live = (state.live || []).filter((p) => now - p.t <= LIVE_SECONDS * 1000);
+  // A cut since the last reading is marked on the graph at this reading.
+  const cuts = o.cuts?.cuts ?? null;
+  const cut = cuts != null && state.liveCuts != null && cuts > state.liveCuts;
+  state.liveCuts = cuts;
   state.live.push({ t: now, peak: scene?.peak ?? null, average: scene?.average ?? null,
-    frame: o.highlights?.frame_peak ?? null });
+    frame: o.highlights?.frame_peak ?? null, cut });
 
   const c = s.signal.colorimetry;
   const displayPeak = (o.target_params || {})["max-luma"] ?? null;
@@ -284,6 +288,7 @@ function renderLive(s) {
 
   drawLive($("#live-graph"), state.live, now, displayPeak, sourcePeak);
   renderClips($("#live-clips"), o.highlights);
+  renderCuts($("#live-cuts"), o.cuts);
 }
 
 function renderClips(target, h) {
@@ -320,6 +325,17 @@ const LIVE_TIPS = {
   "Display peak": "The brightness the tone mapping aims at (Display peak, or Brightness under Simple).",
   "Source peak": "The source's brightest pixel (MaxCLL), or its mastering display's peak when MaxCLL isn't sent.",
 };
+
+function renderCuts(target, c) {
+  if (!target) return;
+  target.hidden = !c;
+  if (!c) return;
+  let text = `Cuts between shots: ${c.cuts.toLocaleString()} in ${clock(c.seconds)}`;
+  if (c.average_shot != null) text += `, a new shot every ${c.average_shot} s on average`;
+  text += ".";
+  if (c.last_at != null) text += ` Last: ${clock(c.last_at)} into this signal.`;
+  target.textContent = text;
+}
 
 function drawLive(canvas, points, now, displayPeak, sourcePeak) {
   const ratio = window.devicePixelRatio || 1;
@@ -367,6 +383,14 @@ function drawLive(canvas, points, now, displayPeak, sourcePeak) {
   };
   level(sourcePeak, "--hdr", "Source peak");
   level(displayPeak, "--ok", "Display peak");
+
+  // Cuts between shots: a short tick along the bottom of the plot.
+  g.strokeStyle = color("--muted");
+  g.lineWidth = 1;
+  for (const p of points) {
+    if (!p.cut) continue;
+    g.beginPath(); g.moveTo(x(p.t), top + plotH); g.lineTo(x(p.t), top + plotH - 10); g.stroke();
+  }
 
   const line = (key, name, width_) => {
     g.strokeStyle = color(name);

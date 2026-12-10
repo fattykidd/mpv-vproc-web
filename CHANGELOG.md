@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Cuts between shots** under Live view: the capture program compares each frame with the one before as it
+  arrives, and marks a cut where the picture changes suddenly (at least 6 %, and at least twice the frame before's
+  change, so fast motion and fades don't count). Live view counts them and ticks each on the graph. It's the first
+  step towards holding the occasional dropped frame until a cut, where it can't be seen.
 - An **HDR Film** starting preset: HDR to SDR with Curve parameter 0.7 and Knee adaptation 0.75, for a calmer
   picture closer to the grade. Created for new installs; existing presets are left as they are.
 - **Knee adaptation** under Tone mapping: how far mid-tones are scaled down along with the highlights (0.4 by
