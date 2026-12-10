@@ -123,13 +123,14 @@ SCHEMA: tuple[Option, ...] = (
                   "(0.5 when left at 0): higher keeps mid-tones punchier at the cost of shadow and highlight "
                   "detail; lower is flatter. Leave it at 0 unless you are fine-tuning a particular curve.")),
     Option("knee-adaptation", "Knee adaptation", "Tone mapping", "number",
-           "How far each scene's mid-tones are lifted toward the display's. 0.4 is the default.",
+           "How far mid-tones are scaled down with the highlights. 0.4 is the default.",
            minimum=0, maximum=1, step=0.05, libplacebo="knee_adaptation", default=0.4,
            about=("Sets where the curve bends (its knee) from each scene's average brightness, for spline, "
-                  "st2094-40 and st2094-10. At 1 a scene's average is always brought to the display's matching "
-                  "level, so dim scenes are lifted the most; at 0 mid-tones stay where the source put them and "
-                  "only the highlights are compressed. Lower looks darker and more like the source's grade; "
-                  "higher looks brighter and flatter.")),
+                  "st2094-40 and st2094-10. At 0 a scene's mid-tones keep their brightness and only the "
+                  "highlights are compressed; at 1 the mid-tones are scaled down in step with the highlights, "
+                  "so the whole scene is darker. Higher looks darker and calmer; lower brighter. It matters most "
+                  "in scenes much brighter than the display; in scenes near its peak there's little to "
+                  "compress, so little changes. Changing it while HDR plays restarts the output.")),
     Option("target-peak", "Display peak (nits)", "Tone mapping", "number",
            "Measured peak brightness of the screen. Projectors: typically 50–200.",
            minimum=10, maximum=10000, step=1, keywords=("auto",),

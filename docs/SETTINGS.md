@@ -148,11 +148,11 @@ know well.
 (0.5 at 0): higher keeps mid-tones punchier at the cost of detail in shadows and highlights, lower looks flatter.
 
 **Knee adaptation** (`knee-adaptation`) sets where `spline`, `st2094-40` and `st2094-10` bend from compressing
-highlights to leaving the picture alone, from each scene's average brightness. At 1, a scene's average is always
-brought up to your display's matching level, so dim scenes are lifted the most and everything looks brighter and
-flatter; at 0, mid-tones stay where the source put them and only highlights are squeezed. The default, 0.4, sits
-between. If HDR looks a little washed out or "raised" compared with how you'd expect the film to look, try 0.3 or
-0.25. It has no mpv option of its own, so vproc passes it to the renderer through mpv's `libplacebo-opts`, which
+highlights to leaving the picture alone, from each scene's average brightness. At 0, mid-tones keep their
+brightness and only the highlights are squeezed; at 1, the mid-tones are scaled down in step with the highlights,
+so the scene looks darker overall. The default, 0.4, sits between. If HDR looks a little "raised", try 0.5 or 0.6.
+It matters most in scenes much brighter than your display: in a dim scene whose highlights are near your
+display's peak there is little to compress, so it changes little. It has no mpv option of its own, so vproc passes it to the renderer through mpv's `libplacebo-opts`, which
 mpv only reads as it starts: changing it while HDR plays restarts the output, a couple of seconds without a picture.
 While SDR plays, nothing is tone-mapped, so the change waits for the next HDR signal.
 
