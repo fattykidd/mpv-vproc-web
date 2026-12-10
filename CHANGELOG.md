@@ -31,7 +31,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 - **A refreshed logo**: the same beam-as-curve, with a glowing lens, light spreading inside the beam in colours of
-  its own, and a soft edge on the tile. The social preview is redrawn from it, with its SVG source kept beside it.
+  its own, and a soft edge on the tile. The social preview is redrawn from it, with its SVG source kept beside it, Linux at the
+  head of its tech line, and a penguin of vproc's own peeking over the logo.
 - **LLDV is recognised by itself.** Recognise LLDV is now auto, yes or no, and auto by default: SDR-flagged BT.2020
   is read as player-led Dolby Vision unless the picture keeps getting brighter than LLDV can (twice the LLDV
   peak), which shows it's SDR sent in BT.2020; it's then read as SDR until the next signal, and the log says why.

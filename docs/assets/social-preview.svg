@@ -21,6 +21,14 @@
   <rect width="1280" height="640" fill="url(#hazeP)"/>
   <rect width="1280" height="640" fill="url(#hazeB)"/>
   <circle cx="270" cy="320" r="260" fill="url(#tileGlow)"/>
+  <!-- An original penguin of vproc's own, peeking over the logo at the show -->
+  <g transform="translate(-64 0)">
+    <path d="M352 182 C350 150 362 124 386 124 C410 124 420 150 418 182 Z" fill="#1a1c27" stroke="#aa5cc3" stroke-width="2.5"/>
+    <path d="M371 182 C371 166 377 156 388 156 C399 156 405 166 405 182 Z" fill="#2b2f42"/>
+    <circle cx="374" cy="144" r="3.6" fill="#eef0f6"/>
+    <circle cx="373" cy="145" r="1.6" fill="#0d0e14"/>
+    <path d="M362 150 L348 156 L362 158 Z" fill="#00a4dc"/>
+  </g>
   <svg x="120" y="170" width="300" height="300" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
@@ -83,7 +91,8 @@
   <circle cx="15" cy="62" r="8" fill="#00a4dc"/>
   <circle cx="13.5" cy="60.5" r="3.4" fill="#8fe3ff" opacity="0.8"/>
   </svg>
+  <path d="M296 166 C289 170 286 180 289 188 C294 186 298 178 300 170 Z" fill="#1a1c27" stroke="#aa5cc3" stroke-width="2" stroke-linejoin="round"/>
   <text x="500" y="325" font-family="Inter" font-weight="800" font-size="132" letter-spacing="-4"><tspan fill="#eef0f6">v</tspan><tspan fill="#aa5cc3">proc</tspan></text>
   <text x="504" y="382" font-family="Inter" font-weight="400" font-size="34" fill="#c9cdd8">Open-source HDR video processor</text>
-  <text x="504" y="432" font-family="DejaVu Sans Mono" font-size="21" fill="#9aa1b2">DeckLink <tspan fill="#00a4dc">•</tspan> mpv <tspan fill="#00a4dc">•</tspan> libplacebo <tspan fill="#00a4dc">•</tspan> Vulkan</text>
+  <text x="504" y="432" font-family="DejaVu Sans Mono" font-size="21" fill="#9aa1b2">Linux <tspan fill="#00a4dc">•</tspan> DeckLink <tspan fill="#00a4dc">•</tspan> mpv <tspan fill="#00a4dc">•</tspan> libplacebo <tspan fill="#00a4dc">•</tspan> Vulkan</text>
 </svg>
