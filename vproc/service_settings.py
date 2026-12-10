@@ -138,6 +138,14 @@ HOST_ONLY = (
 )
 
 
+def _modern(key: str, value: str) -> str:
+    """A value as it's written now: LLDV was true or false before it had auto, and those still mean yes
+    and no, whether saved earlier or sent by something written for the old setting."""
+    if key == "LLDV" and value.lower() in {"true", "false"}:
+        return "yes" if value.lower() == "true" else "no"
+    return value
+
+
 def text_of(value: Any) -> str:
     """A Config value written the way .env would hold it."""
     if isinstance(value, bool):
@@ -177,7 +185,7 @@ class ServiceSettings:
             if value is None:
                 saved.pop(key, None)
                 continue
-            value = value.strip()
+            value = _modern(key, value.strip())
             field = BY_KEY[key]
             if field.kind == "choice" and value not in field.choices:
                 raise ConfigError(f"{field.label} must be one of: {', '.join(field.choices)}")
@@ -220,10 +228,8 @@ class ServiceSettings:
             return {}
         if not isinstance(data, dict):
             return {}
-        saved = {k: str(v) for k, v in data.items() if k in BY_KEY and isinstance(v, (str, int, float, bool))}
-        if (lldv := saved.get("LLDV", "").lower()) in {"true", "false"}:  # saved before LLDV had auto
-            saved["LLDV"] = "yes" if lldv == "true" else "no"
-        return saved
+        return {k: _modern(k, str(v)) for k, v in data.items()
+                if k in BY_KEY and isinstance(v, (str, int, float, bool))}
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

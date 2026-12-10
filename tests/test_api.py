@@ -116,7 +116,8 @@ def test_service_settings_page(tmp_path, monkeypatch):
         r = client.put("/api/service-settings", json={"changes": {"LLDV": "true", "LLDV_PEAK": "1390"}})
         assert r.status_code == 200, r.text
         fields = {f["key"]: f for f in r.json()["fields"]}
-        assert (fields["LLDV"]["value"], fields["LLDV"]["source"], fields["LLDV"]["running"]) == ("true", "saved", "false")
+        # true, from before LLDV had auto, is saved as yes.
+        assert (fields["LLDV"]["value"], fields["LLDV"]["source"], fields["LLDV"]["running"]) == ("yes", "saved", "auto")
         assert r.json()["restart_needed"]
 
         bad = client.put("/api/service-settings", json={"changes": {"LLDV_PEAK": "50"}})

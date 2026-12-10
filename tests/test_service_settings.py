@@ -89,4 +89,7 @@ def test_values_are_written_like_env():
 
 def test_lldv_saved_before_auto_reads_as_yes_or_no(tmp_path):
     (tmp_path / "service.json").write_text(json.dumps({"LLDV": "true"}))
-    assert ServiceSettings(tmp_path, env=ENV).saved == {"LLDV": "yes"}
+    s = ServiceSettings(tmp_path, env=ENV)
+    assert s.saved == {"LLDV": "yes"}
+    s.update({"LLDV": "false"})  # from something written for the old setting
+    assert s.saved == {"LLDV": "no"}
