@@ -495,7 +495,7 @@ def test_reports_frame_accounting_and_the_source_clock(tmp_path, monkeypatch):
 
 def test_lldv_is_read_as_hdr10_when_enabled(tmp_path, monkeypatch):
     # LLDV without an HDR InfoFrame: SDR-flagged, BT.2020.
-    h = Harness(tmp_path, "nosignal:100;2160p23976:yuv10:lldv:100000", monkeypatch, lldv=True, lldv_peak=1390.0,
+    h = Harness(tmp_path, "nosignal:100;2160p23976:yuv10:lldv:100000", monkeypatch, lldv="yes", lldv_peak=1390.0,
                 lldv_primaries="p3")
     signal = lambda: h.processor.status()["signal"]  # noqa: E731
 
@@ -518,7 +518,7 @@ def test_lldv_is_read_as_hdr10_when_enabled(tmp_path, monkeypatch):
 
 
 def test_lldv_is_left_alone_when_disabled(tmp_path, monkeypatch):
-    h = Harness(tmp_path, "nosignal:100;2160p23976:yuv10:lldv:100000", monkeypatch)
+    h = Harness(tmp_path, "nosignal:100;2160p23976:yuv10:lldv:100000", monkeypatch, lldv="no")
 
     async def scenario():
         await h.processor.start()
@@ -930,6 +930,45 @@ def test_a_tone_curve_change_waits_while_sdr_plays(tmp_path, monkeypatch):
             await h.processor.update_settings({"knee-adaptation": 0.25})
             await asyncio.sleep(0.5)
             assert len(h.entries(event="start")) == starts
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_lldv_is_recognised_by_itself(tmp_path, monkeypatch):
+    # The default, auto: SDR-flagged BT.2020 is read as LLDV while the picture stays within the LLDV peak.
+    h = Harness(tmp_path, "nosignal:100;2160p23976:yuv10:lldv:100000", monkeypatch)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: [e for e in h.entries(event="loadfile") if "gamma=pq" in e["options"]["vf"]],
+                          what="LLDV loaded as PQ")
+            await h.until(lambda: h.entries(event="frames", frames=50), what="a couple of seconds of frames")
+            assert h.processor.status()["signal"]["colorimetry"]["lldv"] is True
+            assert not h.entries(event="set", name="vf")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_sdr_sent_as_bt2020_is_found_out(tmp_path, monkeypatch):
+    # Full-white blocks are far brighter than LLDV mapped to 1000 nits can be: it's SDR after all.
+    monkeypatch.setenv("MOCK_PICTURE", "letterbox")
+    h = Harness(tmp_path, "nosignal:100;2160p23976:yuv10:lldv:100000", monkeypatch)
+    colorimetry = lambda: h.processor.status()["signal"]["colorimetry"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: [e for e in h.entries(event="loadfile") if "gamma=pq" in e["options"]["vf"]],
+                          what="read as LLDV at first")
+            vf = await h.until(lambda: h.entries(event="set", name="vf"), what="read again as SDR")
+            assert "gamma=pq" not in vf[-1]["value"]
+            assert colorimetry()["kind"] == "sdr" and colorimetry()["lldv"] is False
+            assert h.processor.status()["output"]["highlights"] is None
         finally:
             await h.processor.stop()
 

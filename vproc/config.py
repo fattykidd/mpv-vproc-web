@@ -23,6 +23,7 @@ DEFAULT_REFRESH_MAP: dict[float, float] = {
 
 OFFSET_MIN, OFFSET_MAX = -1000, 1000  # ms, the lip-sync offset's range
 LLDV_PRIMARIES = ("bt2020", "p3", "bt709")
+LLDV_MODES = ("auto", "yes", "no")
 
 
 class ConfigError(ValueError):
@@ -36,6 +37,19 @@ def _bool(value: str, name: str) -> bool:
     if v in {"0", "false", "no", "off", ""}:
         return False
     raise ConfigError(f"{name} must be true or false, got {value!r}")
+
+
+def _lldv_mode(value: str) -> str:
+    """VPROC_LLDV: auto, yes or no. true and false, from before auto, still mean yes and no."""
+    v = value.strip().lower()
+    if v in LLDV_MODES:
+        return v
+    if not v:
+        return "auto"
+    try:
+        return "yes" if _bool(v, "VPROC_LLDV") else "no"
+    except ConfigError:
+        raise ConfigError(f"VPROC_LLDV must be auto, yes or no, got {value!r}") from None
 
 
 def _int(value: str, name: str) -> int:
@@ -112,7 +126,8 @@ class Config:
     rgb_range: str = "full"  # how to treat RGB input: full | limited
     # Treat SDR-flagged BT.2020 input as LLDV (player-led Dolby Vision without an HDR
     # InfoFrame) mapped to lldv_peak nits: the Dolby Vision block in the source's EDID.
-    lldv: bool = False
+    # auto: unless the picture shows it's SDR after all (see Processor._check_lldv); yes: always; no: never.
+    lldv: str = "auto"
     lldv_peak: float = 1000.0
     lldv_primaries: str = "bt2020"  # the gamut the player's LLDV output is in: bt2020 | p3 | bt709
     # Have the capture card's HDMI EDID offer HLG as well as SDR and HDR10. Off leaves
@@ -169,7 +184,7 @@ class Config:
             if (v := get(key)) is not None:
                 kw[attr] = _int(v, f"VPROC_{key}")
         if (v := get("LLDV")) is not None:
-            kw["lldv"] = _bool(v, "VPROC_LLDV")
+            kw["lldv"] = _lldv_mode(v)
         if (v := get("EDID_HLG")) is not None:
             kw["edid_hlg"] = _bool(v, "VPROC_EDID_HLG")
         if (v := get("LLDV_PEAK")) is not None:
@@ -214,6 +229,8 @@ class Config:
             raise ConfigError("VPROC_GPU_CONTEXT=displayvk needs VPROC_GPU_API=vulkan")
         if not 100 <= self.lldv_peak <= 10000:
             raise ConfigError("VPROC_LLDV_PEAK must be between 100 and 10000 (nits)")
+        if self.lldv not in LLDV_MODES:
+            raise ConfigError(f"VPROC_LLDV must be one of: {', '.join(LLDV_MODES)}")
         if self.lldv_primaries not in LLDV_PRIMARIES:
             raise ConfigError(f"VPROC_LLDV_PRIMARIES must be one of: {', '.join(LLDV_PRIMARIES)}")
         for url in self.lipsync_urls:

@@ -29,6 +29,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   rows are kept for 10 minutes after the last subtitle, and a new signal starts afresh. The Input panel's
   *Picture* row says "subtitles in the bottom bar kept in view", and the size preview shows the moved picture.
 
+### Changed
+- **LLDV is recognised by itself.** Recognise LLDV is now auto, yes or no, and auto by default: SDR-flagged BT.2020
+  is read as player-led Dolby Vision unless the picture keeps getting brighter than LLDV can (twice the LLDV
+  peak), which shows it's SDR sent in BT.2020; it's then read as SDR until the next signal, and the log says why.
+  A saved `true` or `false` reads as yes or no.
+
 ### Fixed
 - Subtitles in the bars no longer count as picture. They made the picture look taller than it is, which could
   stop a letterboxed picture being enlarged, or change its size as lines came and went. The picture is now the

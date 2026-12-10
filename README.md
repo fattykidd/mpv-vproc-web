@@ -255,7 +255,7 @@ set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 | GET | `/api/diagnostics` | A zip of the status, settings, versions and recent log, for bug reports |
 | POST | `/api/lipsync/offset` | `{"step_ms": 10}` moves the lip-sync offset (−100 to 100 per call), saves it and sends the new audio delay |
 | GET | `/api/service-settings` | The settings the web page can change, where each value comes from, and whether a restart is pending |
-| PUT | `/api/service-settings` | `{"changes": {"LLDV": "true", "OUTPUT_SIZE": null}}` saves values (as `.env` would hold them; `null` returns to `.env`); invalid values are refused |
+| PUT | `/api/service-settings` | `{"changes": {"LLDV": "yes", "OUTPUT_SIZE": null}}` saves values (as `.env` would hold them; `null` returns to `.env`); invalid values are refused |
 | POST | `/api/service-settings/apply` | Restarts vproc with the saved settings |
 | PUT | `/api/input` | `{"device": "id:1234"}` (or an index) captures from another input and remembers it; `null` returns to `VPROC_DEVICE` |
 | PUT | `/api/integrations/uc-remote` | `{"enabled": true}` switches the remote integration on or off |
@@ -279,7 +279,7 @@ The ones you're most likely to touch:
 |---|---|---|
 | `VPROC_OUTPUT_SIZE` | – | Display resolution; enables refresh-rate matching |
 | `VPROC_DEVICE` | `0` | Which DeckLink input |
-| `VPROC_LLDV` | `false` | Read SDR-flagged BT.2020 input as LLDV (player-led Dolby Vision) and tone-map it as HDR10 |
+| `VPROC_LLDV` | `auto` | Read SDR-flagged BT.2020 input as LLDV (player-led Dolby Vision) and tone-map it as HDR10. `auto` does unless the picture gets brighter than LLDV can, which shows it's SDR; `yes` always; `no` never |
 | `VPROC_LLDV_PEAK` | `1000` | The nits LLDV is mapped to: the target in the Dolby Vision block of your sources' EDID |
 | `VPROC_LLDV_PRIMARIES` | `bt2020` | The gamut players send LLDV colours in: `bt2020`, `p3` or `bt709`. Try `p3` if LLDV looks oversaturated |
 | `VPROC_EDID_HLG` | `true` | The capture card's EDID offers HLG as well as SDR and HDR10 (the card's own EDID leaves HLG out). `false` leaves the EDID untouched |

@@ -50,6 +50,11 @@ PREVIEW_OVERLAY_ID = 2  # the border showing what a picture size keeps
 PREVIEW_SECONDS = 4.0  # how long it shows, after the last change of size, before the picture is resized
 SCENE_INTERVAL = 0.25  # seconds between Live view samples
 HIGHLIGHT_INTERVAL = 0.05  # seconds between readings of the tone mapping's peak for the highlight check
+# VPROC_LLDV=auto: a frame whose LLDV_SAMPLES+1-th brightest sample is over LLDV_HEADROOM times
+# the LLDV peak can't be LLDV; LLDV_FRAMES_OVER such frames in a signal show it's SDR.
+LLDV_SAMPLES = 15
+LLDV_HEADROOM = 2.0
+LLDV_FRAMES_OVER = 12
 PEAK_PERCENTILE = 99.995  # mpv's Peak percentile when no preset sets it
 REFRAME_SECONDS = 0.5  # how long the picture takes to ease to a new size
 REFRAME_STEP = 1 / 30  # seconds between steps while it eases
@@ -153,6 +158,9 @@ class Processor:
         self._swapchain_depth = config.swapchain_depth  # what the running mpv was started with
         self._message_after_restart: str | None = None
         self._libplacebo_running = ""  # the libplacebo-opts mpv was started with
+        self._signalled: Colorimetry | None = None  # the segment's colours as signalled, before reading LLDV
+        self._lldv_ruled_out: int | None = None  # the segment whose picture showed it isn't LLDV
+        self._lldv_over = 0  # frames of this segment brighter than LLDV can be
         self._given_upto = 0  # highest segment id handed to an mpv reader
         self._loaded_segment: int | None = None
         self._loaded_entry: int | None = None
@@ -1105,6 +1113,7 @@ class Processor:
         name = event.get("event")
         if name == "segment":
             self._segment = Segment.from_event(event)
+            self._lldv_over = 0
             self._colorimetry = self._interpret(self._segment.colorimetry)
             self._signal = True
             self._notify()
@@ -1143,6 +1152,7 @@ class Processor:
                 bars.add_rows(*(event.get(key) or [] for key in ("lit", "left", "right", "bright")))
             if self._highlights:
                 self._highlights.add_frames(event.get("frames") or [], self._percentile)
+            await self._check_lldv(event.get("frames") or [])
         elif name == "hello":
             self._capture_info.update(version=event.get("version"), driver=event.get("driver"))
         elif name == "devices":
@@ -1157,15 +1167,47 @@ class Processor:
             log.log(level, "dlcap: %s", event.get("message"))
 
     def _interpret(self, colorimetry: Colorimetry) -> Colorimetry:
-        """Applies VPROC_LLDV: SDR-flagged BT.2020 input is LLDV that nothing relabelled as HDR10."""
-        if self.config.lldv and colorimetry.looks_like_lldv:
+        """Applies VPROC_LLDV: SDR-flagged BT.2020 input is LLDV that nothing relabelled as HDR10,
+        unless (auto) this segment's picture has already shown it's SDR."""
+        self._signalled = colorimetry
+        mode = self.config.lldv
+        ruled_out = mode == "auto" and self._segment is not None and self._lldv_ruled_out == self._segment.id
+        if colorimetry.looks_like_lldv and mode != "no" and not ruled_out:
             return colorimetry.as_lldv(self.config.lldv_peak, self.config.lldv_primaries)
         return colorimetry
+
+    async def _check_lldv(self, frames: list[dict[str, Any]]) -> None:
+        """With VPROC_LLDV=auto, SDR-flagged BT.2020 is read as LLDV, which the player maps to the
+        LLDV peak. A picture that keeps going well past that peak can't be LLDV: it's SDR (some
+        players send SDR as BT.2020), so it's read as SDR from then on, until the next signal."""
+        seg, colorimetry, signalled = self._segment, self._colorimetry, self._signalled
+        if not (self.config.lldv == "auto" and seg and colorimetry and colorimetry.lldv and signalled):
+            return
+        full_range = seg.is_rgb and self.config.rgb_range == "full"
+        ceiling = LLDV_HEADROOM * self.config.lldv_peak
+        for frame in frames:
+            top = frame.get("top") or []
+            if len(top) > LLDV_SAMPLES:
+                level = int(top[LLDV_SAMPLES])
+                signal = level / 1023 if full_range else (level - 64) / 876
+                if pq_to_nits(signal) > ceiling:
+                    self._lldv_over += 1
+        if self._lldv_over < LLDV_FRAMES_OVER:
+            return
+        log.warning("this BT.2020 signal flagged as SDR got brighter than LLDV mapped to %g nits can, so it is "
+                    "SDR: showing it as SDR. If it really is Dolby Vision, set LLDV peak to the peak in your "
+                    "EDID's Dolby Vision block, or Recognise LLDV to yes.", self.config.lldv_peak)
+        self._lldv_ruled_out = seg.id
+        self._highlights = None
+        await self._use_colorimetry(self._interpret(signalled))
 
     async def _on_colorimetry(self, event: dict[str, Any]) -> None:
         if not self._segment or event.get("segment") != self._segment.id:
             return
-        colorimetry = self._interpret(Colorimetry.from_event(event.get("colorimetry") or {}))
+        await self._use_colorimetry(self._interpret(Colorimetry.from_event(event.get("colorimetry") or {})))
+
+    async def _use_colorimetry(self, colorimetry: Colorimetry) -> None:
+        """The playing segment's colours are now understood as colorimetry."""
         previous_kind = self._colorimetry.kind if self._colorimetry else None
         self._colorimetry = colorimetry
         self._notify()

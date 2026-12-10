@@ -131,8 +131,12 @@ def test_lldv_settings():
     from vproc.config import Config, ConfigError
 
     config = Config.from_env({"VPROC_LLDV": "on", "VPROC_LLDV_PEAK": "1390"})
-    assert config.lldv and config.lldv_peak == 1390 and config.lldv_primaries == "bt2020"
-    assert not Config.from_env({}).lldv
+    assert config.lldv == "yes" and config.lldv_peak == 1390 and config.lldv_primaries == "bt2020"
+    assert Config.from_env({}).lldv == "auto"
+    # true and false, from before auto, still work.
+    assert [Config.from_env({"VPROC_LLDV": v}).lldv for v in ("false", "true", "AUTO", "")] == ["no", "yes", "auto", "auto"]
+    with pytest.raises(ConfigError):
+        Config.from_env({"VPROC_LLDV": "maybe"})
     assert Config.from_env({"VPROC_LLDV_PRIMARIES": "P3"}).lldv_primaries == "p3"
     assert Config.from_env({}).swapchain_depth == 2
     assert Config.from_env({"VPROC_SWAPCHAIN_DEPTH": "1"}).swapchain_depth == 1

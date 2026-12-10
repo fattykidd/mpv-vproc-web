@@ -592,17 +592,21 @@ Dolby Vision): the player does the Dolby Vision processing and sends ordinary-lo
 LLDV when the EDID they see includes a Dolby Vision block that asks for it, for example an HDFury device's EDID
 10, or a custom EDID on an AV processor that supports them.
 
-LLDV arrives without an HDR label, so vproc would treat it as SDR. Either let an HDFury device relabel it as HDR10
-("Use custom HDR … when input is LLDV"), or let vproc recognise it: add to `.env`
+LLDV arrives without an HDR label, but in BT.2020 colours, which ordinary SDR video doesn't use. vproc recognises
+it by that and tone-maps it as HDR: the **Input** panel shows **DOLBY VISION**, and the HDR preset is used. An
+HDFury device can relabel LLDV as HDR10 instead ("Use custom HDR … when input is LLDV"); vproc then sees HDR10.
+
+Tell vproc the brightness the player maps Dolby Vision to, the target in the EDID's Dolby Vision block (about 1390
+for HDFury's EDID 10), under **Settings → Input → LLDV peak**, or in `.env`:
 
 ```sh
-VPROC_LLDV=true
-VPROC_LLDV_PEAK=1000
+VPROC_LLDV_PEAK=1390
 ```
 
-and run `docker compose up -d`. `VPROC_LLDV_PEAK` is the brightness the player maps Dolby Vision to: the target in
-the EDID's Dolby Vision block (about 1390 for HDFury's EDID 10). With it on, the **Input** panel shows
-**DOLBY VISION**, and the HDR preset is used.
+A few players send SDR in BT.2020 colours too. LLDV never gets brighter than its peak, so when such a picture
+keeps going well past it (twice the LLDV peak), vproc reads it as SDR until the next signal, and says so in the
+log. Set **Recognise LLDV** to `yes` to always read SDR-flagged BT.2020 as LLDV (if your LLDV is misread as SDR,
+check LLDV peak first), or `no` never to.
 
 ### Lip sync (optional)
 

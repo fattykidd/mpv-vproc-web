@@ -99,7 +99,9 @@ FIELDS: tuple[Field, ...] = (
           "Have the capture card tell sources it accepts HLG, so HLG arrives as HLG. Off leaves the card's EDID as it is.",
           kind="toggle"),
     Field("LLDV", "lldv", "Recognise LLDV (Dolby Vision)", "Input",
-          "Read SDR-flagged BT.2020 input as player-led Dolby Vision and tone-map it as HDR.", kind="toggle"),
+          "Read SDR-flagged BT.2020 input as player-led Dolby Vision and tone-map it as HDR. auto does unless "
+          "the picture gets brighter than LLDV can, which shows it's SDR after all; yes always; no never.",
+          kind="choice", choices=("auto", "yes", "no")),
     Field("LLDV_PEAK", "lldv_peak", "LLDV peak (nits)", "Input",
           "The brightness players map Dolby Vision to: the target in your EDID's Dolby Vision block.",
           kind="number", placeholder="1000"),
@@ -218,7 +220,10 @@ class ServiceSettings:
             return {}
         if not isinstance(data, dict):
             return {}
-        return {k: str(v) for k, v in data.items() if k in BY_KEY and isinstance(v, (str, int, float, bool))}
+        saved = {k: str(v) for k, v in data.items() if k in BY_KEY and isinstance(v, (str, int, float, bool))}
+        if (lldv := saved.get("LLDV", "").lower()) in {"true", "false"}:  # saved before LLDV had auto
+            saved["LLDV"] = "yes" if lldv == "true" else "no"
+        return saved
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
