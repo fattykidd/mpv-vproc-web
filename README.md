@@ -175,7 +175,7 @@ for a dimmer scene has nothing to compress below that.
 
 **Cuts between shots** counts the cuts the capture program finds by comparing each frame, as it arrives, with the
 one before: a cut is a sudden change of at least 6 %, and at least twice the change the frame before had, so fast
-motion and fades don't count. Each cut is a short tick along the bottom of the graph.
+motion and fades don't count. Each cut is a short tick in the strip under the graph.
 
 Set the display's own gamma to match. With the default *Display transfer* of `bt.1886`, set the projector or
 TV to gamma **2.4**. Many picture modes ship with gamma correction **off**, which leaves the panel's native
@@ -187,6 +187,12 @@ uses the output size at its highest refresh rate (or `VPROC_DISPLAY_MODE` if set
 "preferred" mode, which on many 4K projectors is 1080p. Rejected modes are remembered and reported in the UI. vproc reads the display's mode list, so a
 mode the display doesn't offer (PC monitors rarely do 23.976 Hz) is skipped without a restart. Changing modes restarts mpv, which takes
 about a second of black.
+
+When the display's rate is a touch slower than the source's (a 24.000 fps source on a display that only offers
+23.976 Hz, or 60 on 59.94), one frame too many arrives every 42 s (or every 17 s at 60). Once that has happened, the
+capture program knows the source is ahead, and lets the next extra frame go on the last frame before a cut between
+shots, where nobody can see it, instead of in the middle of a shot. The Capture panel counts these as
+**Dropped at cuts**, apart from **Skipped**. A source slower than the display (repeats, not drops) isn't helped.
 
 **Inputs.** 8-, 10- and 12-bit YCbCr 4:2:2 and RGB 4:4:4 are supported, progressive and interlaced (bwdif
 deinterlacing). With a card that has several inputs, such as the Quad HDMI Recorder, pick the
@@ -331,6 +337,7 @@ the newest 20 are kept.
   scalers (`spline36`) or turn off `sigmoid-upscaling`.
 * **Occasional stutters**: the Capture panel separates the causes. **Skipped** counts frames lost because the
   renderer fell behind during playback; **Missed by card** counts frames the source sent that never arrived.
+  **Dropped at cuts** are frames let go on purpose just before a cut, and aren't seen.
   **Source clock** shows how far the source runs from its nominal frame rate, measured against the server's
   clock. Hover over (or tap) any row for an explanation.
 

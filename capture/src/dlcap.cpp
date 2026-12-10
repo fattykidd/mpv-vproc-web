@@ -21,6 +21,7 @@
 
 #include "DeckLinkAPI.h"
 #include "DeckLinkAPIVersion.h"
+#include "frame_queue.hpp"
 #include "rows.hpp"
 
 #include <algorithm>
@@ -382,49 +383,6 @@ private:
 #endif
 };
 
-// Small bounded queue between the SDK callback and the FIFO writer. When the
-// reader falls behind, the oldest frames are dropped so latency stays bounded.
-class FrameQueue {
-public:
-    explicit FrameQueue(size_t depth) : depth_(depth ? depth : 1) {}
-
-    size_t push(FrameRef&& frame) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        size_t dropped = 0;
-        while (queue_.size() >= depth_) {
-            queue_.pop_front();
-            ++dropped;
-        }
-        queue_.push_back(std::move(frame));
-        cv_.notify_one();
-        return dropped;
-    }
-
-    std::optional<FrameRef> pop(std::chrono::milliseconds timeout) {
-        std::unique_lock<std::mutex> lock(mutex_);
-        if (!cv_.wait_for(lock, timeout, [&] { return !queue_.empty(); })) return std::nullopt;
-        FrameRef frame = std::move(queue_.front());
-        queue_.pop_front();
-        return frame;
-    }
-
-    void clear() {
-        std::lock_guard<std::mutex> lock(mutex_);
-        queue_.clear();
-    }
-
-    size_t size() const {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return queue_.size();
-    }
-
-private:
-    const size_t depth_;
-    mutable std::mutex mutex_;
-    std::condition_variable cv_;
-    std::deque<FrameRef> queue_;
-};
-
 // ---------------------------------------------------------------------------
 // Capture
 // ---------------------------------------------------------------------------
@@ -444,6 +402,7 @@ struct Stats {
     std::atomic<uint64_t> segment_written{0};   // written into the current segment's FIFO
     std::atomic<uint64_t> no_signal{0};
     std::atomic<uint64_t> dropped_queue{0};     // reader too slow
+    std::atomic<uint64_t> dropped_at_cut{0};    // dropped at a cut, before the reader fell behind
     std::atomic<uint64_t> dropped_stale{0};     // belonged to a finished segment
     std::atomic<uint64_t> dropped_no_reader{0}; // nobody was reading the segment
     std::atomic<uint64_t> missed{0};            // never delivered by the card (gaps in its stream time)
@@ -633,6 +592,7 @@ public:
                  .num("at", std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count())
                  .integer("no_signal", static_cast<int64_t>(stats_.no_signal))
                  .integer("dropped_queue", static_cast<int64_t>(stats_.dropped_queue))
+                 .integer("dropped_at_cut", static_cast<int64_t>(stats_.dropped_at_cut))
                  .integer("dropped_stale", static_cast<int64_t>(stats_.dropped_stale))
                  .integer("dropped_no_reader", static_cast<int64_t>(stats_.dropped_no_reader))
                  .integer("missed", static_cast<int64_t>(stats_.missed))
@@ -725,7 +685,9 @@ public:
         const rows::CutDetector::Result shot = detect_cut(frame, generation);
         stats_.queue_waiting += queue_.size();
         ++stats_.queue_samples;
-        stats_.dropped_queue += queue_.push(FrameRef(frame, generation, shot));
+        const QueueDrops dropped = queue_.push(FrameRef(frame, generation, shot));
+        stats_.dropped_queue += dropped.full;
+        stats_.dropped_at_cut += dropped.at_cut;
         return S_OK;
     }
 
@@ -743,6 +705,7 @@ private:
 
     void begin_new_segment_locked() {
         timing_.reset();
+        queue_.new_source();
         ++generation_;
         active_generation_.store(generation_);
         announce_pending_ = true;
@@ -966,7 +929,7 @@ private:
     uint64_t cut_generation_ = 0;  // the segment cuts_ is following
     IDeckLinkInput* input_;
     Options options_;
-    FrameQueue queue_;
+    FrameQueue<FrameRef> queue_;
     Stats stats_;
     std::thread writer_;
     std::atomic<ULONG> refs_{1};

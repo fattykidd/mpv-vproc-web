@@ -162,7 +162,8 @@ def summary(status: dict[str, Any]) -> str:
          + (f", {output['display_mode']}" if output.get("display_mode") else "")),
         ("Display rate", f"{output['display_fps']:g} Hz" if output.get("display_fps") else "unknown"),
         ("Dropped (mpv)", output.get("dropped_frames") or 0),
-        ("Skipped", f"{skipped.get('playback', 0)} during playback, {skipped.get('startup', 0)} at start"),
+        ("Skipped", f"{skipped.get('playback', 0)} during playback, {skipped.get('startup', 0)} at start, "
+         f"{skipped.get('at_cuts', 0)} dropped at cuts"),
         ("Missed by card", capture.get("missed") or 0),
         ("Source clock", f"{clock['ppm']:+.1f} ppm over {clock['measured_for']:.0f} s"
          if clock.get("ppm") is not None else "not measured yet"),

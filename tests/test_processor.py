@@ -485,7 +485,7 @@ def test_reports_frame_accounting_and_the_source_clock(tmp_path, monkeypatch):
             assert clock["nominal"] == pytest.approx(24000 / 1001, abs=1e-6)
             assert clock["fps"] > 0
             assert clock["ppm"] is None  # far too early to trust
-            assert set(capture()["skipped"]) == {"startup", "playback"}
+            assert set(capture()["skipped"]) == {"startup", "playback", "at_cuts"}
             assert capture()["missed"] == 0
         finally:
             await h.processor.stop()

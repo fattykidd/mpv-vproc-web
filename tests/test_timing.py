@@ -12,7 +12,7 @@ def test_skips_before_playback_settles_count_as_start_up():
     frames.update(stats(no_reader=90, queue=20), settled=False)
     frames.update(stats(no_reader=90, queue=20), settled=True)
     frames.update(stats(no_reader=90, queue=23), settled=True)
-    assert frames.to_dict() == {"startup": 110, "playback": 3}
+    assert frames.to_dict() == {"startup": 110, "playback": 3, "at_cuts": 0}
 
 
 def test_a_restarted_capture_counts_from_zero_again():
@@ -26,7 +26,16 @@ def test_segment_changes_count_as_start_up():
     frames = FrameAccount()
     frames.update(stats(), settled=True)
     frames.update(stats(stale=2), settled=False)
-    assert frames.to_dict() == {"startup": 2, "playback": 0}
+    assert frames.to_dict() == {"startup": 2, "playback": 0, "at_cuts": 0}
+
+
+def test_drops_at_cuts_are_not_skips():
+    frames = FrameAccount()
+    frames.update(stats(queue=20), settled=False)
+    frames.update(stats(queue=21, dropped_at_cut=4), settled=True)
+    frames.update(stats(queue=21, dropped_at_cut=9), settled=True)
+    frames.update(stats(queue=0, dropped_at_cut=1), settled=True)  # dlcap restarted
+    assert frames.to_dict() == {"startup": 20, "playback": 1, "at_cuts": 10}
 
 
 def test_queue_average_smooths_the_flip_between_zero_and_one():

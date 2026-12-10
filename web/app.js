@@ -53,6 +53,7 @@ const STATUS_TIPS = {
   "Frames": "Frames handed to the renderer, out of everything the card captured.",
   "Skipped": "Frames skipped during playback because the renderer fell behind. Each one is a visible stutter.",
   "Skipped at start": "Frames that arrived while the output was still starting up. Expected, and never seen.",
+  "Dropped at cuts": "The source sends frames a little faster than the display shows them, so now and then one has to go. Capture lets it go on the last frame before a cut between shots, where nobody can see it, instead of in the middle of a shot.",
   "Missed by card": "Frames the source sent that the card never delivered. Each one is a visible stutter.",
   "Source clock": "How far the source's real frame rate is from its nominal rate, in parts per million, "
     + "measured against the server's clock. Shown after a minute of playback.",
@@ -230,6 +231,7 @@ function renderStatus(s) {
     ["Frames", counting ? `${st.written} shown of ${st.captured}` : null],
     ["Skipped", counting ? String(skipped.playback ?? 0) : null, skipped.playback > 0],
     counting && skipped.startup > 0 && ["Skipped at start", String(skipped.startup)],
+    counting && skipped.at_cuts > 0 && ["Dropped at cuts", String(skipped.at_cuts)],
     ["Missed by card", counting ? String(missed) : null, missed > 0],
     cap.source_clock && ["Source clock", sourceClockText(cap.source_clock)],
   ], STATUS_TIPS);
@@ -349,7 +351,8 @@ function drawLive(canvas, points, now, displayPeak, sourcePeak) {
 
   const css = getComputedStyle(document.documentElement);
   const color = (name) => css.getPropertyValue(name).trim();
-  const left = 46, right = 8, top = 8, bottom = 18;
+  // Below the plot: a strip for the cut ticks, then the time labels.
+  const left = 46, right = 8, top = 8, cutStrip = 14, bottom = 18 + cutStrip;
   const plotW = width - left - right, plotH = height - top - bottom;
   const [lo, hi] = LIVE_RANGE.map(Math.log10);
   const y = (v) => top + plotH * (1 - (Math.log10(Math.max(v, LIVE_RANGE[0])) - lo) / (hi - lo));
@@ -384,12 +387,13 @@ function drawLive(canvas, points, now, displayPeak, sourcePeak) {
   level(sourcePeak, "--hdr", "Source peak");
   level(displayPeak, "--ok", "Display peak");
 
-  // Cuts between shots: a short tick along the bottom of the plot.
+  // Cuts between shots: a short tick in the strip under the plot, clear of the lines.
   g.strokeStyle = color("--muted");
   g.lineWidth = 1;
+  const strip = top + plotH + 4;
   for (const p of points) {
     if (!p.cut) continue;
-    g.beginPath(); g.moveTo(x(p.t), top + plotH); g.lineTo(x(p.t), top + plotH - 10); g.stroke();
+    g.beginPath(); g.moveTo(x(p.t), strip); g.lineTo(x(p.t), strip + cutStrip - 6); g.stroke();
   }
 
   const line = (key, name, width_) => {

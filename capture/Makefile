@@ -14,7 +14,7 @@ all: dlcap
 dlcap: dlcap.o DeckLinkAPIDispatch.o
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDLIBS)
 
-dlcap.o: src/dlcap.cpp src/rows.hpp
+dlcap.o: src/dlcap.cpp src/rows.hpp src/frame_queue.hpp
 	@test -f "$(DECKLINK_SDK_INCLUDE)/DeckLinkAPI.h" || \
 		{ echo "DeckLinkAPI.h not found in $(DECKLINK_SDK_INCLUDE); set DECKLINK_SDK_INCLUDE"; exit 1; }
 	$(CXX) $(CXXFLAGS) -I"$(DECKLINK_SDK_INCLUDE)" -c -o $@ $<

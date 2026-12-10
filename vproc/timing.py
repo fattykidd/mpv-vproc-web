@@ -16,18 +16,23 @@ CLOCK_MIN_SPAN = 60.0
 
 
 def skipped_total(stats: dict[str, Any]) -> int:
-    """Every frame dlcap captured but didn't hand to mpv, whatever the reason."""
+    """Every frame dlcap captured but didn't hand to mpv where it could show: not the frames
+    it let go just before a cut, which nobody sees."""
     return sum(int(stats.get(k) or 0) for k in ("dropped_queue", "dropped_no_reader", "dropped_stale"))
 
 
 class FrameAccount:
     """Splits the frames dlcap skipped into those lost while the output was starting and
-    those lost during playback, which are the ones that can show as a stutter."""
+    those lost during playback, which are the ones that can show as a stutter. Frames let go
+    just before a cut, to keep a source a little faster than the display from overflowing
+    mid-shot, are counted apart: they're hidden by the cut."""
 
     def __init__(self) -> None:
         self.startup = 0
         self.playback = 0
+        self.at_cuts = 0
         self._last: int | None = None
+        self._last_at_cut: int | None = None
 
     def update(self, stats: dict[str, Any], settled: bool) -> None:
         """Counts the skips since the previous stats event.
@@ -42,9 +47,13 @@ class FrameAccount:
             self.playback += new
         else:
             self.startup += new
+        at_cut = int(stats.get("dropped_at_cut") or 0)
+        last = self._last_at_cut
+        self.at_cuts += at_cut if last is None or at_cut < last else at_cut - last
+        self._last_at_cut = at_cut
 
     def to_dict(self) -> dict[str, int]:
-        return {"startup": self.startup, "playback": self.playback}
+        return {"startup": self.startup, "playback": self.playback, "at_cuts": self.at_cuts}
 
 
 class QueueAverage:
