@@ -15,10 +15,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   arrives, and marks a cut where the picture changes suddenly (at least 6 %, and at least twice the frame before's
   change, so fast motion and fades don't count). Live view counts them and ticks each in a strip under the graph.
 - **Drops at cuts**: when the source runs a touch faster than the display (24.000 fps on a display that only offers
-  23.976 Hz), the extra frame that has to go every 42 s is let go on the last frame before a cut between shots,
-  where it can't be seen, instead of as a stutter in the middle of a shot. The capture program starts doing this
-  once the source has shown it's ahead, and only when the next drop is near. The Capture panel counts these as
-  **Dropped at cuts**, apart from **Skipped**.
+  23.976 Hz), the extra frame that has to go every 42 s is let go at a cut between shots, where it can't be seen,
+  instead of as a stutter in the middle of a shot. The capture program learns the pace from the first few drops
+  and errs on the side of too few, so the display never runs short and repeats a frame. In an hour's simulation at
+  24 into 23.976, mid-shot drops fall from 86 to about 10. The Capture panel counts these as **Dropped at cuts**,
+  apart from **Skipped**, with how often one is due.
 - An **HDR Film** starting preset: HDR to SDR with Curve parameter 0.7 and Knee adaptation 0.75, for a calmer
   picture closer to the grade. Created for new installs; existing presets are left as they are.
 - **Knee adaptation** under Tone mapping: how far mid-tones are scaled down along with the highlights (0.4 by

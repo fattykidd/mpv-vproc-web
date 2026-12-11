@@ -593,6 +593,8 @@ public:
                  .integer("no_signal", static_cast<int64_t>(stats_.no_signal))
                  .integer("dropped_queue", static_cast<int64_t>(stats_.dropped_queue))
                  .integer("dropped_at_cut", static_cast<int64_t>(stats_.dropped_at_cut))
+                 // Frames per second the source runs ahead of the display, once learned (else null).
+                 .num("ahead_rate", queue_.ahead_rate() > 0 ? queue_.ahead_rate() : NAN)
                  .integer("dropped_stale", static_cast<int64_t>(stats_.dropped_stale))
                  .integer("dropped_no_reader", static_cast<int64_t>(stats_.dropped_no_reader))
                  .integer("missed", static_cast<int64_t>(stats_.missed))

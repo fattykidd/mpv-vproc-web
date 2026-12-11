@@ -189,10 +189,13 @@ mode the display doesn't offer (PC monitors rarely do 23.976 Hz) is skipped with
 about a second of black.
 
 When the display's rate is a touch slower than the source's (a 24.000 fps source on a display that only offers
-23.976 Hz, or 60 on 59.94), one frame too many arrives every 42 s (or every 17 s at 60). Once that has happened, the
-capture program knows the source is ahead, and lets the next extra frame go on the last frame before a cut between
-shots, where nobody can see it, instead of in the middle of a shot. The Capture panel counts these as
-**Dropped at cuts**, apart from **Skipped**. A source slower than the display (repeats, not drops) isn't helped.
+23.976 Hz, or 60 on 59.94), one frame too many arrives every 42 s (or every 17 s at 60) and has to go. The
+capture program times these: once three in a row come at the same pace, it lets each extra frame go at a cut
+between shots, where nobody can see it, instead of in the middle of a shot. It errs on the side of dropping too
+few, since dropping too many would make the display repeat frames instead, so one still lands mid-shot every
+several minutes, and in a single shot longer than the gap between drops. The Capture panel counts these as
+**Dropped at cuts**, apart from **Skipped**, with how often one is due once it has learned that. A source slower
+than the display (repeats, not drops) isn't helped.
 
 **Inputs.** 8-, 10- and 12-bit YCbCr 4:2:2 and RGB 4:4:4 are supported, progressive and interlaced (bwdif
 deinterlacing). With a card that has several inputs, such as the Quad HDMI Recorder, pick the
@@ -337,7 +340,7 @@ the newest 20 are kept.
   scalers (`spline36`) or turn off `sigmoid-upscaling`.
 * **Occasional stutters**: the Capture panel separates the causes. **Skipped** counts frames lost because the
   renderer fell behind during playback; **Missed by card** counts frames the source sent that never arrived.
-  **Dropped at cuts** are frames let go on purpose just before a cut, and aren't seen.
+  **Dropped at cuts** are frames let go on purpose at a cut, and aren't seen.
   **Source clock** shows how far the source runs from its nominal frame rate, measured against the server's
   clock. Hover over (or tap) any row for an explanation.
 

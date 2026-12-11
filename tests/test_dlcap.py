@@ -208,6 +208,7 @@ def test_slow_reader_drops_instead_of_stalling(run):
     assert stats["queue"] <= 2
     assert stats["dropped_queue"] > 0
     assert stats["dropped_at_cut"] == 0  # the same picture throughout: no cuts to drop at
+    assert stats["ahead_rate"] is None  # not learned in a second
 
 
 def test_quit_command_cleans_up(run, tmp_path):
