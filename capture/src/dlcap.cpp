@@ -707,7 +707,7 @@ private:
 
     void begin_new_segment_locked() {
         timing_.reset();
-        queue_.new_source();
+        queue_.new_source({format_.width, format_.height, format_.frame_duration, format_.time_scale});
         ++generation_;
         active_generation_.store(generation_);
         announce_pending_ = true;

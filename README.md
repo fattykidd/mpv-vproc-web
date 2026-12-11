@@ -194,7 +194,8 @@ When the display's rate is a touch slower than the source's (a 24.000 fps source
 capture program times these: once three in a row come at the same pace, it lets each extra frame go at a cut
 between shots, where nobody can see it, instead of in the middle of a shot. It errs on the side of dropping too
 few, since dropping too many would make the display repeat frames instead, so one still lands mid-shot every
-several minutes, and in a single shot longer than the gap between drops. The Capture panel counts these as
+several minutes, and in a single shot longer than the gap between drops. The next film in the same format starts
+from the pace already learned, so after the first only one drop at its start lands mid-shot, not four. The Capture panel counts these as
 **Dropped at cuts**, apart from **Skipped**, with how often one is due once it has learned that. A source slower
 than the display (repeats, not drops) isn't helped.
 

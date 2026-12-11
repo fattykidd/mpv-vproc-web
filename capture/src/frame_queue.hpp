@@ -10,9 +10,21 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <mutex>
 #include <optional>
+
+// What a source sends: two sources alike in this usually run at the same pace against the
+// display, so what was learned about one is tried on the next.
+struct SourceKey {
+    long width = 0, height = 0;
+    int64_t frame_duration = 0, time_scale = 0;
+    bool operator==(const SourceKey& o) const {
+        return width == o.width && height == o.height && frame_duration == o.frame_duration &&
+               time_scale == o.time_scale;
+    }
+};
 
 // Frames a push dropped.
 struct QueueDrops {
@@ -37,6 +49,11 @@ struct QueueDrops {
 // frames due than that, so the source stays a touch ahead and still overflows now and then,
 // which keeps the rate up to date. And after a dozen drops at cuts without an overflow it waits
 // for one: if the rate were still too high, it can't have taken more frames than are in hand.
+//
+// The next signal of the same format (the next film from the same player) starts from the
+// rate already learned, after one overflow to know where it stands, but only for a few drops
+// until an overflow confirms it: another player can run at another pace. If the rate doesn't
+// hold, it's learned again.
 template <class Frame>
 class FrameQueue {
 public:
@@ -75,14 +92,21 @@ public:
         queue_.clear();
     }
 
-    // Forgets how fast the source runs: a new segment may be a new source.
-    void new_source(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
+    // A new segment: the output starts again. The rate learned so far is kept, unconfirmed, if
+    // the source sends the same format as before; otherwise it's forgotten.
+    void new_source(const SourceKey& key, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
         std::lock_guard<std::mutex> lock(mutex_);
         source_start_ = now;
-        rate_ = 0.0;
-        measured_.clear();
         overflowed_ = false;
         early_ = 0;
+        if (key == key_ && rate_ > 0.0) {
+            unconfirmed_ = true;
+        } else {
+            rate_ = 0.0;
+            measured_.clear();
+            unconfirmed_ = false;
+        }
+        key_ = key;
     }
 
     // Frames per second the source runs ahead of the display, once known (0 until then).
@@ -110,8 +134,10 @@ private:
     static constexpr double DUE = 0.15;
     // Never two drops closer than this, whatever the arithmetic says.
     static constexpr auto MIN_BETWEEN_DROPS = std::chrono::seconds(2);
-    // Drops at cuts in a row before waiting for an overflow to check the rate against.
+    // Drops at cuts in a row before waiting for an overflow to check the rate against; fewer
+    // while the rate is one carried over from the last segment.
     static constexpr size_t MAX_EARLY = 12;
+    static constexpr size_t MAX_EARLY_UNCONFIRMED = 3;
 
     static double seconds(Clock::duration d) { return std::chrono::duration<double>(d).count(); }
 
@@ -122,7 +148,9 @@ private:
     }
 
     bool drop_due(Clock::time_point now) {
-        return rate_ > 0.0 && early_ < MAX_EARLY && due(now) >= DUE && now - last_drop_ >= MIN_BETWEEN_DROPS;
+        const size_t most = unconfirmed_ ? MAX_EARLY_UNCONFIRMED : MAX_EARLY;
+        return rate_ > 0.0 && overflowed_ && early_ < most && due(now) >= DUE &&
+               now - last_drop_ >= MIN_BETWEEN_DROPS;
     }
 
     void overflowed(Clock::time_point now) {
@@ -131,7 +159,12 @@ private:
         if (overflowed_) {
             const double span = seconds(now - last_overflow_);
             if (span > 0) {
-                measured_.push_back(static_cast<double>(early_ + 1) / span);
+                const double measured = static_cast<double>(early_ + 1) / span;
+                if (unconfirmed_) {
+                    unconfirmed_ = false;
+                    if (std::abs(measured / rate_ - 1) > AGREE) rate_ = 0.0, measured_.clear();  // learn again
+                }
+                measured_.push_back(measured);
                 if (measured_.size() > MEASUREMENTS) measured_.pop_front();
             }
             const auto [lo, hi] = std::minmax_element(measured_.begin(), measured_.end());
@@ -155,4 +188,6 @@ private:
     size_t early_ = 0;                    // dropped at cuts since the last overflow
     std::deque<double> measured_;         // frames per second ahead, from the last few overflows
     double rate_ = 0.0;                   // the rate in use, once enough measurements agreed
+    SourceKey key_;                       // the format the rate was learned on
+    bool unconfirmed_ = false;            // carried over from the last segment, not yet checked
 };

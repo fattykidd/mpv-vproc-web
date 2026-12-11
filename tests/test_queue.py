@@ -26,8 +26,11 @@ def play(tmp_path_factory):
                     "-I", str(ROOT / "capture" / "src"), "-o", str(binary), str(ROOT / "tests" / "queue_test.cpp")],
                    check=True)
 
-    def run(source_fps: float, display_hz: float, mean_shot: float, hiccup_every: float = 0) -> dict[str, int]:
-        args = [str(binary), str(source_fps), str(display_hz), str(HOUR), str(mean_shot), str(hiccup_every)]
+    def run(source_fps: float, display_hz: float, mean_shot: float, hiccup_every: float = 0,
+            segment_every: float = 0, later_fps: float | None = None) -> dict[str, int]:
+        later = source_fps if later_fps is None else later_fps
+        args = [str(binary), str(source_fps), str(display_hz), str(HOUR), str(mean_shot), str(hiccup_every),
+                str(segment_every), str(later)]
         out = subprocess.run(args, check=True, capture_output=True, text=True).stdout.split()
         return dict(zip(("overflows", "at_cuts", "mid_shot", "repeats"), (int(v) for v in out)))
 
@@ -84,3 +87,18 @@ def test_hiccups_on_a_fast_source_never_starve_the_display(play, hiccup_every):
     result = play(24, 23.976, 6, hiccup_every)
     assert result["repeats"] == 0
     assert result["at_cuts"] >= 70
+
+
+def test_the_next_film_starts_from_the_rate_already_learned(play):
+    # A new film every 10 minutes, same player and format: only the first has to learn the pace.
+    # Without carrying it over, each film costs three or four more mid-shot drops (24 an hour).
+    result = play(24, 23.976, 6, segment_every=600)
+    assert result["mid_shot"] <= 16 and result["repeats"] == 0
+
+
+@pytest.mark.parametrize("later_fps", [24.012, 23.976, 23.988])
+def test_another_player_in_the_same_format_never_starves_the_display(play, later_fps):
+    # The carried-over rate is wrong for it: the new one gets ahead faster, or not at all, or half as
+    # fast. A few drops at most before an overflow shows it, then it learns again.
+    result = play(24, 23.976, 6, segment_every=600, later_fps=later_fps)
+    assert result["repeats"] == 0
