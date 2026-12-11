@@ -138,11 +138,12 @@ inline Peak peak(const uint8_t* data, int width, int height, int64_t row_bytes, 
 }
 
 // A tiny picture of the frame for telling one shot from the next: the average level of
-// each cell of a THUMB_COLS x THUMB_ROWS grid, as a fraction of full scale. A few rows per
+// each cell of a THUMB_COLS x THUMB_ROWS grid, as a fraction of full scale. Two rows per
 // cell and every few pixels along them are enough, and it takes a fraction of a millisecond.
-constexpr int THUMB_COLS = 16;
-constexpr int THUMB_ROWS = 9;
-constexpr int THUMB_ROWS_PER_CELL = 4;
+// Fine enough to tell apart two shots of the same kind of thing framed the same way.
+constexpr int THUMB_COLS = 32;
+constexpr int THUMB_ROWS = 18;
+constexpr int THUMB_ROWS_PER_CELL = 2;
 
 inline std::vector<float> thumbnail(const uint8_t* data, int width, int height, int64_t row_bytes, Layout layout) {
     std::vector<float> out(THUMB_COLS * THUMB_ROWS, 0.0f);
@@ -166,18 +167,34 @@ inline std::vector<float> thumbnail(const uint8_t* data, int width, int height, 
     return out;
 }
 
-// How different two thumbnails are: the average difference of their cells, 0 to 1.
+// Cells black in both frames are left out of the comparison: the bars of a letterboxed or
+// pillarboxed picture, which never change, would otherwise water down every cut (a quarter of
+// a 2.40:1 frame). Black here is up to this fraction of full scale, just above video black.
+constexpr float THUMB_BLACK = 0.09f;
+// With fewer cells than this left to compare (a black frame), there's no telling.
+constexpr size_t THUMB_MIN_CELLS = 8;
+
+// How different two thumbnails are: the average difference of their cells that aren't black
+// in both, 0 to 1.
 inline double difference(const std::vector<float>& a, const std::vector<float>& b) {
     if (a.empty() || a.size() != b.size()) return 0.0;
     double total = 0.0;
-    for (size_t i = 0; i < a.size(); ++i) total += std::abs(static_cast<double>(a[i]) - b[i]);
-    return total / static_cast<double>(a.size());
+    size_t cells = 0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (a[i] <= THUMB_BLACK && b[i] <= THUMB_BLACK) continue;
+        total += std::abs(static_cast<double>(a[i]) - b[i]);
+        ++cells;
+    }
+    return cells >= THUMB_MIN_CELLS ? total / static_cast<double>(cells) : 0.0;
 }
 
 // Finds cuts: a frame that differs from the one before by at least CUT_CHANGE, and by at least
 // CUT_JUMP times as much as that one differed from its own predecessor. The second rule keeps
 // fast motion, where every frame differs a lot from the last, from counting as a cut after cut.
-constexpr double CUT_CHANGE = 0.06;
+// The levels are the signal's own (PQ or gamma), which already follow how bright things look,
+// so a cut between two dim shots changes them less: CUT_CHANGE is low enough to catch those,
+// and film grain, flicker and slow movement stay well under it.
+constexpr double CUT_CHANGE = 0.035;
 constexpr double CUT_JUMP = 2.0;
 
 class CutDetector {

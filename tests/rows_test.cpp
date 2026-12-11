@@ -92,5 +92,30 @@ int main() {
         std::printf(" %ld%s", std::lround(r.change * 1000), r.cut ? "*" : "");
     }
     std::printf("\n");
+
+    // Night scenes in a 2.40:1 picture: black bars top and bottom that never change, and dim shots
+    // around 1 nit. First a still shot with film grain (every frame a little different), then a cut
+    // to another dim shot, lit from the other side, then that shot's grain.
+    // Prints the same as above, on a line of its own.
+    unsigned seed = 1;
+    auto grain = [&] { seed = seed * 1103515245u + 12345u; return static_cast<int>((seed >> 16) % 13) - 6; };
+    auto night = [&](bool lit_left) {
+        std::vector<uint8_t> frame(static_cast<size_t>(rb * H), 0);
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                int level = 64;  // the bars
+                if (y >= 5 && y < 35) level = ((x < W / 2) == lit_left ? 235 : 170) + grain();
+                put(frame, rb, layout, x, y, level);
+            }
+        return frame;
+    };
+    rows::CutDetector night_cuts;
+    std::printf("night");
+    for (int i = 0; i < 10; ++i) {
+        const auto f = night(i >= 5);
+        const auto r = night_cuts.add(rows::thumbnail(f.data(), W, H, rb, layout));
+        std::printf(" %ld%s", std::lround(r.change * 1000), r.cut ? "*" : "");
+    }
+    std::printf("\n");
     return 0;
 }

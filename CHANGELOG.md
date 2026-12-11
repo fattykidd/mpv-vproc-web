@@ -12,8 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - **Cuts between shots** under Live view: the capture program compares each frame with the one before as it
-  arrives, and marks a cut where the picture changes suddenly (at least 6 %, and at least twice the frame before's
-  change, so fast motion and fades don't count). Live view counts them and ticks each in a strip under the graph.
+  arrives, on a 32 × 18 grid that leaves out the black bars, and marks a cut where the picture changes suddenly
+  (at least 3.5 %, and at least twice the frame before's change, so fast motion and fades don't count; low enough
+  for cuts between dim night shots). Live view counts them and ticks each in a strip under the graph.
 - **Drops at cuts**: when the source runs a touch faster than the display (24.000 fps on a display that only offers
   23.976 Hz), the extra frame that has to go every 42 s is let go at a cut between shots, where it can't be seen,
   instead of as a stutter in the middle of a shot. The capture program learns the pace from the first few drops

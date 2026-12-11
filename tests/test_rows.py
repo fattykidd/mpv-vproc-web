@@ -26,8 +26,8 @@ def output(tmp_path_factory) -> dict[str, list[tuple[int, ...]]]:
     result = {}
     for line in filter(None, lines):
         name, *fields = line.split()
-        if name == "cuts":
-            result["cuts"] = [(int(f.rstrip("*")), f.endswith("*")) for f in fields]
+        if name in ("cuts", "night"):
+            result[name] = [(int(f.rstrip("*")), f.endswith("*")) for f in fields]
             continue
         bands, peak = fields[:fields.index("peak")], fields[-1]
         result[name] = [tuple(int(v) for v in band.split("/")) for band in bands]
@@ -61,3 +61,11 @@ def test_cuts_are_sudden_changes_not_motion_or_fades(output):
     assert cuts[0][0] == 0 and cuts[1][0] == cuts[2][0] == 0  # nothing to compare the first with; a still shot
     assert all(change >= 60 for change, _ in cuts[5:9])  # fast motion changes a lot every frame...
     assert not any(cut for _, cut in cuts[6:])  # ...but only its first frame is a cut, and a fade never is
+
+
+
+def test_cuts_between_dim_shots_in_a_letterboxed_picture(output):
+    # The bars never change and the shots are dim, so the cut is a small change in absolute
+    # terms; film grain must still never count as one.
+    night = output["night"]
+    assert [i for i, (_, cut) in enumerate(night) if cut] == [5]
