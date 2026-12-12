@@ -336,6 +336,8 @@ def create_app(
         framing = {"fill_windowbox", "reframe_shots", "enlarge_letterbox", "letterbox_cut", "letterbox_stretch"}
         if framing & live.keys():
             await processor.set_framing(config)
+        if "screen_colour" in live:
+            await processor.set_screen_colour(config.screen_colour)
         if any(attr.startswith("lipsync_") for attr in live):
             await processor.update_lipsync(config.lipsync_urls, config.lipsync_offset, config.lipsync_method)
 

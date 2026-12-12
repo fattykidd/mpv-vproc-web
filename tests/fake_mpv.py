@@ -26,7 +26,7 @@ _log_lock = threading.Lock()
 MPV_DEFAULTS = {
     "target-peak": "auto", "target-contrast": "auto", "saturation": 0, "hdr-peak-percentile": 100.0,
     "hdr-contrast-recovery": 0.3, "hdr-peak-decay-rate": 20.0, "hdr-scene-threshold-low": 1.0,
-    "hdr-scene-threshold-high": 3.0, "target-lut": "",
+    "hdr-scene-threshold-high": 3.0, "target-lut": "", "target-gamut": "auto",
 }
 
 

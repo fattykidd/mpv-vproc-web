@@ -207,6 +207,14 @@ def test_simple_controls_follow_the_screen(client):
     assert preset["presets"][preset["active"]]["hdr-contrast-recovery"] == step["hdr-contrast-recovery"]
 
 
+def test_screen_colour_space_applies_without_a_restart(client):
+    r = client.put("/api/service-settings", json={"changes": {"SCREEN_COLOUR": "bt2020-p3"}})
+    assert r.status_code == 200, r.text
+    field = {f["key"]: f for f in r.json()["fields"]}["SCREEN_COLOUR"]
+    assert field["live"] and field["running"] == "bt2020-p3"
+    assert client.put("/api/service-settings", json={"changes": {"SCREEN_COLOUR": "p3"}}).status_code == 400
+
+
 def test_game_mode(client):
     game = client.get("/api/status").json()["game"]
     assert not game["on"] and game["overrides"] == {}

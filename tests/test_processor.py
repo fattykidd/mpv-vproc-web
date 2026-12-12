@@ -605,6 +605,32 @@ def test_game_mode_lays_over_the_preset_and_restarts_for_render_ahead(tmp_path, 
     run(scenario())
 
 
+def test_screen_colour_space_lays_over_every_preset(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            preset = h.processor.store.values()
+            assert preset["target-prim"] == "bt.709"
+
+            # A projector set to BT.2020 that shows about P3: BT.2020 out, fitted into P3.
+            await h.processor.set_screen_colour("bt2020-p3")
+            assert h.entries(event="set", name="target-prim", value="bt.2020")
+            assert h.entries(event="set", name="target-gamut", value="display-p3")
+            assert h.processor.store.values() == preset  # the presets themselves are untouched
+
+            # Back to BT.709: the preset's own values again.
+            await h.processor.set_screen_colour("bt709")
+            assert h.entries(event="set", name="target-prim", value="bt.709")
+            assert h.entries(event="set", name="target-gamut", value="auto")  # mpv's default
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_live_view_samples_the_measured_scene(tmp_path, monkeypatch):
     h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
     scene = lambda: h.processor.status()["output"]["scene"]  # noqa: E731

@@ -86,6 +86,12 @@ STALL_RETRY = 10.0  # minimum time between restarts while it stays frozen
 LINK_POLL = 2.0
 LINK_GRACE = 6.0
 LINK_UNLOCKED_READINGS = 2
+# What each screen colour space puts over every preset (bt709: nothing, the presets decide).
+SCREEN_TARGETS: dict[str, dict[str, Value]] = {
+    "bt709": {},
+    "bt2020-p3": {"target-prim": "bt.2020", "target-gamut": "display-p3"},
+    "bt2020": {"target-prim": "bt.2020", "target-gamut": "auto"},
+}
 WAITING_READINGS = 5  # frames-waiting measurements kept, one per capture stats event (every 2 s)
 # Lip sync: how long a new signal plays before its delay counts as settled, and how many
 # latency readings (one per capture stats event, every 2 s) are averaged into the delay.
@@ -173,6 +179,7 @@ class Processor:
         self._overlay: str | None = None
         self._scene: dict[str, float] | None = None  # the latest measured peak and average, for Live view
         self._fill_windowbox = config.fill_windowbox
+        self._screen_colour = config.screen_colour
         self._reframe_shots = config.reframe_shots
         self._enlarge = _enlarge_limits(config)
         self._size: str | None = None  # a picture size chosen for the signal now playing, over the settings
@@ -695,8 +702,14 @@ class Processor:
                 await self._mpv.client.set("target-lut", self._mpv_value("target-lut", name))
 
     def _target_values(self) -> dict[str, Value]:
-        """The active preset's values, with game mode's changes over them while it's on."""
-        return {**self.store.values(), **self.game.overrides()}
+        """The active preset's values, with the screen's colour space over them, and game mode's
+        changes over those while it's on."""
+        return {**self.store.values(), **SCREEN_TARGETS.get(self._screen_colour, {}), **self.game.overrides()}
+
+    async def set_screen_colour(self, colour: str) -> None:
+        """The screen has been set to another colour space: every preset's output follows."""
+        self._screen_colour = colour
+        await self._apply_settings()
 
     async def _apply_settings(self) -> None:
         """Brings mpv's options in line with the active preset (and game mode)."""

@@ -305,6 +305,7 @@ The ones you're most likely to touch:
 | `VPROC_DISPLAY_MODE` | `preferred` | Mode used when refresh matching doesn't apply; `preferred` means the output size at its highest rate, or the display's own preference without `VPROC_OUTPUT_SIZE` |
 | `VPROC_SCREEN_PEAK` | `100` | Your screen's measured peak in nits: where the Simple controls' *Brightness* starts |
 | `VPROC_SCREEN_CONTRAST` | `1000` | Your screen's native contrast (`8700` for 8700:1): where the Simple controls' *Shadows* starts |
+| `VPROC_SCREEN_COLOUR` | `bt709` | The colour space your screen is set to, for every preset: `bt709`; `bt2020-p3`, set to BT.2020 but showing about P3, as most projectors do (colours beyond P3 are fitted in, not clipped); or `bt2020` |
 | `VPROC_FILL_WINDOWBOX` | `false` | Crop a picture with black bars on all four sides so it fills the screen |
 | `VPROC_REFRAME_SHOTS` | `false` | With `VPROC_FILL_WINDOWBOX`, follow the picture's shape shot by shot instead of over 15 seconds |
 | `VPROC_ENLARGE_LETTERBOX` | `false` | Make a letterboxed picture bigger by cutting a little off its sides and stretching it a little taller |

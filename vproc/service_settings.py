@@ -61,6 +61,12 @@ FIELDS: tuple[Field, ...] = (
     Field("SCREEN_CONTRAST", "screen_contrast", "Screen contrast", "Display",
           "Your screen's native contrast ratio, e.g. 8700 for 8700:1. The Simple controls' Shadows starts here.",
           kind="number", placeholder="1000", live=True),
+    Field("SCREEN_COLOUR", "screen_colour", "Screen colour space", "Display",
+          "The colour space your screen is set to, for every preset. bt709: the usual SDR one. bt2020-p3: set "
+          "to BT.2020 but showing about P3, as most projectors do; colours beyond P3 are fitted in by Gamut "
+          "mapping instead of clipped. bt2020: a screen that shows all of BT.2020. Set the screen to match.",
+          kind="choice", choices=("bt709", "bt2020-p3", "bt2020"), live=True,
+          caution="The screen has to be set to the same colour space, or colours look washed out or oversaturated."),
     Field("FILL_WINDOWBOX", "fill_windowbox", "Fill windowboxed pictures", "Display",
           "When a picture has black bars on all four sides (a widescreen film inside a 4:3 frame), crop them so "
           "it fills the screen. Letterboxed and pillarboxed pictures are left as they are.",

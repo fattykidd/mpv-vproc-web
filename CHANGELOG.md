@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Screen colour space** in System settings, for every preset: `bt709`; `bt2020-p3`, for a screen set to BT.2020
+  that shows about P3, as most projectors do, with colours beyond P3 fitted in by Gamut mapping instead of clipped
+  by the screen; or `bt2020`. A new **Display gamut** setting (`target-gamut`) does the same per preset.
 - **Cuts between shots** under Live view: the capture program compares each frame with the one before as it
   arrives, on a 32 × 18 grid that leaves out the black bars, and marks a cut where the picture changes suddenly
   (at least 3.5 %, and at least twice the frame before's change, so fast motion and fades don't count; low enough

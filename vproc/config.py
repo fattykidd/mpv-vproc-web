@@ -24,6 +24,8 @@ DEFAULT_REFRESH_MAP: dict[float, float] = {
 OFFSET_MIN, OFFSET_MAX = -1000, 1000  # ms, the lip-sync offset's range
 LLDV_PRIMARIES = ("bt2020", "p3", "bt709")
 LLDV_MODES = ("auto", "yes", "no")
+# The colour space the screen is set to: BT.709, BT.2020 that shows about P3, or all of BT.2020.
+SCREEN_COLOURS = ("bt709", "bt2020-p3", "bt2020")
 
 
 class ConfigError(ValueError):
@@ -101,6 +103,8 @@ class Config:
     # Brightness and Shadows start.
     screen_peak: float = 100.0
     screen_contrast: int = 1000
+    # The colour space the screen is set to (SCREEN_COLOURS): every preset's output follows it.
+    screen_colour: str = "bt709"
     # Crop a picture with black bars on all four sides, so it fills the screen.
     fill_windowbox: bool = False
     # Follow the picture's shape shot by shot instead of over 15 seconds (with fill_windowbox).
@@ -193,6 +197,8 @@ class Config:
             kw["screen_peak"] = _float(v, "VPROC_SCREEN_PEAK")
         if (v := get("LLDV_PRIMARIES")) is not None:
             kw["lldv_primaries"] = v.strip().lower()
+        if (v := get("SCREEN_COLOUR")) is not None:
+            kw["screen_colour"] = v.strip().lower() or "bt709"
         if (v := get("LIPSYNC_URLS")) is not None:
             kw["lipsync_urls"] = tuple(u.strip() for u in v.split(",") if u.strip())
         if (v := get("LIPSYNC_OFFSET")) is not None:
@@ -233,6 +239,8 @@ class Config:
             raise ConfigError(f"VPROC_LLDV must be one of: {', '.join(LLDV_MODES)}")
         if self.lldv_primaries not in LLDV_PRIMARIES:
             raise ConfigError(f"VPROC_LLDV_PRIMARIES must be one of: {', '.join(LLDV_PRIMARIES)}")
+        if self.screen_colour not in SCREEN_COLOURS:
+            raise ConfigError(f"VPROC_SCREEN_COLOUR must be one of: {', '.join(SCREEN_COLOURS)}")
         for url in self.lipsync_urls:
             if not url.startswith(("http://", "https://")) or "{delay_ms}" not in url:
                 raise ConfigError(f"VPROC_LIPSYNC_URLS: {url!r} must be an http(s) URL containing {{delay_ms}}")

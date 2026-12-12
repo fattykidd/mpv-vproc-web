@@ -88,6 +88,21 @@ come out over- or under-saturated:
 
 The other values in the list (`bt.601-…`, `adobe`, `apple`) are for old standards and computer workflows.
 
+### Display gamut — `target-gamut`
+
+The colours your display can really show, inside the primaries above. Many projectors offer a BT.2020 colour
+space in SDR but reach only about P3: the signal is BT.2020, the light isn't. Tell vproc so, and it fits the
+picture's colours into what the display shows, with **Gamut mapping** (`perceptual` keeps the differences between
+saturated colours), instead of leaving the display to clip them:
+- Display set to BT.2020, reaching about P3: `target-prim` = `bt.2020`, `target-gamut` = `display-p3`.
+- `auto` (the default): the display shows everything its primaries cover.
+
+The colour space is the screen's, the same whatever plays, so the simplest way is **Screen colour space** in
+System settings: `bt2020-p3` sets both of these for every preset at once (and `bt709` leaves them to each preset).
+
+Use `display-p3` rather than `dci-p3` here: it has the normal D65 white. With an SDR film the choice changes
+nothing visible, since its colours fit either way; it matters for HDR films, graded beyond BT.709.
+
 ### Display transfer — `target-trc`
 
 How your display turns signal values into brightness (its "gamma"). It shapes how dark the shadows and midtones

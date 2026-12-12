@@ -188,9 +188,16 @@ SCHEMA: tuple[Option, ...] = (
 
     # Display
     Option("target-prim", "Display primaries", "Display", "choice",
-           "Gamut the screen is calibrated to.", choices=_PRIMARIES,
+           "Gamut the screen is calibrated to. Screen colour space, in System settings, can set it for every preset.",
+           choices=_PRIMARIES,
            about=("bt.709 for a display calibrated to the HD standard. Choose dci-p3 or bt.2020 only if the "
                   "display is calibrated to that wider gamut.")),
+    Option("target-gamut", "Display gamut", "Display", "choice",
+           "Colours the screen really shows, inside its primaries; auto means all of them.", choices=_PRIMARIES,
+           about=("For a display set to take a wider signal than it can show, such as a projector in its "
+                  "BT.2020 mode that really reaches about P3: set Display primaries to bt.2020 and this to "
+                  "display-p3. Colours beyond it are then brought in by Gamut mapping, instead of clipped "
+                  "by the display. auto: the same as Display primaries.")),
     Option("target-trc", "Display transfer", "Display", "choice",
            "Gamma the screen is calibrated to (bt.1886 or gamma2.4 for projectors).", choices=_TRANSFERS,
            about=("bt.1886 suits most projectors and dark rooms; gamma2.4 is close to it; gamma2.2 or srgb suit "
