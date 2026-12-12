@@ -37,10 +37,14 @@ struct QueueDrops {
 //
 // A source a little faster than the display (24.000 fps into 23.976 Hz) gets one frame
 // further ahead every so often (every 42 s there), and that frame has to go: a stutter in
-// the middle of a shot. The extra frames pile up downstream, in the pipe and in mpv, so this
-// queue stays empty until the moment it overflows; it can't see the next one coming.
+// the middle of a shot. The extra frame shows here first: downstream (the pipe and mpv) is full,
+// so the writer is still busy with one frame when the next arrives, and each frame waits in
+// this queue a little longer than the last, from nothing up to a whole frame, when the queue
+// overflows. So a frame that has to wait says the source is ahead, and the queue lets the next
+// cut's first frame go (nobody sees a shot start one frame later). It only ever drops a frame
+// that would have waited, so the display can't run short.
 //
-// What it can see is the overflows themselves. They come at a steady rate, so once three in a
+// Where nothing waits before an overflow, it falls back on the overflows themselves. They come at a steady rate, so once three in a
 // row agree it knows how often a frame is due, and from then on it lets one go at the first
 // cut that comes once a frame is getting due (the cut's own first frame: nobody sees a shot
 // start one frame later). Dropping more often than the source gets ahead would starve the
@@ -63,10 +67,11 @@ public:
     QueueDrops push(Frame&& frame, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
         std::lock_guard<std::mutex> lock(mutex_);
         QueueDrops dropped;
-        if (frame.shot().cut && drop_due(now)) {
+        if (frame.shot().cut && now - last_drop_ >= MIN_BETWEEN_DROPS && (waiting_too_long(now) || drop_due(now))) {
             ++dropped.at_cut;
             ++early_;
             last_drop_ = now;
+            wait_ = 0.0;  // a frame less in hand: nothing waits again for a while
             return dropped;
         }
         while (queue_.size() >= depth_) {
@@ -74,17 +79,20 @@ public:
             ++dropped.full;
             overflowed(now);
         }
-        queue_.push_back(std::move(frame));
+        queue_.push_back({std::move(frame), now});
         cv_.notify_one();
         return dropped;
     }
 
-    std::optional<Frame> pop(std::chrono::milliseconds timeout) {
+    // at: when the writer takes the frame, for tests (by default, the moment it does).
+    std::optional<Frame> pop(std::chrono::milliseconds timeout, std::optional<std::chrono::steady_clock::time_point> at = {}) {
         std::unique_lock<std::mutex> lock(mutex_);
         if (!cv_.wait_for(lock, timeout, [&] { return !queue_.empty(); })) return std::nullopt;
-        Frame frame = std::move(queue_.front());
+        Entry entry = std::move(queue_.front());
         queue_.pop_front();
-        return frame;
+        const double waited = seconds((at ? *at : Clock::now()) - entry.at);
+        wait_ += WAIT_WEIGHT * (std::max(0.0, waited) - wait_);
+        return std::move(entry.frame);
     }
 
     void clear() {
@@ -99,6 +107,8 @@ public:
         source_start_ = now;
         overflowed_ = false;
         early_ = 0;
+        wait_ = 0.0;
+        period_ = key.time_scale > 0 ? static_cast<double>(key.frame_duration) / static_cast<double>(key.time_scale) : 0.0;
         if (key == key_ && rate_ > 0.0) {
             unconfirmed_ = true;
         } else {
@@ -113,6 +123,12 @@ public:
     double ahead_rate() const {
         std::lock_guard<std::mutex> lock(mutex_);
         return rate_;
+    }
+
+    // How long frames have been waiting in the queue lately, in milliseconds.
+    double waiting_ms() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return wait_ * 1000.0;
     }
 
     size_t size() const {
@@ -132,6 +148,10 @@ private:
     static constexpr double KEEP_AHEAD = 0.98;
     // Drop at a cut once this much of a frame is due: early, so there's time to find a cut.
     static constexpr double DUE = 0.15;
+    // Frames waiting this share of a frame (on average, lately) mean the source is ahead.
+    static constexpr double WAITING = 0.15;
+    // How much each frame's wait counts towards that average: about the last ten frames.
+    static constexpr double WAIT_WEIGHT = 0.1;
     // Never two drops closer than this, whatever the arithmetic says.
     static constexpr auto MIN_BETWEEN_DROPS = std::chrono::seconds(2);
     // Drops at cuts in a row before waiting for an overflow to check the rate against; fewer
@@ -145,6 +165,10 @@ private:
     // less those already dropped at cuts.
     double due(Clock::time_point now) const {
         return rate_ * KEEP_AHEAD * seconds(now - last_overflow_) - static_cast<double>(early_);
+    }
+
+    bool waiting_too_long(Clock::time_point now) const {
+        return period_ > 0.0 && now - source_start_ >= SETTLE && wait_ >= WAITING * period_;
     }
 
     bool drop_due(Clock::time_point now) {
@@ -179,7 +203,11 @@ private:
     const size_t depth_;
     mutable std::mutex mutex_;
     std::condition_variable cv_;
-    std::deque<Frame> queue_;
+    struct Entry {
+        Frame frame;
+        Clock::time_point at;  // when it arrived
+    };
+    std::deque<Entry> queue_;
 
     Clock::time_point source_start_ = Clock::now();
     bool overflowed_ = false;             // an overflow since the source settled
@@ -190,4 +218,6 @@ private:
     double rate_ = 0.0;                   // the rate in use, once enough measurements agreed
     SourceKey key_;                       // the format the rate was learned on
     bool unconfirmed_ = false;            // carried over from the last segment, not yet checked
+    double wait_ = 0.0;                   // seconds frames have waited lately, averaged
+    double period_ = 0.0;                 // seconds a source frame lasts
 };

@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
     auto at = [&](double t) {
         return start + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(t));
     };
-    const SourceKey key{3840, 2160, 1000, 24000};  // the format stays the same throughout
+    const SourceKey key{3840, 2160, 1001, 24000};  // the format stays the same throughout
     queue.new_source(key, at(0));
 
     std::deque<TestFrame> downstream;
@@ -79,9 +79,9 @@ int main(int argc, char** argv) {
     double next_refresh = STARTUP + 0.5 / display_hz;
     double next_hiccup = hiccup_every > 0 ? hiccup_gap(random) : 1e18;
 
-    auto hand_on = [&] {
+    auto hand_on = [&](double t) {
         while (downstream.size() < DOWNSTREAM)
-            if (auto f = queue.pop(std::chrono::milliseconds(0))) downstream.push_back(std::move(*f));
+            if (auto f = queue.pop(std::chrono::milliseconds(0), at(t))) downstream.push_back(std::move(*f));
             else break;
     };
     for (;;) {
@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
             if (settled) full += d.full, at_cut += d.at_cut;
             ++next_frame;
             t_next += 1.0 / source_fps;
-            hand_on();
+            hand_on(t_frame);
         } else {
             if (next_refresh >= next_hiccup) {
                 next_hiccup += hiccup_gap(random);  // the renderer misses this refresh
@@ -123,8 +123,8 @@ int main(int argc, char** argv) {
             } else if (next_refresh >= segment_start + SETTLED) {
                 ++repeats;
             }
+            hand_on(next_refresh);
             next_refresh += 1.0 / display_hz;
-            hand_on();
         }
     }
     // A frame missing from what was shown is a drop; it's unseen when it starts a shot.

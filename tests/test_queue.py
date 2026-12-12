@@ -45,55 +45,56 @@ def test_a_fast_source_without_cuts_stutters_mid_shot(play):
 
 
 @pytest.mark.parametrize("mean_shot", [6, 12])
-def test_cuts_take_most_drops_out_of_the_shots(play, mean_shot):
+def test_cuts_take_the_drops_out_of_the_shots(play, mean_shot):
+    # Frames start waiting in the queue well before it overflows, so a cut is found in time.
     result = play(24, 23.976, mean_shot)
-    assert result["at_cuts"] >= 70
-    assert result["mid_shot"] <= 15  # learning the rate, then one now and then to keep it honest
+    assert result["at_cuts"] >= 80
+    assert result["mid_shot"] <= 3
     assert result["repeats"] == 0
 
 
 def test_long_shots_still_help(play):
     result = play(24, 23.976, 30)
-    assert result["at_cuts"] >= 35 and result["repeats"] == 0
+    assert result["at_cuts"] >= 60 and result["mid_shot"] <= 25 and result["repeats"] == 0
 
 
 def test_works_at_sixty(play):
     result = play(60, 59.94, 6)  # one too many every 17 s
-    assert result["at_cuts"] >= 150 and result["mid_shot"] <= 50 and result["repeats"] == 0
+    assert result["at_cuts"] >= 200 and result["mid_shot"] <= 10 and result["repeats"] == 0
 
 
-def test_a_matched_source_never_drops(play):
-    assert play(23.976, 23.976, 6) == {"overflows": 0, "at_cuts": 0, "mid_shot": 0, "repeats": 0}
+def test_a_matched_source_hardly_drops(play):
+    # At most a frame left over from the output starting up, let go at a cut.
+    result = play(23.976, 23.976, 6)
+    assert result["at_cuts"] <= 2
+    assert result["overflows"] == result["mid_shot"] == result["repeats"] == 0
 
 
 def test_a_slower_source_is_left_alone(play):
     # Repeats, which dropping can't help: the queue must not make them worse.
     result = play(23.976, 24, 6)
-    assert result["at_cuts"] == 0 and result["overflows"] == 0
+    assert result["at_cuts"] <= 2 and result["overflows"] == 0
 
 
 @pytest.mark.parametrize("hiccup_every", [30, 97])
-def test_random_hiccups_are_not_mistaken_for_a_fast_source(play, hiccup_every):
-    # The renderer missing a refresh now and then overflows the queue at random: no steady
-    # rate, so nothing is dropped early.
+def test_hiccups_are_dropped_at_cuts_too(play, hiccup_every):
+    # The renderer missing a refresh leaves a frame too many in hand, just as a fast source does:
+    # it goes at the next cut, and the display never runs short.
     result = play(23.976, 23.976, 6, hiccup_every)
-    assert result["at_cuts"] == 0 and result["repeats"] == 0
+    assert result["mid_shot"] <= 5 and result["repeats"] == 0
 
 
 @pytest.mark.parametrize("hiccup_every", [97, 300])
 def test_hiccups_on_a_fast_source_never_starve_the_display(play, hiccup_every):
-    # Hiccups make some measured rates too fast; dropping at that rate would leave the display
-    # with nothing to show.
     result = play(24, 23.976, 6, hiccup_every)
     assert result["repeats"] == 0
-    assert result["at_cuts"] >= 70
+    assert result["at_cuts"] >= 80 and result["mid_shot"] <= 3
 
 
-def test_the_next_film_starts_from_the_rate_already_learned(play):
-    # A new film every 10 minutes, same player and format: only the first has to learn the pace.
-    # Without carrying it over, each film costs three or four more mid-shot drops (24 an hour).
+def test_each_film_hides_drops_from_the_start(play):
+    # A new film every 10 minutes: nothing to learn first, so none of them starts with a stutter.
     result = play(24, 23.976, 6, segment_every=600)
-    assert result["mid_shot"] <= 16 and result["repeats"] == 0
+    assert result["mid_shot"] <= 3 and result["repeats"] == 0
 
 
 @pytest.mark.parametrize("later_fps", [24.012, 23.976, 23.988])

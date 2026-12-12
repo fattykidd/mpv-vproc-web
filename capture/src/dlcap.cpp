@@ -595,6 +595,8 @@ public:
                  .integer("dropped_at_cut", static_cast<int64_t>(stats_.dropped_at_cut))
                  // Frames per second the source runs ahead of the display, once learned (else null).
                  .num("ahead_rate", queue_.ahead_rate() > 0 ? queue_.ahead_rate() : NAN)
+                 // How long frames have waited in the queue lately: above nothing, the source is ahead.
+                 .num("queue_wait_ms", queue_.waiting_ms())
                  .integer("dropped_stale", static_cast<int64_t>(stats_.dropped_stale))
                  .integer("dropped_no_reader", static_cast<int64_t>(stats_.dropped_no_reader))
                  .integer("missed", static_cast<int64_t>(stats_.missed))

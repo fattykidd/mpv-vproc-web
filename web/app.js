@@ -53,7 +53,7 @@ const STATUS_TIPS = {
   "Frames": "Frames handed to the renderer, out of everything the card captured.",
   "Skipped": "Frames skipped during playback because the renderer fell behind. Each one is a visible stutter.",
   "Skipped at start": "Frames that arrived while the output was still starting up. Expected, and never seen.",
-  "Dropped at cuts": "The source sends frames a little faster than the display shows them, so now and then one has to go. Once capture has seen how often, it lets the frame go at a cut between shots, where nobody can see it, instead of in the middle of a shot. Learning takes the first three or four of those drops.",
+  "Dropped at cuts": "The source sends frames a little faster than the display shows them, so now and then one has to go. Capture sees it coming, as frames start waiting for the display to make room, and lets one go at the next cut between shots, where nobody can see it, instead of in the middle of a shot.",
   "Missed by card": "Frames the source sent that the card never delivered. Each one is a visible stutter.",
   "Source clock": "How far the source's real frame rate is from its nominal rate, in parts per million, "
     + "measured against the server's clock. Shown after a minute of playback.",

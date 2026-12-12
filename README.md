@@ -191,13 +191,13 @@ about a second of black.
 
 When the display's rate is a touch slower than the source's (a 24.000 fps source on a display that only offers
 23.976 Hz, or 60 on 59.94), one frame too many arrives every 42 s (or every 17 s at 60) and has to go. The
-capture program times these: once three in a row come at the same pace, it lets each extra frame go at a cut
-between shots, where nobody can see it, instead of in the middle of a shot. It errs on the side of dropping too
-few, since dropping too many would make the display repeat frames instead, so one still lands mid-shot every
-several minutes, and in a single shot longer than the gap between drops. The next film in the same format starts
-from the pace already learned, so after the first only one drop at its start lands mid-shot, not four. The Capture panel counts these as
-**Dropped at cuts**, apart from **Skipped**, with how often one is due once it has learned that. A source slower
-than the display (repeats, not drops) isn't helped.
+capture program sees it coming: for some seconds before, the display has no room for the next frame yet, so each
+frame waits a little longer in the capture queue than the last. Once frames wait, it lets the next cut's first
+frame go, where nobody can see it, instead of one in the middle of a shot. It only ever drops a frame that would
+have waited, so the display never runs short and repeats one. A drop still lands mid-shot in a single shot longer
+than the gap between drops (or the time frames wait before it). Where frames never wait first, it falls back on
+the pace of the drops, learned from the first few. The Capture panel counts these as **Dropped at cuts**, apart
+from **Skipped**. A source slower than the display (repeats, not drops) isn't helped.
 
 **Inputs.** 8-, 10- and 12-bit YCbCr 4:2:2 and RGB 4:4:4 are supported, progressive and interlaced (bwdif
 deinterlacing). With a card that has several inputs, such as the Quad HDMI Recorder, pick the
