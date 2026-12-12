@@ -26,6 +26,7 @@ LIPSYNC_DOWN = "lipsync_offset_down"
 GAME_MODE = "game_mode"
 PATTERN = "test_pattern"
 PICTURE_SIZE = "picture_size"
+MENU = "osd_menu"
 
 PATTERN_OFF = "Off"
 
@@ -48,7 +49,48 @@ NAMES: dict[str, str] = {
     GAME_MODE: "Game mode",
     PATTERN: "Test pattern",
     PICTURE_SIZE: "Picture size",
+    MENU: "Picture menu",
 }
+
+# The on-screen menu's keys: the remote's simple commands, and the key vproc's API takes for each.
+MENU_KEYS: dict[str, str] = {
+    "MENU": "menu", "UP": "up", "DOWN": "down", "LEFT": "left", "RIGHT": "right", "OK": "ok", "BACK": "back",
+}
+
+
+def menu_page() -> dict[str, Any]:
+    """The menu's page on the remote's screen: Menu at the top, arrows round OK, Back under."""
+    def item(kind: str, x: int, y: int, command: str, w: int = 1, text: str = "", icon: str = "") -> dict[str, Any]:
+        found: dict[str, Any] = {"type": kind, "location": {"x": x, "y": y}, "size": {"width": w, "height": 1},
+                                 "command": {"cmd_id": command}}
+        if text:
+            found["text"] = text
+        if icon:
+            found["icon"] = icon
+        return found
+
+    return {
+        "page_id": "picture_menu",
+        "name": "Picture menu",
+        "grid": {"width": 4, "height": 6},
+        "items": [
+            item("text", 0, 0, "MENU", w=4, text="Picture menu"),
+            item("icon", 1, 2, "UP", w=2, icon="uc:up-arrow-bold"),
+            item("icon", 0, 3, "LEFT", icon="uc:left-arrow"),
+            item("text", 1, 3, "OK", w=2, text="OK"),
+            item("icon", 3, 3, "RIGHT", icon="uc:right-arrow"),
+            item("icon", 1, 4, "DOWN", w=2, icon="uc:down-arrow-bold"),
+            item("text", 0, 5, "BACK", w=4, text="Back"),
+        ],
+    }
+
+
+def menu_buttons() -> list[dict[str, Any]]:
+    """The physical buttons, for an activity that gives them to the menu."""
+    pairs = {"MENU": "MENU", "DPAD_UP": "UP", "DPAD_DOWN": "DOWN", "DPAD_LEFT": "LEFT", "DPAD_RIGHT": "RIGHT",
+             "DPAD_MIDDLE": "OK", "BACK": "BACK"}
+    return [{"button": button, "short_press": {"cmd_id": "send_cmd", "params": {"command": command}}}
+            for button, command in pairs.items()]
 
 # Attribute keys and state values, as the Integration API spells them.
 STATE, VALUE, OPTIONS, CURRENT_OPTION = "state", "value", "options", "current_option"
@@ -170,6 +212,7 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
             GAME_MODE: {STATE: UNAVAILABLE},
             PATTERN: {STATE: UNAVAILABLE},
             PICTURE_SIZE: {STATE: UNAVAILABLE},
+            MENU: {STATE: UNAVAILABLE},
         }
     presets = status.get("presets") or {}
     size = status.get("size") or {}
@@ -193,6 +236,7 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
         GAME_MODE: {STATE: ON if (status.get("game") or {}).get("on") else OFF},
         PATTERN: {STATE: ON, OPTIONS: [PATTERN_OFF, *pattern_labels(status)], CURRENT_OPTION: current_pattern(status)},
         PICTURE_SIZE: {STATE: ON, OPTIONS: list(size.get("options") or []), CURRENT_OPTION: size.get("current", "")},
+        MENU: {STATE: ON},
     }
 
 

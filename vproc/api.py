@@ -68,6 +68,10 @@ class SetupDone(Strict):
     done: bool
 
 
+class MenuKey(Strict):
+    key: str = Field(min_length=1, max_length=10)
+
+
 class OsdMessage(Strict):
     message: str = Field(min_length=1, max_length=200)
     duration_ms: int = Field(default=3000, ge=100, le=60000)
@@ -299,6 +303,15 @@ def create_app(
         await processor.show_message(body.message, body.duration_ms)
         return {"shown": body.message}
 
+    @app.post("/api/menu", dependencies=api)
+    async def menu_key(body: MenuKey) -> dict[str, Any]:
+        """A key for the on-screen menu: menu opens or closes it, up and down choose, left and right change."""
+        try:
+            await processor.menu_key(body.key)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return {"open": processor.osd_menu.open}
+
     @app.post("/api/stats-overlay", dependencies=api)
     async def stats_overlay(body: StatsToggle) -> dict[str, Any]:
         await processor.toggle_stats(body.page)
@@ -397,6 +410,8 @@ def create_app(
         framing = {"fill_windowbox", "reframe_shots", "enlarge_letterbox", "letterbox_cut", "letterbox_stretch"}
         if framing & live.keys():
             await processor.set_framing(config)
+        if {"screen_peak", "screen_contrast"} & live.keys():
+            processor.screen = (config.screen_peak, config.screen_contrast)
         if "screen_colour" in live:
             await processor.set_screen_colour(config.screen_colour)
         if {"hyperion_host", "osd_volume", "osd_audio", "osd_video"} & live.keys():

@@ -11,6 +11,7 @@ contrast, from System settings), so 0 always means "as the screen really is".
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -111,3 +112,30 @@ def controls(screen_peak: float, screen_contrast: int) -> list[Control]:
         for step in control.steps:
             validate_values(step)
     return found
+
+
+def position(control: Control, values: dict[str, Value], defaults: dict[str, Any]) -> tuple[int, bool]:
+    """Where a control stands for these values: (step index, exact). The step they match exactly,
+    or else the nearest one by the first setting the control moves (as the web page judges it)."""
+
+    def current(name: str) -> Any:
+        return values.get(name, defaults.get(name))
+
+    def same(a: Any, b: Any) -> bool:
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+            return abs(a - b) <= max(1e-6, abs(b) * 1e-4)
+        return a == b
+
+    for index, step in enumerate(control.steps):
+        if all(same(current(k), v) for k, v in step.items()):
+            return index, True
+    key = next(iter(control.steps[0]))
+    value = current(key)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return control.zero, False  # mpv decides ("auto"), or not known yet
+    numbers = [float(step[key]) for step in control.steps]  # type: ignore[arg-type]
+    if all(n > 0 for n in numbers) and value > 0:
+        distances = [abs(math.log(n) - math.log(value)) for n in numbers]
+    else:
+        distances = [abs(n - value) for n in numbers]
+    return distances.index(min(distances)), False

@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   vproc only listens to the Hyperion, so changes made from the remote, the app or the front panel all show. Each
   can be switched off; the Output panel says whether the Hyperion is being heard. On a scope film they sit in the
   black bars, off the picture; where a bar is too thin, just inside the picture.
+- **Picture menu** on screen, from the Unfolded Circle Remote: a new *Picture menu* entity brings a page to the
+  remote's screen with Menu, arrows, OK and Back. The menu shows the picture preset, the Simple controls
+  (Brightness, Highlights, Shadows, Punch, Colour, Adaptation) and the picture size; the arrows choose a row and
+  change it at once, saved to the active preset as in the web page. It sits at the left of the picture in the
+  On-screen info style and closes after 20 seconds without a key. `POST /api/menu` takes its keys.
 
 ## [0.5.0] - 2026-12-11
 

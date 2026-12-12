@@ -224,6 +224,13 @@ def test_on_screen_info_applies_without_a_restart(client):
     assert status["hyperion"] is None  # no Hyperion set
 
 
+def test_menu_keys(client):
+    assert client.post("/api/menu", json={"key": "menu"}).json() == {"open": True}
+    assert client.post("/api/menu", json={"key": "down"}).status_code == 200
+    assert client.post("/api/menu", json={"key": "jump"}).status_code == 400
+    assert client.post("/api/menu", json={"key": "back"}).json() == {"open": False}
+
+
 def test_recorder(client):
     assert client.get("/api/recorder").json()["frames"] == 0
     assert client.post("/api/recorder/replay", json={}).status_code == 409  # nothing recorded

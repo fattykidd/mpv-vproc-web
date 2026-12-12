@@ -1082,3 +1082,25 @@ def test_picture_on_screen_follows_the_bars_and_the_placement(tmp_path, monkeypa
     p._placement = (1.0, 2160 / 1608, 0.0)  # enlarged to fill the screen's height
     left, top, right, bottom = p._picture_on_screen()
     assert abs(top) < 1e-6 and abs(bottom - 1) < 1e-6
+
+
+def test_menu_changes_the_active_preset_from_the_remote(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+    menus = lambda: [e for e in h.entries(event="overlay") if "Picture preset" in e.get("data", "")]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            names = list(h.processor.store.state.presets)
+            before = h.processor.store.state.active
+            await h.processor.menu_key("menu")
+            await h.until(menus, what="the menu")
+            await h.processor.menu_key("right" if before != names[-1] else "left")
+            assert h.processor.store.state.active != before
+            await h.processor.menu_key("back")
+            assert not h.processor.osd_menu.open
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

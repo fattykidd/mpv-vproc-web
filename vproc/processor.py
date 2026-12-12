@@ -39,6 +39,9 @@ from .recorder import PEAK_SETTINGS, Recorder
 from .highlights import HighlightWatch
 from .hyperion import HyperionWatch
 from .osd_info import OsdInfo
+from .osd_menu import OsdMenu
+from .simple import Control
+from .simple import controls as simple_controls
 from .live import pq_to_nits, scene_sample
 from .patterns import BY_NAME as PATTERNS_BY_NAME
 from .patterns import LOAD_OPTIONS as PATTERN_OPTIONS
@@ -160,6 +163,8 @@ class Processor:
                                 area=self._picture_on_screen)
         self.hyperion = HyperionWatch(config.hyperion_host, self.osd_info)
         self._video_shown: str | None = None  # the signal On-screen info last showed
+        self.osd_menu = OsdMenu(_MenuBackend(self), self._send_overlay, area=self._picture_on_screen)
+        self.screen = (config.screen_peak, config.screen_contrast)  # for the Simple controls; kept live by the API
         self.inputs = InputChoice(config.data_dir / "input.json", config.device)
         self.game = GameMode(config.data_dir / "game.json")
         self.luts = LutStore(config.data_dir / "luts")
@@ -919,6 +924,10 @@ class Processor:
                 await self._mpv.client.command_named(
                     "osd-overlay", id=overlay, format="ass-events", data=ass, res_x=0, res_y=720)
 
+    async def menu_key(self, key: str) -> None:
+        """A key for the on-screen menu, from the remote: menu, up, down, left, right, ok or back."""
+        await self.osd_menu.key(key)
+
     async def set_on_screen_info(self, host: str, volume: bool, audio: bool, video: bool) -> None:
         """Takes new On-screen info settings: what to show, and the Hyperion to follow."""
         self.osd_info.configure(volume, audio, video)
@@ -1520,3 +1529,36 @@ def _clock(seconds: float) -> str:
     total = int(seconds)
     hours, rest = divmod(total, 3600)
     return f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else f"{rest // 60}:{rest % 60:02d}"
+
+
+class _MenuBackend:
+    """What the on-screen menu reads and changes, from the processor."""
+
+    def __init__(self, processor: Processor):
+        self._p = processor
+
+    def presets(self) -> tuple[list[str], str]:
+        state = self._p.store.state
+        return list(state.presets), state.active
+
+    def controls(self) -> list[Control]:
+        return simple_controls(*self._p.screen)
+
+    def values(self) -> dict[str, Value]:
+        return self._p.store.values()
+
+    def defaults(self) -> dict[str, Any]:
+        names = {name for control in self.controls() for step in control.steps for name in step}
+        return self._p.option_defaults(names)
+
+    def sizes(self) -> tuple[list[str], str]:
+        return list(SIZES), self._p._current_size()
+
+    async def activate_preset(self, name: str) -> None:
+        await self._p.activate_preset(name)
+
+    async def update_settings(self, values: dict[str, Value]) -> None:
+        await self._p.update_settings(values)
+
+    async def set_size(self, name: str) -> None:
+        await self._p.set_size(name)

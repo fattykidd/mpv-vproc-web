@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import ucapi
-from ucapi import button, select, sensor, switch
+from ucapi import button, remote, select, sensor, switch
 
 from . import entities as e
 from .bridge import VprocBridge, VprocError
@@ -97,6 +97,9 @@ class Driver:
                          device_class=sensor.DeviceClasses.CUSTOM),
             ucapi.Button(e.LIPSYNC_UP, e.NAMES[e.LIPSYNC_UP], cmd_handler=self._on_button),
             ucapi.Button(e.LIPSYNC_DOWN, e.NAMES[e.LIPSYNC_DOWN], cmd_handler=self._on_button),
+            ucapi.Remote(e.MENU, e.NAMES[e.MENU], [remote.Features.SEND_CMD], initial[e.MENU],
+                         simple_commands=list(e.MENU_KEYS), button_mapping=e.menu_buttons(),
+                         ui_pages=[e.menu_page()], cmd_handler=self._on_menu),
             ucapi.Select(e.CAPTURE_INPUT, e.NAMES[e.CAPTURE_INPUT],
                          {**initial[e.CAPTURE_INPUT], e.OPTIONS: [], e.CURRENT_OPTION: ""},
                          cmd_handler=self._on_capture_input),
@@ -179,6 +182,26 @@ class Driver:
         if not name or name not in options:
             return ucapi.StatusCodes.BAD_REQUEST
         return await self._send("PUT", "/api/picture-size", {"size": name})
+
+    async def _on_menu(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
+        """A key for the on-screen menu, from the menu's page, a mapped button or an activity."""
+        params = params or {}
+        if cmd_id in (remote.Commands.ON, remote.Commands.OFF, remote.Commands.TOGGLE):
+            return ucapi.StatusCodes.OK  # an activity starting or ending: nothing to switch
+        if cmd_id == remote.Commands.SEND_CMD:
+            commands = [params.get("command")]
+        elif cmd_id == remote.Commands.SEND_CMD_SEQUENCE:
+            commands = list(params.get("sequence") or [])
+        else:
+            commands = [cmd_id]  # a page's item names its command directly
+        keys = [e.MENU_KEYS.get(str(c).upper()) for c in commands]
+        if not keys or None in keys:
+            return ucapi.StatusCodes.BAD_REQUEST
+        for key in keys:
+            result = await self._send("POST", "/api/menu", {"key": key})
+            if result != ucapi.StatusCodes.OK:
+                return result
+        return ucapi.StatusCodes.OK
 
     def _switch_target(self, entity_id: str, cmd_id: str) -> bool | None:
         """The state an on/off/toggle command asks for, or None for any other command."""

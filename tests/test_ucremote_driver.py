@@ -170,9 +170,13 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             by_id = {x["entity_id"]: x for x in available}
             assert set(by_id) == {e.PRESET, e.INPUT, e.OUTPUT, e.AUTO_SWITCH, e.SHOW_INFO, e.STATS, e.RESTART_OUTPUT,
                                   e.CAPTURE_INPUT, e.DROPPED, e.LATENCY, e.LIPSYNC, e.LIPSYNC_UP, e.LIPSYNC_DOWN,
-                                  e.GAME_MODE, e.PATTERN, e.PICTURE_SIZE}
+                                  e.GAME_MODE, e.PATTERN, e.PICTURE_SIZE, e.MENU}
             assert by_id[e.CAPTURE_INPUT]["entity_type"] == "select"
             assert by_id[e.PRESET]["entity_type"] == "select"
+            menu = by_id[e.MENU]
+            assert menu["entity_type"] == "remote"
+            assert set(menu["options"]["simple_commands"]) == {"MENU", "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK"}
+            assert menu["options"]["user_interface"]["pages"][0]["page_id"] == "picture_menu"
 
             await remote.request("subscribe_events", {"entity_ids": list(by_id)})
             states = (await remote.request("get_entity_states"))["msg_data"]
@@ -243,6 +247,22 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             assert fake.calls[-1][:2] == ("POST", "/api/stats-overlay")
             await remote.request("entity_command", {"entity_id": e.RESTART_OUTPUT, "cmd_id": "push"})
             assert fake.calls[-1][:2] == ("POST", "/api/restart/output")
+
+            # The picture menu: keys from its page (named directly), a mapped button, or a sequence.
+            await remote.request("entity_command", {"entity_id": e.MENU, "cmd_id": "MENU"})
+            assert fake.calls[-1] == ("POST", "/api/menu", {"key": "menu"})
+            await remote.request("entity_command", {"entity_id": e.MENU, "cmd_id": "send_cmd",
+                                                    "params": {"command": "RIGHT"}})
+            assert fake.calls[-1] == ("POST", "/api/menu", {"key": "right"})
+            await remote.request("entity_command", {"entity_id": e.MENU, "cmd_id": "send_cmd_sequence",
+                                                    "params": {"sequence": ["DOWN", "DOWN"]}})
+            assert fake.calls[-2:] == [("POST", "/api/menu", {"key": "down"})] * 2
+            calls = len(fake.calls)
+            assert (await remote.request("entity_command", {"entity_id": e.MENU, "cmd_id": "on"}))["code"] == 200
+            assert len(fake.calls) == calls  # an activity starting: nothing to send
+            bad = await remote.request("entity_command", {"entity_id": e.MENU, "cmd_id": "send_cmd",
+                                                          "params": {"command": "JUMP"}})
+            assert bad["code"] == 400
 
             # The lip-sync buttons step the offset, then show the new value on screen.
             await remote.request("entity_command", {"entity_id": e.LIPSYNC_UP, "cmd_id": "push"})
