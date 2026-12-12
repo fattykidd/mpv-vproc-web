@@ -197,11 +197,39 @@ inline double difference(const std::vector<float>& a, const std::vector<float>& 
 constexpr double CUT_CHANGE = 0.035;
 constexpr double CUT_JUMP = 2.0;
 
+// How bright a frame is on average, as HDR tone mapping measures it for spotting scene changes:
+// leaving out what's black (below 1 % of the PQ scale, such as letterbox bars), the average signal
+// level of the rest (0 to 1 on the PQ scale), and how much of the frame that rest is (0 to 1).
+// Taken from the thumbnail, so it costs nothing more.
+constexpr double LEVEL_BLACK = 0.01;
+
+struct Level {
+    double average = 0.0;
+    double lit = 0.0;
+};
+
+inline Level frame_level(const std::vector<float>& thumb, Layout layout) {
+    // Limited-range YCbCr runs from 64 to 940; RGB uses the full range.
+    const bool limited = layout == Layout::V210 || layout == Layout::UYVY8;
+    const double black = limited ? 64.0 / 1023 : 0.0, span = limited ? 876.0 / 1023 : 1.0;
+    double total = 0.0;
+    size_t lit = 0;
+    for (const float cell : thumb) {
+        const double v = std::min(1.0, std::max(0.0, (cell - black) / span));
+        if (v < LEVEL_BLACK) continue;
+        total += v;
+        ++lit;
+    }
+    if (!lit) return {};
+    return {total / static_cast<double>(lit), static_cast<double>(lit) / static_cast<double>(thumb.size())};
+}
+
 class CutDetector {
 public:
     struct Result {
         double change = 0.0;  // how much this frame differs from the last
         bool cut = false;     // it starts a new shot
+        Level level;          // the frame's average brightness (filled in by the caller)
     };
 
     Result add(std::vector<float> thumb) {

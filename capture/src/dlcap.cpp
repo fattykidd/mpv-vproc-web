@@ -823,8 +823,12 @@ private:
         }
         FrameBytes bytes(f);
         if (!bytes.data()) return {};
-        return cuts_.add(rows::thumbnail(bytes.data(), static_cast<int>(f->GetWidth()),
-                                         static_cast<int>(f->GetHeight()), f->GetRowBytes(), layout));
+        std::vector<float> thumb = rows::thumbnail(bytes.data(), static_cast<int>(f->GetWidth()),
+                                                   static_cast<int>(f->GetHeight()), f->GetRowBytes(), layout);
+        const rows::Level level = rows::frame_level(thumb, layout);
+        rows::CutDetector::Result shot = cuts_.add(std::move(thumb));
+        shot.level = level;
+        return shot;
     }
 
     // Measures the frame just written (see rows.hpp): every frame's peak and how much it changed
@@ -847,6 +851,10 @@ private:
                       .raw("top", top + "]")
                       .integer("change", std::lround(shot.change * 1000))  // from the frame before, per thousand
                       .boolean("cut", shot.cut)
+                      // Average level of what isn't black, per ten thousand of the PQ scale, and how
+                      // much of the frame that is, per thousand: what tone mapping spots scene changes by.
+                      .integer("avg", std::lround(shot.level.average * 10000))
+                      .integer("lit", std::lround(shot.level.lit * 1000))
                       .text();
 
         if (now < next_rows_) return;

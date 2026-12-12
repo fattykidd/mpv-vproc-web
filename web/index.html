@@ -62,6 +62,26 @@ started."></p>
       <p class="hint" id="live-hint">What the tone mapping measures, frame by frame: each scene's peak (what it
         maps against) and average, over the last minute, with your display's peak and the source's brightest pixel
         for comparison. It needs an HDR source and <i>Dynamic peak detection</i> on.</p>
+
+      <div class="recorder" id="recorder">
+        <div class="live-head">
+          <div class="panel-label">Recorder</div>
+          <div class="recorder-buttons">
+            <button type="button" class="ghost small" id="recorder-record">Record</button>
+            <button type="button" class="ghost small" id="recorder-replay" disabled>Replay</button>
+            <button type="button" class="ghost small" id="recorder-download" disabled>Download</button>
+            <button type="button" class="ghost small" id="recorder-load">Load…</button>
+            <input type="file" id="recorder-file" accept=".json,application/json" hidden>
+          </div>
+        </div>
+        <p class="hint" id="recorder-status"></p>
+        <canvas id="recorder-graph" height="196" hidden
+                aria-label="The recording replayed: each frame's peak, the curve's peak as recorded and as replayed"></canvas>
+        <p class="live-clips" id="recorder-result" hidden
+           title="Replay runs the recorded frames through a model of the tone mapping's peak detection. The model
+first replays the recording with its own settings and is compared with what mpv really did: the closer, the more a
+replay with other settings can be trusted."></p>
+      </div>
     </section>
 
     <section class="panel errors" id="errors" hidden>

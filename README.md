@@ -178,6 +178,14 @@ one before, on a 32 × 18 grid that leaves out the black bars: a cut is a sudden
 least twice the change the frame before had, so fast motion and fades don't count. That's low enough for a cut
 between two dim night shots, and well above film grain. Each cut is a short tick in the strip under the graph.
 
+**Recorder.** Under Live view, *Record* keeps up to five minutes of an HDR film's measurements, frame by frame:
+each frame's peak, average and cuts, with the peak the tone curve used for it and the settings that made it. Change
+*Peak decay rate*, the *Scene thresholds* or *Peak percentile*, then *Replay* to see on the same frames what the
+curve would have done, and how often highlights would have gone over it. Replay runs a model of the tone mapping's
+peak detection; it first replays the recording with its own settings and says how closely that follows what mpv
+really did, so you know how far to trust it. *Download* saves a recording (attach it to a bug report) and *Load…*
+replays one.
+
 Set the display's own gamma to match. With the default *Display transfer* of `bt.1886`, set the projector or
 TV to gamma **2.4**. Many picture modes ship with gamma correction **off**, which leaves the panel's native
 response (often nearer 2.2): faces and mid-tones then look too bright and flat.
@@ -268,6 +276,9 @@ set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 | POST | `/api/frame-grab` | `{"kind": "display"}` saves the picture as shown (`"source"`: as captured) and returns its name |
 | GET | `/api/frame-grabs` / `/api/frame-grabs/{name}` | List the saved grabs / download one as PNG |
 | GET | `/api/diagnostics` | A zip of the status, settings, versions and recent log, for bug reports |
+| GET / PUT | `/api/recorder` | The recorder's state / `{"recording": true}` starts recording the HDR film playing, `false` stops |
+| POST | `/api/recorder/replay` | Replays the recording with the current peak detection settings, or `{"settings": {...}}` |
+| GET / PUT | `/api/recorder/download` / `/api/recorder/recording` | Download the recording as JSON / load one to replay |
 | POST | `/api/lipsync/offset` | `{"step_ms": 10}` moves the lip-sync offset (−100 to 100 per call), saves it and sends the new audio delay |
 | GET | `/api/service-settings` | The settings the web page can change, where each value comes from, and whether a restart is pending |
 | PUT | `/api/service-settings` | `{"changes": {"LLDV": "yes", "OUTPUT_SIZE": null}}` saves values (as `.env` would hold them; `null` returns to `.env`); invalid values are refused |

@@ -291,6 +291,82 @@ function renderLive(s) {
   drawLive($("#live-graph"), state.live, now, displayPeak, sourcePeak);
   renderClips($("#live-clips"), o.highlights);
   renderCuts($("#live-cuts"), o.cuts);
+  renderRecorder(o.recorder, Boolean(o.highlights));
+}
+
+// ------------------------------------------------------------------ recorder
+
+const PEAK_NAMES = {
+  "hdr-peak-decay-rate": "Peak decay rate", "hdr-scene-threshold-low": "Scene threshold low",
+  "hdr-scene-threshold-high": "Scene threshold high", "hdr-peak-percentile": "Peak percentile",
+};
+
+function renderRecorder(r, hdr) {
+  if (!r) return;
+  const record = $("#recorder-record");
+  record.textContent = r.recording ? "Stop" : "Record";
+  record.disabled = !r.recording && !hdr;
+  $("#recorder-replay").disabled = r.recording || !r.frames;
+  $("#recorder-download").disabled = r.recording || !r.frames;
+  $("#recorder-load").disabled = r.recording;
+  const ended = { full: "it reached five minutes", "the signal changed": "the signal changed", loaded: "" }[r.ended];
+  $("#recorder-status").textContent = r.recording
+    ? `Recording: ${clock(r.seconds)} of ${clock(r.most_seconds)}. Stop it when you have the scenes you want.`
+    : r.frames
+      ? `${r.ended === "loaded" ? "Loaded" : "Recorded"} ${clock(r.seconds)} (${r.frames.toLocaleString()} frames)`
+        + `${ended ? `, stopped as ${ended}` : ""}. Change ${Object.values(PEAK_NAMES).join(", ")} under Tone `
+        + "mapping, then Replay to see what they'd have done with the same frames."
+      : "Records up to five minutes of an HDR film's measurements, frame by frame, to try the tone mapping's "
+        + `peak detection settings on the same frames.${hdr ? "" : " Start an HDR film to record."}`;
+}
+
+function renderReplay(data) {
+  const canvas = $("#recorder-graph");
+  canvas.hidden = false;
+  drawSeries(canvas, data.series, 0, data.seconds, ["0:00", clock(data.seconds)],
+    [[data.display_peak || null, "--ok", "Display peak"]],
+    [["frame", "--warn", 1], ["recorded", "--muted", 1.5], ["replayed", "--accent", 2]]);
+  const changed = Object.keys(PEAK_NAMES).filter((k) => data.settings[k] !== data.recorded_settings[k]);
+  const settings = changed.length
+    ? changed.map((k) => `${PEAK_NAMES[k]} ${fmt(data.recorded_settings[k])} → ${fmt(data.settings[k])}`).join(", ")
+    : "the recorded settings";
+  const times = (c) => `${c.frames.toLocaleString()} frame${c.frames === 1 ? "" : "s"} (${c.episodes} time${c.episodes === 1 ? "" : "s"})`;
+  const { recorded, model, replayed } = data.clipped;
+  let text = `Replayed with ${settings}: highlights over the curve in ${times(replayed)}, against ${times(model)} with `
+    + `the recorded settings (mpv: ${times(recorded)}). Purple: the curve's peak replayed; grey: as recorded; `
+    + "amber: each frame's own peak.";
+  if (data.match_pq_percent != null) {
+    text += ` The model follows what mpv did to within ${fmt(data.match_pq_percent, 1)} % of the PQ scale`
+      + (data.match_pq_percent > 2 ? ", so take the replay as a rough guide." : ".");
+  }
+  const result = $("#recorder-result");
+  result.hidden = false;
+  result.textContent = text;
+}
+
+function bindRecorder() {
+  $("#recorder-record").addEventListener("click", () => run(async () => {
+    const recording = $("#recorder-record").textContent === "Record";
+    renderRecorder(await api("PUT", "/api/recorder", { recording }), true);
+  }));
+  $("#recorder-replay").addEventListener("click", () => run(async () => {
+    renderReplay(await api("POST", "/api/recorder/replay", {}));
+  }));
+  $("#recorder-download").addEventListener("click", () => run(() => download("/api/recorder/download")));
+  $("#recorder-load").addEventListener("click", () => $("#recorder-file").click());
+  $("#recorder-file").addEventListener("change", (event) => run(async () => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      throw new Error("that file isn't a vproc recording");
+    }
+    renderRecorder(await api("PUT", "/api/recorder/recording", data), false);
+    renderReplay(await api("POST", "/api/recorder/replay", {}));
+  }));
 }
 
 function renderClips(target, h) {
@@ -340,6 +416,15 @@ function renderCuts(target, c) {
 }
 
 function drawLive(canvas, points, now, displayPeak, sourcePeak) {
+  drawSeries(canvas, points, now - LIVE_SECONDS * 1000, now, ["−60 s", "now"],
+    [[sourcePeak, "--hdr", "Source peak"], [displayPeak, "--ok", "Display peak"]],
+    [["average", "--muted", 1.5], ["frame", "--warn", 1], ["peak", "--accent", 2]]);
+}
+
+// Brightness over time on a log scale: points' t runs from t0 to t1 across the plot, edges labels
+// its two ends, levels are dashed lines across it ([nits, colour, name]) and lines are the points'
+// values drawn ([key, colour, width]). A point with cut set gets a tick in a strip under the plot.
+function drawSeries(canvas, points, t0, t1, edges, levels, lines) {
   const ratio = window.devicePixelRatio || 1;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -356,7 +441,7 @@ function drawLive(canvas, points, now, displayPeak, sourcePeak) {
   const plotW = width - left - right, plotH = height - top - bottom;
   const [lo, hi] = LIVE_RANGE.map(Math.log10);
   const y = (v) => top + plotH * (1 - (Math.log10(Math.max(v, LIVE_RANGE[0])) - lo) / (hi - lo));
-  const x = (t) => left + plotW * (1 - (now - t) / (LIVE_SECONDS * 1000));
+  const x = (t) => left + plotW * (t1 > t0 ? (t - t0) / (t1 - t0) : 1);
 
   g.font = "11px " + getComputedStyle(document.body).fontFamily;
   g.textBaseline = "middle";
@@ -370,9 +455,9 @@ function drawLive(canvas, points, now, displayPeak, sourcePeak) {
   }
   g.textAlign = "left";
   g.textBaseline = "alphabetic";
-  g.fillText("−60 s", left, height - 4);
+  g.fillText(edges[0], left, height - 4);
   g.textAlign = "right";
-  g.fillText("now", width - right, height - 4);
+  g.fillText(edges[1], width - right, height - 4);
 
   const level = (v, name, label) => {
     if (v == null) return;
@@ -384,8 +469,7 @@ function drawLive(canvas, points, now, displayPeak, sourcePeak) {
     g.textAlign = "left";
     g.fillText(label, left + 6, y(v) - 4);
   };
-  level(sourcePeak, "--hdr", "Source peak");
-  level(displayPeak, "--ok", "Display peak");
+  for (const [v, name, label] of levels) level(v, name, label);
 
   // Cuts between shots: a short tick in the strip under the plot, clear of the lines.
   g.strokeStyle = color("--muted");
@@ -408,9 +492,7 @@ function drawLive(canvas, points, now, displayPeak, sourcePeak) {
     }
     g.stroke();
   };
-  line("average", "--muted", 1.5);
-  line("frame", "--warn", 1);
-  line("peak", "--accent", 2);
+  for (const [key, name, w] of lines) line(key, name, w);
 }
 
 // ------------------------------------------------------------------ test patterns
@@ -1042,6 +1124,7 @@ async function init() {
   bindPresetControls();
   bindInputs();
   bindIntegrations();
+  bindRecorder();
   bindService();
   bindTools();
   try {

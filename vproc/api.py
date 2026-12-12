@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import dataclasses
+import json
 import secrets
+import time
 from collections.abc import AsyncIterator, Callable
 from typing import Any, Literal
 
@@ -77,6 +79,15 @@ class IntegrationToggle(Strict):
 
 class InputSelect(Strict):
     device: str | None = Field(max_length=40)
+
+
+class RecorderControl(Strict):
+    recording: bool
+
+
+class RecorderReplay(Strict):
+    # Peak detection settings to replay with; any left out are mpv's current ones.
+    settings: dict[str, float] = Field(default_factory=dict, max_length=8)
 
 
 class FrameGrab(Strict):
@@ -305,6 +316,56 @@ def create_app(
     @app.get("/api/frame-grabs/{name}", dependencies=api)
     async def get_frame_grab(name: str) -> FileResponse:
         return FileResponse(find_grab(config.data_dir, name), media_type="image/png", filename=name)
+
+    @app.get("/api/recorder", dependencies=api)
+    async def recorder_status() -> dict[str, Any]:
+        return processor.recorder.status()
+
+    @app.put("/api/recorder", dependencies=api)
+    async def recorder_control(body: RecorderControl) -> dict[str, Any]:
+        """Starts or stops recording the HDR film playing (up to five minutes)."""
+        if body.recording:
+            try:
+                await processor.start_recording()
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from None
+        else:
+            processor.stop_recording()
+        return processor.recorder.status()
+
+    @app.get("/api/recorder/download", dependencies=api)
+    async def recorder_download() -> Response:
+        if not processor.recorder.frames:
+            raise HTTPException(404, "nothing recorded yet")
+        data = json.dumps(processor.recorder.export(), separators=(",", ":"))
+        name = time.strftime("vproc-recording-%Y%m%d-%H%M%S.json")
+        return Response(data, media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.put("/api/recorder/recording", dependencies=api)
+    async def recorder_upload(request: Request) -> dict[str, Any]:
+        """Loads a downloaded recording, to replay it here."""
+        if processor.recorder.recording:
+            raise HTTPException(409, "stop the recording first")
+        body = await request.body()
+        if len(body) > 64 * 1024 * 1024:
+            raise HTTPException(413, "that recording is too large")
+        try:
+            processor.recorder.load(json.loads(body))
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(400, f"not a vproc recording: {exc}") from None
+        return processor.recorder.status()
+
+    @app.post("/api/recorder/replay", dependencies=api)
+    async def recorder_replay(body: RecorderReplay) -> dict[str, Any]:
+        """The recording replayed with the current peak detection settings, or those given."""
+        if processor.recorder.recording:
+            raise HTTPException(409, "stop the recording first")
+        settings = {**await processor.peak_settings(), **body.settings}
+        try:
+            return processor.recorder.replay(settings)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
 
     @app.get("/api/diagnostics", dependencies=api)
     async def diagnostics() -> Response:

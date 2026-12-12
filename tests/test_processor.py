@@ -631,6 +631,47 @@ def test_screen_colour_space_lays_over_every_preset(tmp_path, monkeypatch):
     run(scenario())
 
 
+def test_recorder_keeps_an_hdr_film_and_replays_it(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+    recorder = lambda: h.processor.recorder  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.processor.status()["output"]["highlights"], what="the highlight check")
+            await h.processor.start_recording()
+            await h.until(lambda: len(recorder().frames) >= 24 and recorder().curve, what="recorded frames")
+            h.processor.stop_recording()
+            status = h.processor.status()["output"]["recorder"]
+            assert not status["recording"] and status["frames"] >= 24
+            frame = recorder().frames[0]
+            assert {"n", "samples", "top", "avg", "lit", "cut"} <= set(frame)
+
+            settings = await h.processor.peak_settings()
+            out = recorder().replay({**settings, "hdr-peak-decay-rate": 5})
+            assert out["settings"]["hdr-peak-decay-rate"] == 5
+            assert out["series"] and {"t", "frame", "recorded", "replayed", "cut"} <= set(out["series"][0])
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_recorder_needs_hdr(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            with pytest.raises(ValueError):
+                await h.processor.start_recording()
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_live_view_samples_the_measured_scene(tmp_path, monkeypatch):
     h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
     scene = lambda: h.processor.status()["output"]["scene"]  # noqa: E731

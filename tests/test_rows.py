@@ -26,6 +26,9 @@ def output(tmp_path_factory) -> dict[str, list[tuple[int, ...]]]:
     result = {}
     for line in filter(None, lines):
         name, *fields = line.split()
+        if name == "level":
+            result["level"] = [tuple(int(v) for v in f.split("/")) for f in fields]
+            continue
         if name in ("cuts", "night"):
             result[name] = [(int(f.rstrip("*")), f.endswith("*")) for f in fields]
             continue
@@ -69,3 +72,12 @@ def test_cuts_between_dim_shots_in_a_letterboxed_picture(output):
     # terms; film grain must still never count as one.
     night = output["night"]
     assert [i for i, (_, cut) in enumerate(night) if cut] == [5]
+
+
+def test_frame_level_leaves_out_what_is_black(output):
+    # Grey at 500 of 1023 in limited range is (500 - 64) / 876 of the PQ scale. Letterboxed,
+    # the bars count neither towards the average nor as lit: a quarter less of the frame is lit.
+    (grey_avg, grey_lit), (boxed_avg, boxed_lit) = output["level"]
+    assert abs(grey_avg - 4977) <= 10
+    assert abs(boxed_avg - grey_avg) <= 300  # edge cells mix picture and bar
+    assert 0.65 <= boxed_lit / grey_lit <= 0.85

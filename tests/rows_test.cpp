@@ -109,6 +109,24 @@ int main() {
             }
         return frame;
     };
+    // Average level of what isn't black, and how much of the frame that is: a flat grey frame
+    // filling the picture, the same grey letterboxed, then the letterboxed night shot.
+    // Prints "level" and, per frame, avg (per ten thousand of PQ)/lit (per thousand).
+    {
+        const auto grey = flat(500), boxed = [&] {
+            std::vector<uint8_t> frame(static_cast<size_t>(rb * H), 0);
+            for (int y = 0; y < H; ++y)
+                for (int x = 0; x < W; ++x) put(frame, rb, layout, x, y, y >= 5 && y < 35 ? 500 : 64);
+            return frame;
+        }();
+        std::printf("level");
+        for (const auto* f : {&grey, &boxed}) {
+            const auto l = rows::frame_level(rows::thumbnail(f->data(), W, H, rb, layout), layout);
+            std::printf(" %ld/%ld", std::lround(l.average * 10000), std::lround(l.lit * 1000));
+        }
+        std::printf("\n");
+    }
+
     rows::CutDetector night_cuts;
     std::printf("night");
     for (int i = 0; i < 10; ++i) {

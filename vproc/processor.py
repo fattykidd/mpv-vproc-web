@@ -35,6 +35,7 @@ from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
 from .luts import LutStore
 from .cuts import CutCount
+from .recorder import PEAK_SETTINGS, Recorder
 from .highlights import HighlightWatch
 from .live import pq_to_nits, scene_sample
 from .patterns import BY_NAME as PATTERNS_BY_NAME
@@ -185,6 +186,7 @@ class Processor:
         self._size: str | None = None  # a picture size chosen for the signal now playing, over the settings
         self._bars: BarDetector | None = None  # finds the picture in the playing segment's frame
         self._highlights: HighlightWatch | None = None  # counts clipped highlights in the playing PQ segment
+        self.recorder = Recorder()  # keeps an HDR film's measurements, to replay with other settings
         self._cuts: CutCount | None = None  # counts the cuts between shots in the playing segment
         self._percentile = PEAK_PERCENTILE  # mpv's Peak percentile, as last read
         self._picture: Box | None = None  # where it is, once known
@@ -268,6 +270,7 @@ class Processor:
                 "scene": self._scene,
                 "picture": self._picture_status(),
                 "highlights": self._highlights.status() if self._highlights else None,
+                "recorder": self.recorder.status(),
                 "cuts": self._cuts.status() if self._cuts else None,
             },
             "lipsync": self.lipsync.status(),
@@ -1170,6 +1173,7 @@ class Processor:
                 bars.add_rows(*(event.get(key) or [] for key in ("lit", "left", "right", "bright")))
             if self._highlights:
                 self._highlights.add_frames(event.get("frames") or [], self._percentile)
+                self.recorder.add_frames(event.get("frames") or [])
             if self._cuts:
                 self._cuts.add_frames(event.get("frames") or [])
             await self._check_lldv(event.get("frames") or [])
@@ -1284,6 +1288,35 @@ class Processor:
                 self._notify()
             await asyncio.sleep(SCENE_INTERVAL)
 
+    async def peak_settings(self) -> dict[str, float]:
+        """The tone mapping's peak detection settings as mpv has them now, its defaults included."""
+        values: dict[str, float] = {}
+        if self._mpv and self._mpv.client.connected:
+            for name in PEAK_SETTINGS:
+                with contextlib.suppress(MpvError):
+                    value = await self._mpv.client.get(name)
+                    if isinstance(value, (int, float)):
+                        values[name] = float(value)
+        return values
+
+    def _display_peak(self) -> float:
+        target = self._props.get("video-target-params") or {}
+        peak = target.get("max-luma") if isinstance(target, dict) else None
+        return float(peak) if isinstance(peak, (int, float)) else 0.0
+
+    async def start_recording(self) -> None:
+        """Starts recording the HDR film playing (see recorder.py)."""
+        segment = self._segment
+        if not (self._highlights and segment and segment.fps_num):
+            raise ValueError("the recorder needs an HDR film playing")
+        self.recorder.start(segment.fps_num / segment.fps_den, self._highlights.full_range,
+                            await self.peak_settings(), self._display_peak())
+        self._notify()
+
+    def stop_recording(self) -> None:
+        self.recorder.stop()
+        self._notify()
+
     async def _watch_highlights(self) -> None:
         """Reads, 20 times a second while a PQ segment plays, which frame mpv is showing and the peak
         its tone mapping used, for the highlight check (see highlights.py)."""
@@ -1307,6 +1340,7 @@ class Processor:
                         target = self._props.get("video-target-params") or {}
                         display = target.get("max-luma") if isinstance(target, dict) else None
                         display = float(display) if isinstance(display, (int, float)) else 0.0
+                        self.recorder.add_curve(shown, pq_to_nits(peak))
                         for episode in watch.add_curve(shown, pq_to_nits(peak), display):
                             log.info("highlights clipped for %d frame%s at %s into the signal: "
                                      "frame peak %.0f nits, curve %.0f nits", episode.frames, "" if episode.frames == 1 else "s",
@@ -1385,6 +1419,7 @@ class Processor:
         self._bars = None
         self._picture = None
         self._highlights = None
+        self.recorder.stop("the signal changed")
         self._cuts = None
 
     def _picture_status(self) -> dict[str, Any] | None:

@@ -215,6 +215,29 @@ def test_screen_colour_space_applies_without_a_restart(client):
     assert client.put("/api/service-settings", json={"changes": {"SCREEN_COLOUR": "p3"}}).status_code == 400
 
 
+def test_recorder(client):
+    assert client.get("/api/recorder").json()["frames"] == 0
+    assert client.post("/api/recorder/replay", json={}).status_code == 409  # nothing recorded
+    assert client.get("/api/recorder/download").status_code == 404
+
+    # A downloaded recording can be loaded and replayed with other settings.
+    level = 64 + round(876 * 0.6)
+    frames = [{"n": n, "samples": 1000, "top": [level] * 64, "avg": 3000, "lit": 1000, "cut": False}
+              for n in range(48)]
+    recording = {"format": 1, "fps": 24.0, "full_range": False, "display_peak": 100.0,
+                 "settings": {"hdr-peak-decay-rate": 20.0}, "frames": frames, "curve": [[0, 400.0], [24, 400.0]]}
+    r = client.put("/api/recorder/recording", content=json.dumps(recording))
+    assert r.status_code == 200, r.text
+    assert r.json()["frames"] == 48 and r.json()["ended"] == "loaded"
+    r = client.post("/api/recorder/replay", json={"settings": {"hdr-peak-decay-rate": 5}})
+    assert r.status_code == 200, r.text
+    assert r.json()["settings"]["hdr-peak-decay-rate"] == 5 and r.json()["series"]
+    download = client.get("/api/recorder/download")
+    assert download.status_code == 200 and json.loads(download.content)["frames"] == frames
+
+    assert client.put("/api/recorder/recording", content=b"{}").status_code == 400
+
+
 def test_game_mode(client):
     game = client.get("/api/status").json()["game"]
     assert not game["on"] and game["overrides"] == {}
