@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
 ### Added
 - **Recorder** under Live view: keeps up to five minutes of an HDR film's measurements, frame by frame, then
   replays them with other peak detection settings (Peak decay rate, Scene thresholds, Peak percentile) to show on
@@ -300,7 +302,8 @@ The first public release.
 - A hardware-free simulation (`compose.sim.yml`) for trying it without a capture card.
 - Container images built and published on GitHub.
 
-[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.6...v0.3.0
 [0.2.6]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.5...v0.2.6
