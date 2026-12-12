@@ -28,6 +28,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   not a preset, applies to test patterns too, and stays the same number of pixels however the picture is framed
   (mpv's pan and zoom, worked out again with the framing). The Output panel shows it; `PUT /api/alignment` sets
   it.
+- **vproc describes itself**: `GET /api/describe` lists its version, every endpoint, the picture settings with
+  their ranges, the Simple controls and the on-screen menu's rows; `GET /api/menu` and `PUT /api/menu/rows/{id}`
+  read and move any row without opening the menu, so another remote or app can show the same rows its own way.
+  With **Announce on the network** on (System settings → Network, or `VPROC_ANNOUNCE`), vproc publishes itself
+  over mDNS as `_vproc._tcp`, so those find it without an address. Off by default.
 
 ## [0.5.0] - 2026-12-11
 

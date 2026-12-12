@@ -20,7 +20,9 @@ from pathlib import Path
 from typing import Any
 
 from .capture import CaptureProcess
+from . import __version__
 from .alignment import Alignment
+from .announce import Announcer
 from .bars import DARK_NITS
 from .bars import LABEL as BARS_LABEL
 from .bars import SIZES, BarDetector, Box, Enlarge, Framing, describe_size, nearest_size, preview_overlay
@@ -169,6 +171,7 @@ class Processor:
         self.inputs = InputChoice(config.data_dir / "input.json", config.device)
         self.game = GameMode(config.data_dir / "game.json")
         self.alignment = Alignment(config.data_dir / "alignment.json")
+        self.announcer = Announcer(config.port, __version__, bool(config.api_token))
         self._aligned: dict[str, float] | None = None  # the pan and zoom mpv has now
         self.luts = LutStore(config.data_dir / "luts")
         self._capture_wake = asyncio.Event()  # cuts a retry wait short when the input changes
@@ -233,11 +236,13 @@ class Processor:
         if self._ddc:
             self._tasks.append(asyncio.create_task(self._watch_hdmi_link(), name="hdmi-link"))
         self.hyperion.start()
+        await self.announcer.set(self.config.announce)
         await self.remote.start()
 
     async def stop(self) -> None:
         self._stopping = True
         await self.hyperion.stop()
+        await self.announcer.stop()
         await self.remote.stop()
         if self._capture:
             await self._capture.stop()
@@ -312,6 +317,7 @@ class Processor:
                 "available": [{"name": p.name, "label": p.label, "hint": p.hint} for p in PATTERNS],
             },
             "alignment": self.alignment.to_dict(),
+            "network": self.announcer.status(),
             "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES)},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth},

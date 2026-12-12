@@ -144,6 +144,8 @@ class Config:
     # On-screen info: what to show for a few seconds when it changes, and the AudioControl
     # Hyperion to follow for volume and audio format (see hyperion.py; empty: none).
     hyperion_host: str = ""
+    # Announce vproc on the local network (mDNS, _vproc._tcp) so remotes and apps find it by name.
+    announce: bool = False
     osd_volume: bool = True
     osd_audio: bool = True
     osd_video: bool = True
@@ -211,6 +213,8 @@ class Config:
             kw["lipsync_offset"] = _int(v, "VPROC_LIPSYNC_OFFSET")
         if (v := get("LIPSYNC_METHOD")) is not None:
             kw["lipsync_method"] = v.strip().upper()
+        if (v := get("ANNOUNCE")) is not None:
+            kw["announce"] = _bool(v, "VPROC_ANNOUNCE")
         if (v := get("HYPERION_HOST")) is not None:
             kw["hyperion_host"] = v.strip()
         for key, attr in {"OSD_VOLUME": "osd_volume", "OSD_AUDIO": "osd_audio", "OSD_VIDEO": "osd_video"}.items():

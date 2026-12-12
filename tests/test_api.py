@@ -232,6 +232,19 @@ def test_alignment(client):
     assert client.get("/api/status").json()["alignment"]["x"] == 4
 
 
+def test_describe_and_menu_rows(client):
+    described = client.get("/api/describe").json()
+    assert described["name"] == "vproc" and described["menu"]["rows"][0]["id"] == "preset"
+    paths = {(e["method"], e["path"]) for e in described["endpoints"]}
+    assert ("GET", "/api/describe") in paths and ("PUT", "/api/menu/rows/{row_id}") in paths
+    assert any(s["name"] == "tone-mapping" for s in described["settings"])
+    r = client.put("/api/menu/rows/shift_x", json={"by": 2})
+    assert r.status_code == 200, r.text
+    assert {row["id"]: row for row in r.json()["rows"]}["shift_x"]["position"] == 4
+    assert client.put("/api/menu/rows/tilt", json={"by": 1}).status_code == 404
+    assert client.get("/api/status").json()["network"]["announcing"] is False
+
+
 def test_menu_keys(client):
     assert client.post("/api/menu", json={"key": "menu"}).json() == {"open": True}
     assert client.post("/api/menu", json={"key": "down"}).status_code == 200

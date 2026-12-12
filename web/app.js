@@ -49,6 +49,8 @@ const STATUS_TIPS = {
   "Audio delay": "The delay last sent to the AV processor: vproc's latency plus your lip-sync offset.",
   "Alignment": "Picture alignment, set from the on-screen Picture menu: how far the picture is moved or resized "
     + "on the display, in its own pixels.",
+  "Network": "Whether vproc is announcing itself on the local network (System settings → Network), so remotes "
+    + "and apps can find it by name.",
   "Hyperion": "Whether vproc is hearing the Hyperion set under On-screen info, for its volume and audio format.",
   "HDMI link": "Whether the display reports a locked HDMI signal. vproc restarts the output if it's lost.",
   "Device": "The capture input in use.",
@@ -220,6 +222,8 @@ function renderStatus(s) {
     s.lipsync?.enabled && ["Audio delay", s.lipsync.error ? "Failed (see problems)"
       : s.lipsync.delay_ms != null ? `${s.lipsync.delay_ms} ms` : "Waiting for a signal", Boolean(s.lipsync.error)],
     s.alignment && (s.alignment.x || s.alignment.y || s.alignment.size) && ["Alignment", alignmentText(s.alignment)],
+    s.network && (s.network.announcing || s.network.error) && ["Network",
+      s.network.announcing ? "Announced as _vproc._tcp" : `Not announced: ${s.network.error}`, !s.network.announcing],
     s.hyperion && ["Hyperion", s.hyperion.connected ? "Listening" : s.hyperion.error ? `Not reached: ${s.hyperion.error}`
       : "Connecting…", !s.hyperion.connected && Boolean(s.hyperion.error)],
     o.hdmi_link?.watched && ["HDMI link",

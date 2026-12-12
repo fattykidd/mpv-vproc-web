@@ -277,6 +277,12 @@ The port can be changed with `VPROC_UC_PORT`.
 Everything the UI does goes through the API. Interactive docs are at `/api/docs`. If `VPROC_API_TOKEN` is
 set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 
+**Finding vproc.** With **Announce on the network** on (System settings → Network, or `VPROC_ANNOUNCE=true`),
+vproc publishes itself over mDNS as a `_vproc._tcp` service. Its TXT record gives the version, the API's path,
+where its self-description is (`/api/describe`) and whether the API needs a token. A remote or app can then
+find it by browsing for `_vproc._tcp`, read `/api/describe`, and build its screens from what vproc says it has,
+the menu's rows included. Off by default: nothing is announced.
+
 | Method | Path | Body / purpose |
 |---|---|---|
 | GET | `/api/status` | Signal, output, capture, presets and recent errors |
@@ -296,6 +302,9 @@ set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 | DELETE | `/api/luts/{name}` | Deletes a LUT no preset uses |
 | PUT | `/api/pattern` | `{"name": "black"}` shows a test pattern (`black`, `white`, `ramp`, `bars`, `white-field`); `{"name": null}` goes back to the source |
 | PUT | `/api/game-mode` | `{"on": true}`, and/or `{"changes": {"no_deband": false}}` to choose what it changes |
+| GET | `/api/describe` | What vproc is and what it can be asked: its version, every endpoint, the picture settings with their ranges, the Simple controls and the menu's rows |
+| GET | `/api/menu` | The on-screen menu's rows: id, label, value, and options or position with its range |
+| PUT | `/api/menu/rows/{id}` | `{"by": 1}`: moves a row by steps (right is +; for `shift_y`, up is +) without opening the menu |
 | PUT | `/api/alignment` | `{"x": 4, "y": -2, "size": 0}`: Picture alignment in display pixels (right, down and wider are +), each up to 200 |
 | POST | `/api/menu` | `{"key": "menu"}`: the on-screen picture menu; `menu` opens and closes it, `up`, `down`, `left`, `right`, `ok`, `back` |
 | POST | `/api/osd` | `{"message": "...", "duration_ms": 3000}` |
@@ -340,6 +349,7 @@ The ones you're most likely to touch:
 | `VPROC_LIPSYNC_URLS` | – | URLs (comma-separated, with `{delay_ms}`) that receive the audio delay matching vproc's video delay, e.g. an AV processor's lip-sync setting |
 | `VPROC_LIPSYNC_OFFSET` | `0` | Milliseconds added to that delay for the display's own processing (may be negative) |
 | `VPROC_LIPSYNC_METHOD` | `POST` | HTTP method for those URLs: `POST`, `PUT` or `GET` |
+| `VPROC_ANNOUNCE` | `false` | Announce vproc on the local network (mDNS, `_vproc._tcp`) so remotes and apps find it by name |
 | `VPROC_OSD_VIDEO` | `true` | On-screen info: show a new video signal for a few seconds |
 | `VPROC_HYPERION_HOST` | – | An AudioControl Hyperion's IP address or host name, for On-screen info's volume and audio format |
 | `VPROC_OSD_VOLUME` | `true` | On-screen info: show the Hyperion's volume while it changes |

@@ -142,3 +142,29 @@ def test_menu_sits_at_the_left_of_the_picture_with_the_chosen_row_picked_out():
     assert rows[0].value == "HDR Film" and rows[7].value == "Medium"
     assert [r.value for r in rows[8:]] == ["centred", "centred", "as is"]
     assert rows[1].value == "auto"  # Brightness left to mpv, as the web page shows it
+
+
+def test_menu_describes_itself_and_moves_a_row_by_id():
+    async def scenario():
+        backend = Backend()
+        sent = []
+
+        async def send(overlay, ass):
+            sent.append((overlay, ass))
+
+        menu = OsdMenu(backend, send)
+        described = menu.describe()
+        rows = {r["id"]: r for r in described["rows"]}
+        assert list(rows)[:2] == ["preset", "brightness"] and "picture_size" in rows and "shift_y" in rows
+        assert rows["preset"]["options"] == ["SDR", "HDR Film", "Night"]
+        assert rows["colour"]["position"] == 0 and rows["colour"]["minimum"] == -5
+        assert rows["shift_x"]["step"] == 2 and described["open"] is False
+
+        await menu.step("colour", 3)
+        assert backend.preset_values["HDR Film"]["saturation"] == 15
+        await menu.step("shift_y", 1)  # up is +
+        assert backend.align["y"] == -2
+        assert sent == []  # closed: nothing drawn
+        with pytest.raises(KeyError):
+            await menu.step("tilt", 1)
+    asyncio.run(scenario())

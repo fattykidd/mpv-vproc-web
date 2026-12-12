@@ -134,6 +134,9 @@ FIELDS: tuple[Field, ...] = (
     Field("OSD_AUDIO", "osd_audio", "Show a new audio format", "On-screen info",
           "For a few seconds when the Hyperion's audio format or mode changes, e.g. "
           "Dolby TrueHD Atmos · 48 kHz · 24-bit · Dolby Surround.", kind="toggle", live=True),
+    Field("ANNOUNCE", "announce", "Announce on the network", "Network",
+          "Publish vproc on the local network (mDNS, as _vproc._tcp) so remotes and apps can find it by name, "
+          "without being given its address. Off: nothing is announced.", kind="toggle", live=True),
     Field("LOG_LEVEL", "log_level", "Log level", "Logging",
           "How much vproc writes to its log.", kind="choice", choices=("debug", "info", "warning", "error")),
     Field("MPV_LOG_LEVEL", "mpv_log_level", "mpv log level", "Logging",

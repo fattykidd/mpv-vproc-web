@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import __version__
 from .config import OFFSET_MAX, OFFSET_MIN, Config, ConfigError
 from .diagnostics import build_bundle, bundle_name, find_grab, keep_recent_log, list_grabs
 from .luts import MAX_BYTES as MAX_LUT_BYTES
@@ -66,6 +67,10 @@ class SizeSelect(Strict):
 
 class SetupDone(Strict):
     done: bool
+
+
+class MenuStep(Strict):
+    by: int = Field(ge=-50, le=50)
 
 
 class MenuKey(Strict):
@@ -309,6 +314,40 @@ def create_app(
         await processor.show_message(body.message, body.duration_ms)
         return {"shown": body.message}
 
+    @app.get("/api/describe", dependencies=api)
+    async def describe() -> dict[str, Any]:
+        """What vproc is and what it can be asked: its version, every endpoint, the picture settings with
+        their ranges, the Simple controls and the on-screen menu's rows. For remotes and apps that build
+        their screens from vproc."""
+        endpoints = []
+        for route in app.routes:
+            methods = sorted(getattr(route, "methods", None) or ())
+            path = getattr(route, "path", "")
+            if path.startswith("/api/") and getattr(route, "include_in_schema", True):
+                about = (getattr(route, "description", "") or "").strip().split("\n")[0]
+                endpoints += [{"method": m, "path": path, "about": about} for m in methods if m != "HEAD"]
+        if any(r.path == "/api/ws" for r in app.routes):
+            endpoints.append({"method": "WEBSOCKET", "path": "/api/ws", "about": "The status, sent again on every change."})
+        found = simple_controls(*processor.screen)
+        return {
+            "name": "vproc", "version": __version__, "describe_version": 1,
+            "endpoints": sorted(endpoints, key=lambda e: (e["path"], e["method"])),
+            "settings": [o.to_dict() for o in SCHEMA],
+            "simple": [c.to_dict() for c in found],
+            "menu": processor.osd_menu.describe(),
+        }
+
+    @app.get("/api/menu", dependencies=api)
+    async def get_menu() -> dict[str, Any]:
+        """The on-screen menu's rows: each with its id, label, value and how it moves."""
+        return processor.osd_menu.describe()
+
+    @app.put("/api/menu/rows/{row_id}", dependencies=api)
+    async def step_menu_row(row_id: str, body: MenuStep) -> dict[str, Any]:
+        """Moves one of the menu's rows by steps (right is +), without opening the menu."""
+        await processor.osd_menu.step(row_id, body.by)  # KeyError: 404
+        return processor.osd_menu.describe()
+
     @app.put("/api/alignment", dependencies=api)
     async def set_alignment(body: AlignmentUpdate) -> dict[str, Any]:
         """Moves or resizes the picture by display pixels: x across (right +), y up/down (down +), size (wider +)."""
@@ -432,6 +471,8 @@ def create_app(
         if {"hyperion_host", "osd_volume", "osd_audio", "osd_video"} & live.keys():
             await processor.set_on_screen_info(config.hyperion_host, config.osd_volume, config.osd_audio,
                                                config.osd_video)
+        if "announce" in live:
+            await processor.announcer.set(config.announce)
         if any(attr.startswith("lipsync_") for attr in live):
             await processor.update_lipsync(config.lipsync_urls, config.lipsync_offset, config.lipsync_method)
 

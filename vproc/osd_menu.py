@@ -8,7 +8,9 @@ shrinking it, a couple of display pixels a press). It's drawn like On-screen inf
 panel style, at the left of the picture.
 
 The menu reads and changes things through a Backend, so it knows nothing of mpv or presets'
-storage, and can be tested on its own.
+storage, and can be tested on its own. It also describes itself (describe(), GET /api/menu)
+and takes a change to any row by its id (step()), so another remote or app can show the
+same rows its own way without the on-screen menu.
 """
 
 from __future__ import annotations
@@ -67,6 +69,11 @@ class Row:
     kind: str  # preset | control | size | align
     control: Control | None = None
     name: str = ""  # which alignment: x, y or size
+    id: str = ""  # stable, for other remotes and apps: preset, a Simple control's name, picture_size, shift_x...
+    position: int | None = None  # where a Simple control stands, 0 the recommended start
+    minimum: int | None = None
+    maximum: int | None = None
+    options: tuple[str, ...] = ()  # a preset or picture size row's choices, in order
 
 
 def _step(options: list[str], current: str, by: int) -> str | None:
@@ -91,9 +98,9 @@ class OsdMenu:
     # ------------------------------------------------------------------ rows
 
     def rows(self) -> list[Row]:
-        _, active = self._backend.presets()
+        names, active = self._backend.presets()
         values, defaults = self._backend.values(), self._backend.defaults()
-        rows = [Row("Picture preset", active or "—", "preset")]
+        rows = [Row("Picture preset", active or "—", "preset", id="preset", options=tuple(names))]
         for control in self._backend.controls():
             index, exact = position(control, values, defaults)
             at = index - control.zero
@@ -103,15 +110,19 @@ class OsdMenu:
                 text = ("+" if at > 0 else "") + str(at)
             else:  # between steps, or left to mpv ("auto"), as the web page says it
                 text = "auto" if isinstance(decided, str) else "custom"
-            rows.append(Row(control.label, text, "control", control))
-        _, size = self._backend.sizes()
-        rows.append(Row("Picture size", size or "—", "size"))
+            rows.append(Row(control.label, text, "control", control, id=control.name, position=at if exact else None,
+                            minimum=-control.zero, maximum=len(control.steps) - 1 - control.zero))
+        sizes, size = self._backend.sizes()
+        rows.append(Row("Picture size", size or "—", "size", id="picture_size", options=tuple(sizes)))
         align = self._backend.alignment()
         x, y, grow = align.get("x", 0), align.get("y", 0), align.get("size", 0)
         rows += [
-            Row("Shift across", f"{abs(x)} px {'right' if x > 0 else 'left'}" if x else "centred", "align", name="x"),
-            Row("Shift up / down", f"{abs(y)} px {'down' if y > 0 else 'up'}" if y else "centred", "align", name="y"),
-            Row("Grow / shrink", f"{grow:+d} px".replace("-", "−") if grow else "as is", "align", name="size"),
+            Row("Shift across", f"{abs(x)} px {'right' if x > 0 else 'left'}" if x else "centred", "align", name="x",
+                id="shift_x", position=x, minimum=-LIMIT, maximum=LIMIT),
+            Row("Shift up / down", f"{abs(y)} px {'down' if y > 0 else 'up'}" if y else "centred", "align", name="y",
+                id="shift_y", position=-y, minimum=-LIMIT, maximum=LIMIT),
+            Row("Grow / shrink", f"{grow:+d} px".replace("-", "−") if grow else "as is", "align", name="size",
+                id="grow", position=grow, minimum=-LIMIT, maximum=LIMIT),
         ]
         return rows
 
@@ -135,6 +146,30 @@ class OsdMenu:
         else:
             await self._change(rows[min(self.selected, len(rows) - 1)], 1 if key == "right" else -1)
         await self._draw()
+
+    def describe(self) -> dict[str, Any]:
+        """The menu as data: its rows, what each holds and how it moves, for another remote or app."""
+        rows = []
+        for row in self.rows():
+            found: dict[str, Any] = {"id": row.id, "label": row.label, "value": row.value, "kind": row.kind}
+            if row.options:
+                found["options"] = list(row.options)
+            if row.minimum is not None:
+                found.update(position=row.position, minimum=row.minimum, maximum=row.maximum)
+            if row.kind == "align":
+                found["step"] = ALIGN_STEP
+                found["unit"] = "display pixels"
+            rows.append(found)
+        return {"open": self.open, "selected": self.selected if self.open else None, "rows": rows, "keys": list(KEYS)}
+
+    async def step(self, row_id: str, by: int) -> None:
+        """Moves a row by steps (right is +), as Left and Right do in the menu, without opening it."""
+        if not any(row.id == row_id for row in self.rows()):
+            raise KeyError(row_id)
+        for _ in range(abs(by)):  # each step reads the row afresh, as a key press would
+            row = next(row for row in self.rows() if row.id == row_id)
+            await self._change(row, 1 if by > 0 else -1)
+        await self.redraw()
 
     async def close(self) -> None:
         if self._closer and not self._closer.done() and self._closer is not asyncio.current_task():
