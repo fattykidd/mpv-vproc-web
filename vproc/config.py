@@ -141,6 +141,12 @@ class Config:
     lipsync_urls: tuple[str, ...] = ()
     lipsync_offset: int = 0  # ms added for the display's own processing; may be negative
     lipsync_method: str = "POST"
+    # On-screen info: what to show for a few seconds when it changes, and the AudioControl
+    # Hyperion to follow for volume and audio format (see hyperion.py; empty: none).
+    hyperion_host: str = ""
+    osd_volume: bool = True
+    osd_audio: bool = True
+    osd_video: bool = True
     ddc_device: Path = Path("/dev/vproc-ddc")  # display's DDC bus, for the HDMI link watch
     mpv_log_level: str = "warn"
     mpv_extra_args: tuple[str, ...] = ()
@@ -205,6 +211,11 @@ class Config:
             kw["lipsync_offset"] = _int(v, "VPROC_LIPSYNC_OFFSET")
         if (v := get("LIPSYNC_METHOD")) is not None:
             kw["lipsync_method"] = v.strip().upper()
+        if (v := get("HYPERION_HOST")) is not None:
+            kw["hyperion_host"] = v.strip()
+        for key, attr in {"OSD_VOLUME": "osd_volume", "OSD_AUDIO": "osd_audio", "OSD_VIDEO": "osd_video"}.items():
+            if (v := get(key)) is not None:
+                kw[attr] = _bool(v, f"VPROC_{key}")
         if (v := get("MATCH_REFRESH")) is not None:
             kw["match_refresh"] = _bool(v, "VPROC_MATCH_REFRESH")
         if (v := get("FILL_WINDOWBOX")) is not None:

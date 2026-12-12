@@ -1,0 +1,163 @@
+"""On-screen info: a few seconds of what just changed, drawn over the picture.
+
+Volume shows as a bar at the bottom of the screen while it changes. A new video signal
+and a new audio format show as a card in the top left corner, one under the other when
+both change together (as they do when the source changes). Each is an mpv OSD overlay
+in ASS, laid out on a 720-line canvas that mpv scales to the display.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
+
+from .hyperion import AudioSignal
+
+VOLUME_ID = 3  # mpv overlay ids; 1 and 2 are the processor's own
+CARD_ID = 4
+VOLUME_SECONDS = 2.5  # after the last change
+CARD_SECONDS = 6.0
+
+# mpv's ASS canvas is 720 lines high and as wide as the display's shape (1280 at 16:9).
+WIDTH, HEIGHT = 1280, 720
+PANEL = "&H241A16&"  # the web page's dark panel, in ASS's blue-green-red order
+PANEL_ALPHA = "&H28&"  # a little see-through
+TEXT, DIM = "&HFFFFFF&", "&HB4A8A0&"
+ACCENT, TRACK = "&HF65C8B&", "&H4A3E38&"  # vproc's purple, and the bar's empty part
+FONT = "\\fnSans"
+
+# The Hyperion's audio modes, as it names them, and as people know them.
+MODE_NAMES = {
+    "dspdirectmode": "Direct Mode", "dts-nx": "DTS Neural:X", "2ch": "Stereo",
+    "multich": "All Channel Stereo", "dolby mode": "Dolby Mode", "native": "Native",
+    "dolby surround": "Dolby Surround",
+}
+
+Send = Callable[[int, str | None], Awaitable[None]]
+
+
+def _text(value: str) -> str:
+    """Words made safe for ASS: no override blocks or escapes of their own."""
+    return value.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", " ")
+
+
+def _box(x: float, y: float, w: float, h: float, colour: str, alpha: str = "&H00&") -> str:
+    return (f"{{\\an7\\pos({x:.0f},{y:.0f})\\bord0\\shad0\\1c{colour}\\1a{alpha}\\p1}}"
+            f"m 0 0 l {w:.0f} 0 {w:.0f} {h:.0f} 0 {h:.0f}{{\\p0}}")
+
+
+def _words(x: float, y: float, align: int, size: int, colour: str, words: str, bold: bool = False) -> str:
+    weight = "\\b1" if bold else "\\b0"
+    return (f"{{\\an{align}\\pos({x:.0f},{y:.0f}){FONT}\\fs{size}{weight}\\bord0\\shad0\\1c{colour}}}"
+            f"{_text(words)}")
+
+
+def _width(words: str, size: int) -> float:
+    """Roughly how wide words are in a sans font: a little over half the size a letter."""
+    return len(words) * size * 0.56
+
+
+def volume_ass(percent: int, db: float, muted: bool) -> str:
+    """The volume bar: the level in dB over a bar filled to the Hyperion's percentage."""
+    w, h, pad = 520, 72, 22
+    x, y = (WIDTH - w) / 2, HEIGHT - h - 48
+    value = "Muted" if muted else f"{db:.1f} dB".replace("-", "−")
+    fill = (w - 2 * pad) * max(0, min(100, percent)) / 100
+    events = [
+        _box(x, y, w, h, PANEL, PANEL_ALPHA),
+        _words(x + pad, y + 24, 4, 22, DIM, "Volume"),
+        _words(x + w - pad, y + 24, 6, 24, TEXT, value, bold=True),
+        _box(x + pad, y + 46, w - 2 * pad, 8, TRACK),
+    ]
+    if fill >= 1:
+        events.append(_box(x + pad, y + 46, fill, 8, TRACK if muted else ACCENT))
+    return "\n".join(events)
+
+
+def card_ass(entries: list[tuple[str, str]]) -> str:
+    """Cards in the top left corner, one under the other: each a small title over a line."""
+    x, y, pad, gap = 40, 36, 18, 12
+    events = []
+    for title, line in entries:
+        w = max(_width(line, 24), _width(title, 18)) + 2 * pad
+        h = 76
+        events += [
+            _box(x, y, w, h, PANEL, PANEL_ALPHA),
+            _words(x + pad, y + 24, 4, 18, DIM, title),
+            _words(x + pad, y + 52, 4, 24, TEXT, line, bold=True),
+        ]
+        y += h + gap
+    return "\n".join(events)
+
+
+def audio_line(signal: AudioSignal, mode: str) -> str:
+    line = signal.describe()
+    name = MODE_NAMES.get(mode.lower(), mode)
+    return f"{line} · {name}" if name else line
+
+
+class OsdInfo:
+    """Keeps the volume bar and the info cards on screen for their few seconds."""
+
+    def __init__(self, send: Send, volume: bool = True, audio: bool = True, video: bool = True):
+        self._send = send
+        self.show_volume, self.show_audio, self.show_video = volume, audio, video
+        self._cards: dict[str, tuple[str, str, float]] = {}  # kind -> (title, line, until)
+        self._volume_task: asyncio.Task | None = None
+        self._card_task: asyncio.Task | None = None
+
+    def configure(self, volume: bool, audio: bool, video: bool) -> None:
+        self.show_volume, self.show_audio, self.show_video = volume, audio, video
+
+    # ------------------------------------------------------------------ what changed
+
+    def volume(self, percent: int, db: float, muted: bool) -> None:
+        if not self.show_volume:
+            return
+        self._restart(self._volume_task)
+        self._volume_task = asyncio.get_running_loop().create_task(
+            self._hold(VOLUME_ID, volume_ass(percent, db, muted), VOLUME_SECONDS), name="osd volume")
+
+    def audio(self, signal: AudioSignal, mode: str) -> None:
+        if self.show_audio:
+            self._card("audio", "Audio", audio_line(signal, mode))
+
+    def video(self, label: str) -> None:
+        if self.show_video:
+            self._card("video", "Video", label)
+
+    async def clear(self) -> None:
+        for task in (self._volume_task, self._card_task):
+            self._restart(task)
+        self._cards.clear()
+        await self._send(VOLUME_ID, None)
+        await self._send(CARD_ID, None)
+
+    # ------------------------------------------------------------------ drawing
+
+    @staticmethod
+    def _restart(task: asyncio.Task | None) -> None:
+        if task and not task.done():
+            task.cancel()
+
+    async def _hold(self, overlay: int, ass: str, seconds: float) -> None:
+        await self._send(overlay, ass)
+        await asyncio.sleep(seconds)
+        await self._send(overlay, None)
+
+    def _card(self, kind: str, title: str, line: str) -> None:
+        self._cards.pop(kind, None)  # a newer one goes to the bottom of the stack
+        self._cards[kind] = (title, line, time.monotonic() + CARD_SECONDS)
+        self._restart(self._card_task)
+        self._card_task = asyncio.get_running_loop().create_task(self._show_cards(), name="osd cards")
+
+    async def _show_cards(self) -> None:
+        while self._cards:
+            now = time.monotonic()
+            self._cards = {k: v for k, v in self._cards.items() if v[2] > now}
+            if not self._cards:
+                break
+            await self._send(CARD_ID, card_ass([(title, line) for title, line, _ in self._cards.values()]))
+            await asyncio.sleep(min(until for _, _, until in self._cards.values()) - now)
+        await self._send(CARD_ID, None)

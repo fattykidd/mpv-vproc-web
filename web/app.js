@@ -47,6 +47,7 @@ const STATUS_TIPS = {
   "Latency": "vproc's own delay from the capture card to the display, averaged over half a minute. "
     + "The display's own processing comes on top.",
   "Audio delay": "The delay last sent to the AV processor: vproc's latency plus your lip-sync offset.",
+  "Hyperion": "Whether vproc is hearing the Hyperion set under On-screen info, for its volume and audio format.",
   "HDMI link": "Whether the display reports a locked HDMI signal. vproc restarts the output if it's lost.",
   "Device": "The capture input in use.",
   "Driver": "The Blackmagic Desktop Video driver version.",
@@ -216,6 +217,8 @@ function renderStatus(s) {
       o.pipeline.waiting_frames >= 2],
     s.lipsync?.enabled && ["Audio delay", s.lipsync.error ? "Failed (see problems)"
       : s.lipsync.delay_ms != null ? `${s.lipsync.delay_ms} ms` : "Waiting for a signal", Boolean(s.lipsync.error)],
+    s.hyperion && ["Hyperion", s.hyperion.connected ? "Listening" : s.hyperion.error ? `Not reached: ${s.hyperion.error}`
+      : "Connecting…", !s.hyperion.connected && Boolean(s.hyperion.error)],
     o.hdmi_link?.watched && ["HDMI link",
       o.hdmi_link.locked == null ? "No answer" : o.hdmi_link.locked ? "Locked" : "Not locked", o.hdmi_link.locked === false],
   ], STATUS_TIPS);

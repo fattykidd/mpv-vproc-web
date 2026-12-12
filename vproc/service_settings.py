@@ -122,6 +122,18 @@ FIELDS: tuple[Field, ...] = (
           kind="number", live=True),
     Field("LIPSYNC_METHOD", "lipsync_method", "Lip-sync HTTP method", "Lip sync",
           "How the URLs are called.", kind="choice", choices=("POST", "PUT", "GET"), live=True),
+    Field("OSD_VIDEO", "osd_video", "Show a new video signal", "On-screen info",
+          "For a few seconds when the signal changes: its resolution, frame rate, HDR format and colours.",
+          kind="toggle", live=True),
+    Field("HYPERION_HOST", "hyperion_host", "Hyperion address", "On-screen info",
+          "An AudioControl Hyperion's IP address or host name, to show its volume and audio format when they "
+          "change. vproc only listens; it changes nothing on the Hyperion. Empty: none.",
+          placeholder="192.168.1.20", live=True),
+    Field("OSD_VOLUME", "osd_volume", "Show the volume", "On-screen info",
+          "A bar at the bottom of the screen while the Hyperion's volume or mute changes.", kind="toggle", live=True),
+    Field("OSD_AUDIO", "osd_audio", "Show a new audio format", "On-screen info",
+          "For a few seconds when the Hyperion's audio format or mode changes, e.g. "
+          "Dolby TrueHD Atmos · 48 kHz · 24-bit · Dolby Surround.", kind="toggle", live=True),
     Field("LOG_LEVEL", "log_level", "Log level", "Logging",
           "How much vproc writes to its log.", kind="choice", choices=("debug", "info", "warning", "error")),
     Field("MPV_LOG_LEVEL", "mpv_log_level", "mpv log level", "Logging",

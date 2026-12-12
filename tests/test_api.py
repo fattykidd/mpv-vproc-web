@@ -215,6 +215,15 @@ def test_screen_colour_space_applies_without_a_restart(client):
     assert client.put("/api/service-settings", json={"changes": {"SCREEN_COLOUR": "p3"}}).status_code == 400
 
 
+def test_on_screen_info_applies_without_a_restart(client):
+    r = client.put("/api/service-settings", json={"changes": {"OSD_VOLUME": "false", "OSD_VIDEO": "false"}})
+    assert r.status_code == 200, r.text
+    fields = {f["key"]: f for f in r.json()["fields"]}
+    assert fields["OSD_VOLUME"]["live"] and fields["HYPERION_HOST"]["live"]
+    status = client.get("/api/status").json()
+    assert status["hyperion"] is None  # no Hyperion set
+
+
 def test_recorder(client):
     assert client.get("/api/recorder").json()["frames"] == 0
     assert client.post("/api/recorder/replay", json={}).status_code == 409  # nothing recorded

@@ -214,6 +214,15 @@ input in the web UI (the menu next to **Input**); the choice is kept across rest
 default: an index, part of the name or `id:<persistent id>` (the doctor lists them). One container processes one
 input at a time.
 
+**On-screen info.** For a few seconds when it changes, vproc shows what's playing over the picture: a new video
+signal (resolution, frame rate, HDR format and colours) as a card in the top left corner, three seconds after it
+starts so the display has synced. With an AudioControl Hyperion's address set under **System settings → On-screen
+info** (`VPROC_HYPERION_HOST`), it also shows the Hyperion's volume as a bar at the bottom of the screen while it
+changes, in dB, and a new audio format and mode as a card ("Dolby TrueHD Atmos · 48 kHz · 24-bit · Dolby
+Surround"). vproc only listens to the Hyperion, as its own web page does, so a change made from anywhere (the
+remote, the app or the front panel) shows. Each can be switched off; the Output panel says whether vproc is
+hearing the Hyperion.
+
 ## Unfolded Circle Remote
 
 vproc includes an optional integration driver for the Unfolded Circle Remote Two and Remote 3. It's **off
@@ -313,6 +322,10 @@ The ones you're most likely to touch:
 | `VPROC_LIPSYNC_URLS` | – | URLs (comma-separated, with `{delay_ms}`) that receive the audio delay matching vproc's video delay, e.g. an AV processor's lip-sync setting |
 | `VPROC_LIPSYNC_OFFSET` | `0` | Milliseconds added to that delay for the display's own processing (may be negative) |
 | `VPROC_LIPSYNC_METHOD` | `POST` | HTTP method for those URLs: `POST`, `PUT` or `GET` |
+| `VPROC_OSD_VIDEO` | `true` | On-screen info: show a new video signal for a few seconds |
+| `VPROC_HYPERION_HOST` | – | An AudioControl Hyperion's IP address or host name, for On-screen info's volume and audio format |
+| `VPROC_OSD_VOLUME` | `true` | On-screen info: show the Hyperion's volume while it changes |
+| `VPROC_OSD_AUDIO` | `true` | On-screen info: show a new audio format or mode for a few seconds |
 | `VPROC_DDC_DEVICE` | – | Host path of the display's DDC bus (`/dev/vproc-ddc`, set up by `scripts/enable-ddc.sh`): restarts the output when the display loses the HDMI lock |
 | `VPROC_DISPLAY_MODE` | `preferred` | Mode used when refresh matching doesn't apply; `preferred` means the output size at its highest rate, or the display's own preference without `VPROC_OUTPUT_SIZE` |
 | `VPROC_SCREEN_PEAK` | `100` | Your screen's measured peak in nits: where the Simple controls' *Brightness* starts |

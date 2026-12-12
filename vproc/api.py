@@ -399,6 +399,9 @@ def create_app(
             await processor.set_framing(config)
         if "screen_colour" in live:
             await processor.set_screen_colour(config.screen_colour)
+        if {"hyperion_host", "osd_volume", "osd_audio", "osd_video"} & live.keys():
+            await processor.set_on_screen_info(config.hyperion_host, config.osd_volume, config.osd_audio,
+                                               config.osd_video)
         if any(attr.startswith("lipsync_") for attr in live):
             await processor.update_lipsync(config.lipsync_urls, config.lipsync_offset, config.lipsync_method)
 

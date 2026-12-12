@@ -37,6 +37,8 @@ from .luts import LutStore
 from .cuts import CutCount
 from .recorder import PEAK_SETTINGS, Recorder
 from .highlights import HighlightWatch
+from .hyperion import HyperionWatch
+from .osd_info import OsdInfo
 from .live import pq_to_nits, scene_sample
 from .patterns import BY_NAME as PATTERNS_BY_NAME
 from .patterns import LOAD_OPTIONS as PATTERN_OPTIONS
@@ -94,6 +96,8 @@ SCREEN_TARGETS: dict[str, dict[str, Value]] = {
     "bt2020": {"target-prim": "bt.2020", "target-gamut": "auto"},
 }
 WAITING_READINGS = 5  # frames-waiting measurements kept, one per capture stats event (every 2 s)
+VIDEO_INFO_AFTER = 3.0  # seconds after a new signal starts before On-screen info shows it, so the display has synced
+
 # Lip sync: how long a new signal plays before its delay counts as settled, and how many
 # latency readings (one per capture stats event, every 2 s) are averaged into the delay.
 LIPSYNC_SETTLE = 10.0
@@ -152,6 +156,9 @@ class Processor:
         self._lipsync_readings: list[int] = []
         self._lipsync_since = 0.0
         self._lipsync_done = False
+        self.osd_info = OsdInfo(self._send_overlay, config.osd_volume, config.osd_audio, config.osd_video)
+        self.hyperion = HyperionWatch(config.hyperion_host, self.osd_info)
+        self._video_shown: str | None = None  # the signal On-screen info last showed
         self.inputs = InputChoice(config.data_dir / "input.json", config.device)
         self.game = GameMode(config.data_dir / "game.json")
         self.luts = LutStore(config.data_dir / "luts")
@@ -216,10 +223,12 @@ class Processor:
         ]
         if self._ddc:
             self._tasks.append(asyncio.create_task(self._watch_hdmi_link(), name="hdmi-link"))
+        self.hyperion.start()
         await self.remote.start()
 
     async def stop(self) -> None:
         self._stopping = True
+        await self.hyperion.stop()
         await self.remote.stop()
         if self._capture:
             await self._capture.stop()
@@ -274,6 +283,7 @@ class Processor:
                 "cuts": self._cuts.status() if self._cuts else None,
             },
             "lipsync": self.lipsync.status(),
+            "hyperion": self.hyperion.status() if self.hyperion.host else None,
             "capture": {
                 "running": bool(self._capture and self._capture.running),
                 "device": self._capture_info.get("device"),
@@ -839,6 +849,7 @@ class Processor:
                 self._highlights = HighlightWatch(seg.fps_num / seg.fps_den,
                                                   full_range=seg.is_rgb and self.config.rgb_range == "full")
             await self._set_overlay(None)
+            asyncio.create_task(self._show_video_info(seg.id), name="video info")
             log.info("playing segment %d: %s", seg.id, describe(seg, self._colorimetry))
             self._notify()
 
@@ -867,6 +878,36 @@ class Processor:
             pattern = PATTERNS_BY_NAME[self._pattern]
             await client.command("show-text", f"{pattern.label}: {pattern.hint}", 8000)
         log.info("showing test pattern %s at %s", self._pattern, size)
+
+    async def _show_video_info(self, segment: int) -> None:
+        """Shows a new signal in On-screen info once the display has had time to sync to it."""
+        await asyncio.sleep(VIDEO_INFO_AFTER)
+        if self._loaded_segment != segment or not self._segment or self._segment.id != segment:
+            return
+        label = describe(self._segment, self._colorimetry)
+        if label != self._video_shown:  # mpv restarting on the same signal isn't news
+            self._video_shown = label
+            self.osd_info.video(label)
+
+    async def _send_overlay(self, overlay: int, ass: str | None) -> None:
+        """Puts an ASS overlay on screen, or (None) takes it off."""
+        if not (self._mpv and self._mpv.client.connected):
+            return
+        with contextlib.suppress(MpvError):
+            if ass is None:
+                await self._mpv.client.command_named("osd-overlay", id=overlay, format="none", data="")
+            else:
+                await self._mpv.client.command_named(
+                    "osd-overlay", id=overlay, format="ass-events", data=ass, res_x=0, res_y=720)
+
+    async def set_on_screen_info(self, host: str, volume: bool, audio: bool, video: bool) -> None:
+        """Takes new On-screen info settings: what to show, and the Hyperion to follow."""
+        self.osd_info.configure(volume, audio, video)
+        if host.strip() != self.hyperion.host:
+            await self.hyperion.stop()
+            self.hyperion = HyperionWatch(host, self.osd_info)
+            self.hyperion.start()
+        self._notify()
 
     async def _set_overlay(self, text: str | None) -> None:
         if text == self._overlay or not (self._mpv and self._mpv.client.connected):

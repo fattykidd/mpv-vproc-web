@@ -1042,3 +1042,25 @@ def test_sdr_sent_as_bt2020_is_found_out(tmp_path, monkeypatch):
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_on_screen_info_shows_a_new_signal_once(tmp_path, monkeypatch):
+    from vproc import processor as processor_module
+
+    monkeypatch.setattr(processor_module, "VIDEO_INFO_AFTER", 0.2)
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+    cards = lambda: [e for e in h.entries(event="overlay") if "Video" in e.get("data", "")]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(cards, what="the video card")
+            assert "2160p23.976 · HDR10" in cards()[0]["data"]
+            assert h.processor.status()["hyperion"] is None  # no Hyperion set
+            # Turned off, a restart of the output on the same signal shows nothing either way.
+            await h.processor.set_on_screen_info("", volume=True, audio=True, video=False)
+            assert not h.processor.osd_info.show_video
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
