@@ -22,8 +22,10 @@ CARD_SECONDS = 6.0
 # mpv's ASS canvas is 720 lines high and as wide as the display's shape (1280 at 16:9).
 WIDTH, HEIGHT = 1280, 720
 PANEL = "&H241A16&"  # the web page's dark panel, in ASS's blue-green-red order
-PANEL_ALPHA = "&H28&"  # a little see-through
-TEXT, DIM = "&HFFFFFF&", "&HB4A8A0&"
+PANEL_ALPHA = "&H50&"  # the volume bar's panel: about a third see-through
+CARD_ALPHA = "&H78&"  # the cards': nearer half, so they sit back
+TEXT, SOFT, DIM = "&HFFFFFF&", "&HDCDCDC&", "&HB4A8A0&"
+BLUE = "&HE9B583&"  # a soft blue, as in JellyELEC's own on-screen display
 ACCENT, TRACK = "&HF65C8B&", "&H4A3E38&"  # vproc's purple, and the bar's empty part
 FONT = "\\fnSans"
 
@@ -54,8 +56,8 @@ def _words(x: float, y: float, align: int, size: int, colour: str, words: str, b
 
 
 def _width(words: str, size: int) -> float:
-    """Roughly how wide words are in a sans font: a little over half the size a letter."""
-    return len(words) * size * 0.56
+    """Roughly how wide words are in a sans font: about half the size a letter."""
+    return len(words) * size * 0.5
 
 
 def volume_ass(percent: int, db: float, muted: bool) -> str:
@@ -66,7 +68,7 @@ def volume_ass(percent: int, db: float, muted: bool) -> str:
     fill = (w - 2 * pad) * max(0, min(100, percent)) / 100
     events = [
         _box(x, y, w, h, PANEL, PANEL_ALPHA),
-        _words(x + pad, y + 24, 4, 22, DIM, "Volume"),
+        _words(x + pad, y + 24, 4, 22, BLUE, "Volume"),
         _words(x + w - pad, y + 24, 6, 24, TEXT, value, bold=True),
         _box(x + pad, y + 46, w - 2 * pad, 8, TRACK),
     ]
@@ -77,15 +79,15 @@ def volume_ass(percent: int, db: float, muted: bool) -> str:
 
 def card_ass(entries: list[tuple[str, str]]) -> str:
     """Cards in the top left corner, one under the other: each a small title over a line."""
-    x, y, pad, gap = 40, 36, 18, 12
+    x, y, pad, gap = 40, 36, 16, 10
     events = []
     for title, line in entries:
-        w = max(_width(line, 24), _width(title, 18)) + 2 * pad
-        h = 76
+        w = max(_width(line, 21), _width(title, 16)) + 2 * pad
+        h = 64
         events += [
-            _box(x, y, w, h, PANEL, PANEL_ALPHA),
-            _words(x + pad, y + 24, 4, 18, DIM, title),
-            _words(x + pad, y + 52, 4, 24, TEXT, line, bold=True),
+            _box(x, y, w, h, PANEL, CARD_ALPHA),
+            _words(x + pad, y + 20, 4, 16, DIM, title),
+            _words(x + pad, y + 44, 4, 21, SOFT, line),
         ]
         y += h + gap
     return "\n".join(events)
