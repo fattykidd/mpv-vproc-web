@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-12
+
 ### Added
 - **On-screen info**: for a few seconds when it changes, a card in the top left corner shows a new video signal
   (resolution, frame rate, HDR format, colours), three seconds after it starts so the display has synced. With an
@@ -326,7 +328,8 @@ The first public release.
 - A hardware-free simulation (`compose.sim.yml`) for trying it without a capture card.
 - Container images built and published on GitHub.
 
-[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.2.6...v0.3.0
