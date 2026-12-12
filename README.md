@@ -215,13 +215,13 @@ default: an index, part of the name or `id:<persistent id>` (the doctor lists th
 input at a time.
 
 **On-screen info.** For a few seconds when it changes, vproc shows what's playing over the picture: a new video
-signal (resolution, frame rate, HDR format and colours) as a card in the top left corner, three seconds after it
+signal (resolution, frame rate, HDR format and colours) as a card in the picture's top left corner, three seconds after it
 starts so the display has synced. With an AudioControl Hyperion's address set under **System settings → On-screen
-info** (`VPROC_HYPERION_HOST`), it also shows the Hyperion's volume as a bar at the bottom of the screen while it
+info** (`VPROC_HYPERION_HOST`), it also shows the Hyperion's volume as a bar at the bottom of the picture while it
 changes, in dB, and a new audio format and mode as a card ("Dolby TrueHD Atmos · 48 kHz · 24-bit · Dolby
 Surround"). vproc only listens to the Hyperion, as its own web page does, so a change made from anywhere (the
 remote, the app or the front panel) shows. Each can be switched off; the Output panel says whether vproc is
-hearing the Hyperion.
+hearing the Hyperion. Both stay inside the picture, not in its black bars, wherever it is on screen.
 
 ## Unfolded Circle Remote
 

@@ -71,3 +71,14 @@ def test_osd_shows_for_a_few_seconds_and_respects_the_switches(monkeypatch):
         assert sent == []
         await osd.clear()
     asyncio.run(scenario())
+
+
+def test_osd_sits_inside_the_picture_not_its_bars():
+    scope = (0.0, 0.128, 1.0, 0.872)  # a 2.39:1 film letterboxed on a 16:9 screen
+    top = int(re.findall(r"\\pos\(40,(\d+)\)\\bord0", card_ass([("Video", "1080p24")], scope))[0])
+    assert top > 0.128 * 720
+    volume_top = int(re.findall(r"\\pos\(\d+,(\d+)\)\\bord0", volume_ass(50, -32.0, False, scope))[0])
+    assert volume_top + 72 < 0.872 * 720
+    # A picture moved off centre takes the bar with it.
+    left_x = int(re.findall(r"\\pos\((\d+),", volume_ass(50, -32.0, False, (0.0, 0.0, 0.5, 1.0)))[0])
+    assert left_x == 320 - 260

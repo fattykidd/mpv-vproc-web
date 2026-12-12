@@ -1064,3 +1064,21 @@ def test_on_screen_info_shows_a_new_signal_once(tmp_path, monkeypatch):
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_picture_on_screen_follows_the_bars_and_the_placement(tmp_path, monkeypatch):
+    from vproc.bars import Box
+    from vproc.source import Segment
+
+    h = Harness(tmp_path, "nosignal:1", monkeypatch)
+    p = h.processor
+    assert p._picture_on_screen() == (0.0, 0.0, 1.0, 1.0)  # nothing playing: the whole screen
+    p._segment = Segment.from_event({"segment": 1, "path": "x", "width": 3840, "height": 2160, "row_bytes": 1,
+                                     "frame_bytes": 1, "fps_num": 24000, "fps_den": 1001, "pixel_format": "v210"})
+    p._loaded_segment = 1
+    p._picture = Box(0, 276, 3840, 1608)  # 2.39:1 inside the frame
+    left, top, right, bottom = p._picture_on_screen()
+    assert (left, right) == (0.0, 1.0) and abs(top - 276 / 2160) < 1e-6 and abs(bottom - 1884 / 2160) < 1e-6
+    p._placement = (1.0, 2160 / 1608, 0.0)  # enlarged to fill the screen's height
+    left, top, right, bottom = p._picture_on_screen()
+    assert abs(top) < 1e-6 and abs(bottom - 1) < 1e-6

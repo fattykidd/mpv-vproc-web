@@ -1,9 +1,10 @@
 """On-screen info: a few seconds of what just changed, drawn over the picture.
 
-Volume shows as a bar at the bottom of the screen while it changes. A new video signal
-and a new audio format show as a card in the top left corner, one under the other when
-both change together (as they do when the source changes). Each is an mpv OSD overlay
-in ASS, laid out on a 720-line canvas that mpv scales to the display.
+Volume shows as a bar at the bottom of the picture while it changes. A new video signal
+and a new audio format show as a card in the picture's top left corner, one under the
+other when both change together (as they do when the source changes). They sit inside the
+picture, not in its black bars, wherever it is on screen. Each is an mpv OSD overlay in
+ASS, laid out on a 720-line canvas that mpv scales to the display.
 """
 
 from __future__ import annotations
@@ -37,6 +38,8 @@ MODE_NAMES = {
 }
 
 Send = Callable[[int, str | None], Awaitable[None]]
+Area = tuple[float, float, float, float]  # the picture on screen: left, top, right, bottom, 0 to 1
+WHOLE_SCREEN: Area = (0.0, 0.0, 1.0, 1.0)
 
 
 def _text(value: str) -> str:
@@ -60,10 +63,12 @@ def _width(words: str, size: int) -> float:
     return len(words) * size * 0.5
 
 
-def volume_ass(percent: int, db: float, muted: bool) -> str:
-    """The volume bar: the level in dB over a bar filled to the Hyperion's percentage."""
+def volume_ass(percent: int, db: float, muted: bool, area: Area = WHOLE_SCREEN) -> str:
+    """The volume bar, at the bottom of the picture: the level in dB over a bar filled to the
+    Hyperion's percentage."""
     w, h, pad = 520, 72, 22
-    x, y = (WIDTH - w) / 2, HEIGHT - h - 48
+    left, _, right, bottom = area
+    x, y = (left + right) / 2 * WIDTH - w / 2, max(0.0, bottom * HEIGHT - h - 36)
     value = "Muted" if muted else f"{db:.1f} dB".replace("-", "−")
     fill = (w - 2 * pad) * max(0, min(100, percent)) / 100
     events = [
@@ -77,9 +82,10 @@ def volume_ass(percent: int, db: float, muted: bool) -> str:
     return "\n".join(events)
 
 
-def card_ass(entries: list[tuple[str, str]]) -> str:
-    """Cards in the top left corner, one under the other: each a small title over a line."""
-    x, y, pad, gap = 40, 36, 16, 10
+def card_ass(entries: list[tuple[str, str]], area: Area = WHOLE_SCREEN) -> str:
+    """Cards in the picture's top left corner, one under the other: each a small title over a line."""
+    pad, gap = 16, 10
+    x, y = area[0] * WIDTH + 40, area[1] * HEIGHT + 28
     events = []
     for title, line in entries:
         w = max(_width(line, 21), _width(title, 16)) + 2 * pad
@@ -102,8 +108,10 @@ def audio_line(signal: AudioSignal, mode: str) -> str:
 class OsdInfo:
     """Keeps the volume bar and the info cards on screen for their few seconds."""
 
-    def __init__(self, send: Send, volume: bool = True, audio: bool = True, video: bool = True):
+    def __init__(self, send: Send, volume: bool = True, audio: bool = True, video: bool = True,
+                 area: Callable[[], Area] = lambda: WHOLE_SCREEN):
         self._send = send
+        self._area = area  # where the picture is on screen right now
         self.show_volume, self.show_audio, self.show_video = volume, audio, video
         self._cards: dict[str, tuple[str, str, float]] = {}  # kind -> (title, line, until)
         self._volume_task: asyncio.Task | None = None
@@ -119,7 +127,7 @@ class OsdInfo:
             return
         self._restart(self._volume_task)
         self._volume_task = asyncio.get_running_loop().create_task(
-            self._hold(VOLUME_ID, volume_ass(percent, db, muted), VOLUME_SECONDS), name="osd volume")
+            self._hold(VOLUME_ID, volume_ass(percent, db, muted, self._area()), VOLUME_SECONDS), name="osd volume")
 
     def audio(self, signal: AudioSignal, mode: str) -> None:
         if self.show_audio:
@@ -160,6 +168,7 @@ class OsdInfo:
             self._cards = {k: v for k, v in self._cards.items() if v[2] > now}
             if not self._cards:
                 break
-            await self._send(CARD_ID, card_ass([(title, line) for title, line, _ in self._cards.values()]))
+            entries = [(title, line) for title, line, _ in self._cards.values()]
+            await self._send(CARD_ID, card_ass(entries, self._area()))
             await asyncio.sleep(min(until for _, _, until in self._cards.values()) - now)
         await self._send(CARD_ID, None)

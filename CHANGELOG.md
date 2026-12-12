@@ -11,12 +11,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
-- **On-screen info**: for a few seconds when it changes, a card in the top left corner shows a new video signal
-  (resolution, frame rate, HDR format, colours), three seconds after it starts so the display has synced. With an
-  AudioControl Hyperion's address set (System settings → On-screen info, or `VPROC_HYPERION_HOST`), a bar at the
-  bottom shows its volume in dB while it changes, and a card shows a new audio format and mode once it settles.
-  vproc only listens to the Hyperion, so changes made from the remote, the app or the front panel all show. Each
-  can be switched off; the Output panel says whether the Hyperion is being heard.
+- **On-screen info**: for a few seconds when it changes, a card in the picture's top left corner shows a new video
+  signal (resolution, frame rate, HDR format, colours), three seconds after it starts so the display has synced.
+  With an AudioControl Hyperion's address set (System settings → On-screen info, or `VPROC_HYPERION_HOST`), a bar
+  at the bottom of the picture shows its volume in dB while it changes, and a card shows a new audio format and
+  mode once it settles. vproc only listens to the Hyperion, so changes made from the remote, the app or the front
+  panel all show. Each can be switched off; the Output panel says whether the Hyperion is being heard. Both stay
+  inside the picture, clear of its black bars.
 
 ## [0.5.0] - 2026-12-11
 

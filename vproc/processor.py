@@ -156,7 +156,8 @@ class Processor:
         self._lipsync_readings: list[int] = []
         self._lipsync_since = 0.0
         self._lipsync_done = False
-        self.osd_info = OsdInfo(self._send_overlay, config.osd_volume, config.osd_audio, config.osd_video)
+        self.osd_info = OsdInfo(self._send_overlay, config.osd_volume, config.osd_audio, config.osd_video,
+                                area=self._picture_on_screen)
         self.hyperion = HyperionWatch(config.hyperion_host, self.osd_info)
         self._video_shown: str | None = None  # the signal On-screen info last showed
         self.inputs = InputChoice(config.data_dir / "input.json", config.device)
@@ -888,6 +889,24 @@ class Processor:
         if label != self._video_shown:  # mpv restarting on the same signal isn't news
             self._video_shown = label
             self.osd_info.video(label)
+
+    def _picture_on_screen(self) -> tuple[float, float, float, float]:
+        """Where the picture is on screen (left, top, right, bottom, 0 to 1), its black bars left
+        out and however it's enlarged or moved: the whole screen until the picture is found."""
+        seg = self._segment
+        if not (seg and self._picture and self._loaded_segment == seg.id and seg.width and seg.height):
+            return (0.0, 0.0, 1.0, 1.0)
+        sx, sy, align_y = self._placement
+        # mpv fits the frame to the screen, scales it about the middle, then places it between
+        # the screen's edges by the alignment (-1 top, 0 middle, 1 bottom).
+        left_edge, top_edge = (1 - sx) / 2, (1 - sy) * (align_y + 1) / 2
+        p = self._picture
+
+        def clamp(v: float) -> float:
+            return min(1.0, max(0.0, v))
+
+        return (clamp(left_edge + p.x / seg.width * sx), clamp(top_edge + p.y / seg.height * sy),
+                clamp(left_edge + (p.x + p.w) / seg.width * sx), clamp(top_edge + (p.y + p.h) / seg.height * sy))
 
     async def _send_overlay(self, overlay: int, ass: str | None) -> None:
         """Puts an ASS overlay on screen, or (None) takes it off."""
