@@ -257,10 +257,16 @@ by default**: while off, nothing is announced on your network and no port is ope
 **Picture menu.** Add the *Picture menu* entity to your watching activity and open its page on the remote's
 screen: *Picture menu* at the top opens and closes the menu over the picture, the arrows choose a row and change
 it, and *OK* or *Back* closes it. The rows are the picture preset, the Simple controls (Brightness, Highlights,
-Shadows, Punch, Colour, Adaptation) and the picture size. A change applies at once and is saved to the active
-preset, as it would be in the web page. The menu closes by itself after 20 seconds without a key. The physical
+Shadows, Punch, Colour, Adaptation), the picture size and Picture alignment. A change applies at once and is
+saved to the active preset, as it would be in the web page. The menu closes by itself after 20 seconds without a key. The physical
 buttons keep driving your player; an activity of its own can give them to the menu instead (the entity maps
 Menu, the d-pad and Back for that).
+
+**Picture alignment.** The last three rows of the Picture menu move the picture across and up or down, and grow
+or shrink it, two of the display's pixels a press, for a projector whose picture lands a little off the screen's
+frame. On *Shift up / down*, right moves the picture up. It belongs to the display, not a preset, so it applies to
+everything shown, test patterns included, and stays the same number of pixels however the picture is enlarged.
+The Output panel shows it when it isn't centred; `PUT /api/alignment` sets it directly.
 
 If the remote doesn't list the integration, check that the remote and the server are on the same network
 (mDNS doesn't cross VLANs or most guest networks) and that port 9095 isn't blocked by the server's firewall.
@@ -290,6 +296,7 @@ set, send `Authorization: Bearer <token>`; for the WebSocket, use `?token=`.
 | DELETE | `/api/luts/{name}` | Deletes a LUT no preset uses |
 | PUT | `/api/pattern` | `{"name": "black"}` shows a test pattern (`black`, `white`, `ramp`, `bars`, `white-field`); `{"name": null}` goes back to the source |
 | PUT | `/api/game-mode` | `{"on": true}`, and/or `{"changes": {"no_deband": false}}` to choose what it changes |
+| PUT | `/api/alignment` | `{"x": 4, "y": -2, "size": 0}`: Picture alignment in display pixels (right, down and wider are +), each up to 200 |
 | POST | `/api/menu` | `{"key": "menu"}`: the on-screen picture menu; `menu` opens and closes it, `up`, `down`, `left`, `right`, `ok`, `back` |
 | POST | `/api/osd` | `{"message": "...", "duration_ms": 3000}` |
 | POST | `/api/stats-overlay` | `{"page": null}` toggles mpv's stats overlay |

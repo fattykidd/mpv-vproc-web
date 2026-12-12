@@ -1104,3 +1104,25 @@ def test_menu_changes_the_active_preset_from_the_remote(tmp_path, monkeypatch):
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_alignment_moves_the_picture_and_survives_an_output_restart(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            await h.processor.set_alignment(x=8)
+            pans = lambda: [e["value"] for e in h.entries(event="set", name="video-pan-x")]  # noqa: E731
+            assert pans() and pans()[-1] > 0
+            assert h.processor.status()["alignment"]["x"] == 8
+            with pytest.raises(ValueError):
+                await h.processor.set_alignment(x=10_000)
+            count = len(pans())
+            await h.processor.restart_output()
+            await h.until(lambda: len(pans()) > count, what="the pan set again on the new mpv")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

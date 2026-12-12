@@ -47,6 +47,8 @@ const STATUS_TIPS = {
   "Latency": "vproc's own delay from the capture card to the display, averaged over half a minute. "
     + "The display's own processing comes on top.",
   "Audio delay": "The delay last sent to the AV processor: vproc's latency plus your lip-sync offset.",
+  "Alignment": "Picture alignment, set from the on-screen Picture menu: how far the picture is moved or resized "
+    + "on the display, in its own pixels.",
   "Hyperion": "Whether vproc is hearing the Hyperion set under On-screen info, for its volume and audio format.",
   "HDMI link": "Whether the display reports a locked HDMI signal. vproc restarts the output if it's lost.",
   "Device": "The capture input in use.",
@@ -217,6 +219,7 @@ function renderStatus(s) {
       o.pipeline.waiting_frames >= 2],
     s.lipsync?.enabled && ["Audio delay", s.lipsync.error ? "Failed (see problems)"
       : s.lipsync.delay_ms != null ? `${s.lipsync.delay_ms} ms` : "Waiting for a signal", Boolean(s.lipsync.error)],
+    s.alignment && (s.alignment.x || s.alignment.y || s.alignment.size) && ["Alignment", alignmentText(s.alignment)],
     s.hyperion && ["Hyperion", s.hyperion.connected ? "Listening" : s.hyperion.error ? `Not reached: ${s.hyperion.error}`
       : "Connecting…", !s.hyperion.connected && Boolean(s.hyperion.error)],
     o.hdmi_link?.watched && ["HDMI link",
@@ -393,6 +396,15 @@ function renderClips(target, h) {
     }
   }
   target.textContent = text;
+}
+
+// Picture alignment in words: "4 px right · 2 px up · 6 px wider".
+function alignmentText(a) {
+  const parts = [];
+  if (a.x) parts.push(`${Math.abs(a.x)} px ${a.x > 0 ? "right" : "left"}`);
+  if (a.y) parts.push(`${Math.abs(a.y)} px ${a.y > 0 ? "down" : "up"}`);
+  if (a.size) parts.push(`${Math.abs(a.size)} px ${a.size > 0 ? "wider" : "narrower"}`);
+  return parts.join(" · ");
 }
 
 function clock(seconds) {

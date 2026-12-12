@@ -72,6 +72,12 @@ class MenuKey(Strict):
     key: str = Field(min_length=1, max_length=10)
 
 
+class AlignmentUpdate(Strict):
+    x: int | None = None
+    y: int | None = None
+    size: int | None = None
+
+
 class OsdMessage(Strict):
     message: str = Field(min_length=1, max_length=200)
     duration_ms: int = Field(default=3000, ge=100, le=60000)
@@ -302,6 +308,15 @@ def create_app(
     async def osd(body: OsdMessage) -> dict[str, Any]:
         await processor.show_message(body.message, body.duration_ms)
         return {"shown": body.message}
+
+    @app.put("/api/alignment", dependencies=api)
+    async def set_alignment(body: AlignmentUpdate) -> dict[str, Any]:
+        """Moves or resizes the picture by display pixels: x across (right +), y up/down (down +), size (wider +)."""
+        try:
+            await processor.set_alignment(**body.model_dump(exclude_none=True))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return processor.alignment.to_dict()
 
     @app.post("/api/menu", dependencies=api)
     async def menu_key(body: MenuKey) -> dict[str, Any]:

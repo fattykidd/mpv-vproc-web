@@ -2,8 +2,9 @@
 
 Menu opens and closes it; Up and Down pick a row; Left and Right change it at once; OK or
 Back closes it. It closes by itself after a while without a key. The rows are the picture
-preset, the Simple controls (Brightness, Highlights, Shadows, Punch, Colour, Adaptation) and
-the picture size. It's drawn like On-screen info: an mpv OSD overlay in ASS, in the same
+preset, the Simple controls (Brightness, Highlights, Shadows, Punch, Colour, Adaptation), the
+picture size and Picture alignment (moving the picture across and up or down, and growing or
+shrinking it, a couple of display pixels a press). It's drawn like On-screen info: an mpv OSD overlay in ASS, in the same
 panel style, at the left of the picture.
 
 The menu reads and changes things through a Backend, so it knows nothing of mpv or presets'
@@ -17,6 +18,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from .alignment import LIMIT
 from .osd_info import (
     ACCENT,
     BLUE,
@@ -36,6 +38,7 @@ from .simple import Control, position
 
 MENU_ID = 5  # mpv overlay id, above On-screen info's
 CLOSE_AFTER = 20.0  # seconds without a key
+ALIGN_STEP = 2  # display pixels a press
 KEYS = ("menu", "up", "down", "left", "right", "ok", "back")
 
 ROW_HEIGHT, TITLE_HEIGHT, FOOT_HEIGHT = 34, 44, 34
@@ -53,14 +56,17 @@ class Backend(Protocol):
     async def activate_preset(self, name: str) -> None: ...
     async def update_settings(self, values: dict[str, Value]) -> None: ...
     async def set_size(self, name: str) -> None: ...
+    def alignment(self) -> dict[str, int]: ...  # x, y and size in display pixels
+    async def set_alignment(self, name: str, value: int) -> None: ...
 
 
 @dataclass(frozen=True)
 class Row:
     label: str
     value: str
-    kind: str  # preset | control | size
+    kind: str  # preset | control | size | align
     control: Control | None = None
+    name: str = ""  # which alignment: x, y or size
 
 
 def _step(options: list[str], current: str, by: int) -> str | None:
@@ -100,6 +106,13 @@ class OsdMenu:
             rows.append(Row(control.label, text, "control", control))
         _, size = self._backend.sizes()
         rows.append(Row("Picture size", size or "—", "size"))
+        align = self._backend.alignment()
+        x, y, grow = align.get("x", 0), align.get("y", 0), align.get("size", 0)
+        rows += [
+            Row("Shift across", f"{abs(x)} px {'right' if x > 0 else 'left'}" if x else "centred", "align", name="x"),
+            Row("Shift up / down", f"{abs(y)} px {'down' if y > 0 else 'up'}" if y else "centred", "align", name="y"),
+            Row("Grow / shrink", f"{grow:+d} px".replace("-", "−") if grow else "as is", "align", name="size"),
+        ]
         return rows
 
     # ------------------------------------------------------------------ keys
@@ -138,6 +151,10 @@ class OsdMenu:
             names, current = self._backend.sizes()
             if (name := _step(names, current, by)) is not None:
                 await self._backend.set_size(name)
+        elif row.kind == "align":
+            step = -by if row.name == "y" else by  # right moves the picture up: higher on screen
+            current = self._backend.alignment().get(row.name, 0)
+            await self._backend.set_alignment(row.name, max(-LIMIT, min(LIMIT, current + step * ALIGN_STEP)))
         elif row.control:
             control = row.control
             index, _ = position(control, self._backend.values(), self._backend.defaults())

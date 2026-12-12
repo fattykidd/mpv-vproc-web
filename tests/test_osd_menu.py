@@ -15,6 +15,7 @@ class Backend:
         self.names, self.active = ["SDR", "HDR Film", "Night"], "HDR Film"
         self.preset_values = {"HDR Film": {}, "SDR": {}, "Night": {"saturation": 10}}
         self.size_names, self.size = ["Off", "Small", "Medium", "Large", "Fill"], "Medium"
+        self.align = {"x": 0, "y": 0, "size": 0}
         self.mpv_defaults = {"target-peak": "auto", "hdr-peak-percentile": 99.995, "target-contrast": "auto",
                              "hdr-contrast-recovery": 0.3, "saturation": 0, "hdr-peak-decay-rate": 20.0,
                              "hdr-scene-threshold-low": 1.0, "hdr-scene-threshold-high": 3.0}
@@ -42,6 +43,12 @@ class Backend:
 
     async def set_size(self, name):
         self.size = name
+
+    def alignment(self):
+        return dict(self.align)
+
+    async def set_alignment(self, name, value):
+        self.align[name] = value
 
 
 def test_position_finds_the_step_or_the_nearest():
@@ -91,9 +98,22 @@ def test_menu_keys_open_choose_change_and_close(monkeypatch):
         await menu.key("up")
         await menu.key("up")
         await menu.key("up")  # wraps round to the last row
+        assert rows[menu.selected] == "Grow / shrink"
+        for _ in range(3):
+            await menu.key("up")
         assert rows[menu.selected] == "Picture size"
         await menu.key("right")
         assert backend.size == "Large"
+
+        # Alignment: across, then up (right moves the picture up), then grow.
+        await menu.key("down")
+        await menu.key("right")
+        await menu.key("down")
+        await menu.key("right")
+        await menu.key("down")
+        await menu.key("left")
+        assert backend.align == {"x": 2, "y": -2, "size": -2}
+        assert "2 px up" in sent[-2][1] or "2 px up" in sent[-1][1]
 
         await menu.key("ok")
         assert not menu.open and sent[-1] == (MENU_ID, None)
@@ -119,5 +139,6 @@ def test_menu_sits_at_the_left_of_the_picture_with_the_chosen_row_picked_out():
     assert 0.128 * 720 <= top  # inside the picture
     assert ass.count("‹") == 1 and "‹  0  ›" in ass  # only the chosen row shows its arrows
     assert [r.label for r in rows][:2] == ["Picture preset", "Brightness"]
-    assert rows[0].value == "HDR Film" and rows[-1].value == "Medium"
+    assert rows[0].value == "HDR Film" and rows[7].value == "Medium"
+    assert [r.value for r in rows[8:]] == ["centred", "centred", "as is"]
     assert rows[1].value == "auto"  # Brightness left to mpv, as the web page shows it

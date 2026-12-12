@@ -224,6 +224,14 @@ def test_on_screen_info_applies_without_a_restart(client):
     assert status["hyperion"] is None  # no Hyperion set
 
 
+def test_alignment(client):
+    r = client.put("/api/alignment", json={"x": 4, "size": -2})
+    assert r.status_code == 200, r.text
+    assert r.json()["x"] == 4 and r.json()["size"] == -2
+    assert client.put("/api/alignment", json={"y": 100_000}).status_code == 400
+    assert client.get("/api/status").json()["alignment"]["x"] == 4
+
+
 def test_menu_keys(client):
     assert client.post("/api/menu", json={"key": "menu"}).json() == {"open": True}
     assert client.post("/api/menu", json={"key": "down"}).status_code == 200

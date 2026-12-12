@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .capture import CaptureProcess
+from .alignment import Alignment
 from .bars import DARK_NITS
 from .bars import LABEL as BARS_LABEL
 from .bars import SIZES, BarDetector, Box, Enlarge, Framing, describe_size, nearest_size, preview_overlay
@@ -167,6 +168,8 @@ class Processor:
         self.screen = (config.screen_peak, config.screen_contrast)  # for the Simple controls; kept live by the API
         self.inputs = InputChoice(config.data_dir / "input.json", config.device)
         self.game = GameMode(config.data_dir / "game.json")
+        self.alignment = Alignment(config.data_dir / "alignment.json")
+        self._aligned: dict[str, float] | None = None  # the pan and zoom mpv has now
         self.luts = LutStore(config.data_dir / "luts")
         self._capture_wake = asyncio.Event()  # cuts a retry wait short when the input changes
 
@@ -308,6 +311,7 @@ class Processor:
                 "active": self._pattern,
                 "available": [{"name": p.name, "label": p.label, "hint": p.hint} for p in PATTERNS],
             },
+            "alignment": self.alignment.to_dict(),
             "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES)},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth},
@@ -623,9 +627,11 @@ class Processor:
                 self._previewing.cancel()
                 self._previewing = None
             self._placement = WHOLE_FRAME
+            self._aligned = None
             try:
                 await self._mpv.start()
                 await self._prepare_mpv()
+                await self._apply_alignment()
             except MpvError as exc:
                 await self._mpv.stop()
                 if self._stopping:
@@ -923,6 +929,33 @@ class Processor:
             else:
                 await self._mpv.client.command_named(
                     "osd-overlay", id=overlay, format="ass-events", data=ass, res_x=0, res_y=720)
+
+    def _output_pixels(self) -> tuple[int, int]:
+        """The display's size in pixels: from its mode, else the output size, else 1080p."""
+        for text in (self._display_mode.partition("@")[0], self.config.output_size):
+            if m := re.fullmatch(r"(\d+)x(\d+)", text or ""):
+                return int(m[1]), int(m[2])
+        return 1920, 1080
+
+    async def _apply_alignment(self) -> None:
+        """Puts Picture alignment's pan and zoom into mpv, for the picture's framing now."""
+        if not (self._mpv and self._mpv.client.connected):
+            return
+        values = self.alignment.mpv_values(*self._output_pixels(), self._placement[0], self._placement[1])
+        try:
+            for name, value in values.items():
+                if self._aligned is None or self._aligned.get(name) != value:
+                    await self._mpv.client.set(name, value)
+        except MpvError as exc:
+            self._error("output", f"could not align the picture: {exc}")
+            return
+        self._aligned = values
+
+    async def set_alignment(self, **changes: int) -> None:
+        """Moves or resizes the picture by display pixels (see alignment.py) and applies it at once."""
+        self.alignment.set(**changes)
+        await self._apply_alignment()
+        self._notify()
 
     async def menu_key(self, key: str) -> None:
         """A key for the on-screen menu, from the remote: menu, up, down, left, right, ok or back."""
@@ -1477,6 +1510,7 @@ class Processor:
             self._error("output", f"could not resize the picture: {exc}")
             return False
         self._placement = placement
+        await self._apply_alignment()  # pan counts in parts of the picture, so it follows its size
         return True
 
     def _stop_reframing(self) -> None:
@@ -1562,3 +1596,9 @@ class _MenuBackend:
 
     async def set_size(self, name: str) -> None:
         await self._p.set_size(name)
+
+    def alignment(self) -> dict[str, int]:
+        return self._p.alignment.to_dict()
+
+    async def set_alignment(self, name: str, value: int) -> None:
+        await self._p.set_alignment(**{name: value})
