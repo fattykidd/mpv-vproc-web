@@ -181,9 +181,10 @@ between two dim night shots, and well above film grain. Each cut is a short tick
 **Recorder.** Under Live view, *Record* keeps up to five minutes of an HDR film's measurements, frame by frame:
 each frame's peak, average and cuts, with the peak the tone curve used for it and the settings that made it. Change
 *Peak decay rate*, the *Scene thresholds* or *Peak percentile*, then *Replay* to see on the same frames what the
-curve would have done, and how often highlights would have gone over it. Replay runs a model of the tone mapping's
-peak detection; it first replays the recording with its own settings and says how closely that follows what mpv
-really did, so you know how far to trust it. *Download* saves a recording (attach it to a bug report) and *Load…*
+curve would have done: how often highlights would have gone over it, and how much it would have moved within shots,
+which shows as brightness pumping. Replay runs a model of the tone mapping's peak detection. It first fits the model
+to the recording with its own settings (mpv measures each pixel's brightest colour, which reads a little higher than
+the capture's samples) and says how closely it then follows what mpv really did, so you know how far to trust it. *Download* saves a recording (attach it to a bug report) and *Load…*
 replays one.
 
 Set the display's own gamma to match. With the default *Display transfer* of `bt.1886`, set the projector or

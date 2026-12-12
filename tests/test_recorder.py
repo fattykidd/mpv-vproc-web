@@ -82,6 +82,35 @@ def test_slower_smoothing_clips_more_highlights():
     assert slow > quick
 
 
+def test_replay_lifts_the_model_to_meet_mpv():
+    # mpv measures each pixel's brightest colour, so its curve sits a little above what dlcap's
+    # samples make of the same frames: the replay finds that lift and uses it.
+    peaks = [300.0] * 48 + [300.0 + 10 * i for i in range(48)] + [200.0] * 48
+    r = recording(peaks, average=30.0)
+    _, curve = r._model(r.settings, 0.005)
+    for n in range(len(peaks)):
+        r.add_curve(n, curve[n])
+    r.stop()
+    out = r.replay(SETTINGS)
+    assert out["lift_pq_percent"] == pytest.approx(0.5)
+    assert out["match_pq_percent"] == pytest.approx(0.0, abs=0.1)
+    assert out["clipped"]["recorded"] == out["clipped"]["model"]
+    # With nothing from mpv to match, nothing is lifted.
+    assert recording(peaks).replay(SETTINGS)["lift_pq_percent"] == 0
+
+
+def test_faster_smoothing_moves_the_curve_more_within_shots():
+    # One shot whose highlights flicker: a quick curve follows them up and down (pumping); a slow
+    # one holds steady. A cut moving the curve doesn't count.
+    peaks = [600.0 + (150 if (i // 6) % 2 else 0) for i in range(240)]
+    r = recording(peaks, average=40.0)
+    r.stop()
+    quick = r.replay({**SETTINGS, "hdr-peak-decay-rate": 5})["movement"]
+    slow = r.replay({**SETTINGS, "hdr-peak-decay-rate": 100})["movement"]
+    assert quick["replayed"] > quick["model"] > slow["replayed"] > 0
+    assert quick["model"] == slow["model"]
+
+
 def test_a_recording_stops_when_full_and_survives_a_download():
     r = Recorder()
     r.start(1.0, False, SETTINGS, 100.0)

@@ -333,8 +333,13 @@ function renderReplay(data) {
   const times = (c) => `${c.frames.toLocaleString()} frame${c.frames === 1 ? "" : "s"} (${c.episodes} time${c.episodes === 1 ? "" : "s"})`;
   const { recorded, model, replayed } = data.clipped;
   let text = `Replayed with ${settings}: highlights over the curve in ${times(replayed)}, against ${times(model)} with `
-    + `the recorded settings (mpv: ${times(recorded)}). Purple: the curve's peak replayed; grey: as recorded; `
-    + "amber: each frame's own peak.";
+    + `the recorded settings (mpv: ${times(recorded)}).`;
+  const moved = data.movement && data.movement.model ? data.movement.replayed / data.movement.model : null;
+  if (moved != null && Math.abs(moved - 1) >= 0.05) {
+    text += ` Within shots the curve moves ${fmt(moved, 1)}× as much as with the recorded settings`
+      + (moved > 1 ? ", so brightness pumps more." : ", so brightness is steadier.");
+  }
+  text += " Purple: the curve's peak replayed; grey: as recorded; amber: each frame's own peak.";
   if (data.match_pq_percent != null) {
     text += ` The model follows what mpv did to within ${fmt(data.match_pq_percent, 1)} % of the PQ scale`
       + (data.match_pq_percent > 2 ? ", so take the replay as a rough guide." : ".");

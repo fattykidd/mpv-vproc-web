@@ -13,8 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - **Recorder** under Live view: keeps up to five minutes of an HDR film's measurements, frame by frame, then
   replays them with other peak detection settings (Peak decay rate, Scene thresholds, Peak percentile) to show on
-  the same frames what the curve would have done and how often highlights would have clipped. It says how closely
-  its model follows what mpv really did. Recordings can be downloaded and loaded again.
+  the same frames what the curve would have done, how often highlights would have clipped and how much more or less
+  the curve would have pumped within shots. Its model fits itself to what mpv really did and says how closely. Recordings can be downloaded and loaded again.
 - **Screen colour space** in System settings, for every preset: `bt709`; `bt2020-p3`, for a screen set to BT.2020
   that shows about P3, as most projectors do, with colours beyond P3 fitted in by Gamut mapping instead of clipped
   by the screen; or `bt2020`. A new **Display gamut** setting (`target-gamut`) does the same per preset.

@@ -10,9 +10,14 @@ instead of on memory. The model follows how the detection works: each frame's pe
 percentile) and average (leaving out what's black) are smoothed by a low-pass filter Peak decay
 rate frames long, and a jump in the average between the Scene thresholds lets the new frame
 through, partly or fully, so the curve resets at a cut. dlcap samples the frame's brightness
-rather than every pixel's brightest colour, so the model is an approximation: replaying with the
-recorded settings shows how closely it follows what mpv really did, which says how far to trust
-a replay with other settings.
+rather than every pixel's brightest colour, which reads a little lower on coloured highlights, so
+each replay first finds the lift that brings the model closest to what mpv really did with the
+recorded settings and uses it for both. How closely the model then follows mpv says how far to
+trust a replay with other settings.
+
+Besides how often highlights would go over the curve, a replay measures how much the curve moves
+within shots. That is the other side of a faster Peak decay rate: the picture's brightness
+following each frame, which shows as pumping.
 """
 
 from __future__ import annotations
@@ -37,6 +42,8 @@ PEAK_SETTINGS: dict[str, float] = {
     "hdr-peak-percentile": 100.0,
 }
 BLACK = 0.01  # below this (PQ scale), a frame is black
+MOST_LIFT = 0.03  # the most the model's frame peaks are lifted to match mpv (PQ scale)
+LIFT_STEP = 0.0005
 
 
 def _smoothstep(low: float, high: float, x: float) -> float:
@@ -173,13 +180,38 @@ class Recorder:
         rank = min(len(top) - 1, max(0, math.ceil(samples * share) - 1))
         return min(1.0, max(0.0, self._level_pq(int(top[rank]))))
 
-    def _model(self, settings: dict[str, float]) -> tuple[list[float], list[float]]:
-        """Each frame's own peak and the curve's peak for it (both nits), with these settings."""
+    def _inputs(self, settings: dict[str, float]) -> list[tuple[float, float, float]]:
+        """Each frame's own peak (at the Peak percentile) and average, on the PQ scale, and lit share."""
         percentile = settings["hdr-peak-percentile"]
-        inputs = [(self._frame_peak(f, percentile), (f.get("avg") or 0) / 10000, (f.get("lit") or 0) / 1000)
-                  for f in self.frames]
-        curve = detect_peaks(inputs, settings)
+        return [(self._frame_peak(f, percentile), (f.get("avg") or 0) / 10000, (f.get("lit") or 0) / 1000)
+                for f in self.frames]
+
+    def _model(self, settings: dict[str, float], lift: float = 0.0) -> tuple[list[float], list[float]]:
+        """Each frame's own peak and the curve's peak for it (both nits), with these settings and the
+        frame peaks lifted by lift (PQ scale) for the curve."""
+        inputs = self._inputs(settings)
+        curve = detect_peaks([(min(1.0, p + lift) if p > 0 else p, a, lit) for p, a, lit in inputs], settings)
         return [pq_to_nits(p) for p, _, _ in inputs], [pq_to_nits(p) for p in curve]
+
+    @staticmethod
+    def _errors(model: list[float], recorded: list[float | None]) -> list[float]:
+        return [abs(_nits_to_pq(m) - _nits_to_pq(r)) for m, r in zip(model, recorded) if r]
+
+    def _lift(self, recorded: list[float | None]) -> float:
+        """The lift (PQ scale) that brings the model, with the recorded settings, closest to mpv's
+        curve. mpv measures each pixel's brightest colour; dlcap's samples read a little lower."""
+        if not any(recorded):
+            return 0.0
+        inputs = self._inputs(self.settings)
+        best, best_error = 0.0, math.inf
+        for step in range(round(MOST_LIFT / LIFT_STEP) + 1):
+            lift = step * LIFT_STEP
+            curve = detect_peaks([(min(1.0, p + lift) if p > 0 else p, a, lit) for p, a, lit in inputs],
+                                 self.settings)
+            error = median(self._errors([pq_to_nits(p) for p in curve], recorded))
+            if error < best_error - 1e-9:
+                best, best_error = lift, error
+        return best
 
     def _recorded_curve(self) -> list[float | None]:
         """The peak mpv's curve was made for at each frame, from the readings: a frame takes the next
@@ -206,17 +238,33 @@ class Recorder:
             run = over
         return {"frames": frames, "episodes": episodes}
 
+    def _movement(self, curve: list[float | None]) -> float:
+        """How much the curve moves within shots: its ups and downs above the display's peak, added
+        up on the PQ scale, in % a second. Cuts are left out, since a new shot should move it."""
+        display = _nits_to_pq(self.display_peak)
+        total, last = 0.0, None
+        for frame, peak in zip(self.frames, curve):
+            if peak is None:
+                last = None
+                continue
+            at = max(_nits_to_pq(peak), display)
+            if last is not None and not frame.get("cut"):
+                total += abs(at - last)
+            last = at
+        return 100 * total / self.seconds() if self.seconds() else 0.0
+
     def replay(self, settings: dict[str, float]) -> dict[str, Any]:
         """The recording with other settings, beside what mpv did with the recorded ones."""
         if not self.frames:
             raise ValueError("nothing recorded yet")
         settings = {**PEAK_SETTINGS, **{k: float(v) for k, v in settings.items() if k in PEAK_SETTINGS}}
         recorded = self._recorded_curve()
-        peaks_then, model_then = self._model(self.settings)
-        peaks_now, model_now = self._model(settings)
+        lift = self._lift(recorded)
+        peaks_then, model_then = self._model(self.settings, lift)
+        peaks_now, model_now = self._model(settings, lift)
 
         # How closely the model, with the recorded settings, follows what mpv really did.
-        errors = [abs(_nits_to_pq(m) - _nits_to_pq(r)) for m, r in zip(model_then, recorded) if r]
+        errors = self._errors(model_then, recorded)
         match = round(100 * median(errors), 1) if errors else None  # in % of the PQ scale
 
         step = max(1, math.ceil(len(self.frames) / SERIES_POINTS))
@@ -237,11 +285,18 @@ class Recorder:
             "display_peak": self.display_peak,
             "seconds": round(self.seconds(), 1),
             "match_pq_percent": match,
+            "lift_pq_percent": round(100 * lift, 2),
             "clipped": {
                 # What mpv did; the model with the recorded settings; the model with these settings.
                 "recorded": self._clipped(peaks_then, recorded),
                 "model": self._clipped(peaks_then, list(model_then)),
                 "replayed": self._clipped(peaks_now, list(model_now)),
+            },
+            "movement": {
+                # How much the curve moves within shots, in % of the PQ scale a second: as above.
+                "recorded": round(self._movement(recorded), 2),
+                "model": round(self._movement(list(model_then)), 2),
+                "replayed": round(self._movement(list(model_now)), 2),
             },
             "series": series,
         }
