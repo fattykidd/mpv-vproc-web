@@ -8,7 +8,13 @@
  * so this can't be done after it.
  *
  * Text is copied where it's lit and a few pixels around that, so each letter brings its dark
- * outline and stays readable on a bright picture; the bar's black is left out. The frame from
+ * outline and stays readable on a bright picture; the bar's black is left out.
+ *
+ * A subtitle of two lines can be too tall for the bar, and a player then puts its first line over
+ * the picture, just above the second. Moving the second line up would put it above the first, so
+ * dlcap looks there first: a row with the bar text's own white against black outline, again and
+ * again along it, is a line of subtitle, which pictures almost never are. Then the band stays where
+ * it is that frame, and dlcap tells vproc, which keeps that subtitle in view the other way. The frame from
  * the card is never written to: the rows that change are built in a buffer of their own, and
  * the frame goes out as spans of the card's rows and the changed ones.
  */
@@ -87,55 +93,137 @@ inline std::vector<uint8_t> black_unit(rows::Layout layout) {
     return std::vector<uint8_t>(4, 0);
 }
 
+// One pixel's level (0-1023): luma for YCbCr, the largest of R, G and B for RGB.
+inline int level_of(const uint8_t* row, rows::Layout layout, int x) {
+    switch (layout) {
+    case rows::Layout::V210: {
+        // Each group of 6 pixels is 4 little-endian words; the lumas are, in order: word 0 bits
+        // 10-19, word 1 bits 0-9 and 20-29, word 2 bits 10-19, word 3 bits 0-9 and 20-29.
+        static constexpr int WORD[6] = {0, 1, 1, 2, 3, 3}, SHIFT[6] = {10, 0, 20, 10, 0, 20};
+        const uint8_t* p = row + (x / 6) * 16 + WORD[x % 6] * 4;
+        const uint32_t word = p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<uint32_t>(p[3]) << 24);
+        return static_cast<int>((word >> SHIFT[x % 6]) & 0x3FF);
+    }
+    case rows::Layout::UYVY8:
+        return row[x * 2 + 1] * 1023 / 255;
+    default:
+        return rows::level_at(row, layout, x);
+    }
+}
+
+// Black in the layout, out of 1023: video levels but for 8-bit BGRA.
+inline int black_level(rows::Layout layout) { return layout == rows::Layout::BGRA8 ? 0 : 64; }
+
+// A row holding a line of subtitle has this many pixels of the text's white with black right beside
+// them (letters' edges), and a line is at least this many such rows tall.
+constexpr int TEXT_EDGES = 16;
+constexpr int TEXT_ROWS = 2;
+
+// Whether rows [from, to) hold a line of subtitle in `white` (out of 1023): see the top of this file.
+inline bool text_in(const uint8_t* data, int width, int64_t row_bytes, rows::Layout layout, int from, int to,
+                    int white) {
+    const int black = black_level(layout);
+    const int bright = black + (white - black) * 85 / 100, dark = black + (white - black) * 15 / 100;
+    const int reach = std::max(2, width / 960);  // outline width: about 2 pixels at 1920, 4 at 3840
+    int rows_with_text = 0;
+    for (int y = from; y < to; ++y) {
+        const uint8_t* row = data + row_bytes * y;
+        int edges = 0;
+        for (int x = reach; x < width - reach && edges < TEXT_EDGES; ++x) {
+            if (level_of(row, layout, x) < bright) continue;
+            if (level_of(row, layout, x - reach) <= dark || level_of(row, layout, x + reach) <= dark) ++edges;
+        }
+        if (edges >= TEXT_EDGES && ++rows_with_text >= TEXT_ROWS) return true;
+    }
+    return false;
+}
+
 // How far around a lit pixel to copy with it, in rows and units: about 4 pixels at 2160 lines.
 inline int reach_rows(int height) { return std::max(1, height / 540); }
 inline int reach_units(int height, rows::Layout layout) {
     return std::max(1, (reach_rows(height) + unit_pixels(layout) - 1) / unit_pixels(layout));
 }
 
+// A band with a row lit across more than this share of its width holds more than text: a
+// player's progress bar or menu over the bars, or the picture itself. It isn't moved that frame.
+constexpr double TEXT_ROW_MOST = 0.5;
+
 // Builds a frame with the moves made. `spans` comes out as the frame in order, from the card's
-// rows and from `scratch` (which must outlive them). A move that doesn't fit the frame is skipped.
+// rows and from `scratch` (which must outlive them). A move that doesn't fit the frame is skipped,
+// and so is one whose band holds more than text in this frame. So is one with a line of subtitle
+// just beyond it over the picture: those are added to `held`, if given.
 inline void apply(const uint8_t* data, int width, int height, int64_t row_bytes, rows::Layout layout,
-                  const std::vector<Move>& moves, std::vector<uint8_t>& scratch, std::vector<Span>& spans) {
+                  const std::vector<Move>& moves, std::vector<uint8_t>& scratch, std::vector<Span>& spans,
+                  std::vector<Move>* held = nullptr) {
     spans.clear();
     const int64_t total = row_bytes * height;
-    std::vector<Move> valid;
-    for (const Move& m : moves)
-        if (m.active() && m.from >= 0 && m.to <= height && m.from - m.shift >= 0 && m.to - m.shift <= height)
-            valid.push_back(m);
-    if (!data || width <= 0 || height <= 0 || valid.empty()) {
+    if (!data || width <= 0 || height <= 0) {
+        spans.push_back({data, total});
+        return;
+    }
+    const int size = unit_size(layout);
+    const int units = static_cast<int>(
+        std::min<int64_t>(row_bytes / size, (width + unit_pixels(layout) - 1) / unit_pixels(layout)));
+
+    // Each move that fits, with what's lit in its band.
+    struct Band {
+        Move move;
+        std::vector<uint8_t> lit;
+    };
+    std::vector<Band> bands;
+    for (const Move& m : moves) {
+        if (!m.active() || m.from < 0 || m.to > height || m.from - m.shift < 0 || m.to - m.shift > height) continue;
+        Band b{m, std::vector<uint8_t>(static_cast<size_t>(m.to - m.from) * units, 0)};
+        bool text_only = true;
+        for (int y = 0; y < m.to - m.from && text_only; ++y) {
+            const uint8_t* src = data + row_bytes * (m.from + y);
+            int count = 0;
+            for (int u = 0; u < units; ++u) count += b.lit[size_t(y) * units + u] = unit_lit(src + u * size, layout);
+            text_only = count <= TEXT_ROW_MOST * units;
+        }
+        if (!text_only) continue;
+        // The text's white, and whether a line in it sits over the picture just beyond the band.
+        int white = 0;
+        for (int y = m.from; y < m.to; ++y)
+            for (int x = 0; x < width; ++x) white = std::max(white, level_of(data + row_bytes * y, layout, x));
+        if (white > rows::LIT) {
+            const int tall = m.to - m.from;
+            const int from = m.shift > 0 ? std::max(0, m.from - tall) : m.to;
+            const int to = m.shift > 0 ? m.from : std::min(height, m.to + tall);
+            if (text_in(data, width, row_bytes, layout, from, to, white)) {
+                if (held) held->push_back(m);
+                continue;
+            }
+        }
+        bands.push_back(std::move(b));
+    }
+    if (bands.empty()) {
         spans.push_back({data, total});
         return;
     }
 
     // The rows that change: each band where it was, and where it goes.
     int lo = height, hi = 0;
-    for (const Move& m : valid) {
-        lo = std::min({lo, m.from, m.from - m.shift});
-        hi = std::max({hi, m.to, m.to - m.shift});
+    for (const Band& b : bands) {
+        lo = std::min({lo, b.move.from, b.move.from - b.move.shift});
+        hi = std::max({hi, b.move.to, b.move.to - b.move.shift});
     }
     scratch.assign(data + row_bytes * lo, data + row_bytes * hi);
     auto row = [&](int y) { return scratch.data() + row_bytes * (y - lo); };
-
-    const int size = unit_size(layout);
-    const int units = std::min<int64_t>(row_bytes / size, (width + unit_pixels(layout) - 1) / unit_pixels(layout));
     const std::vector<uint8_t> black = black_unit(layout);
     const int ry = reach_rows(height), rx = reach_units(height, layout);
 
-    for (const Move& m : valid)  // where the bands were: bar again
-        for (int y = m.from; y < m.to; ++y)
+    for (const Band& b : bands)  // where the bands were: bar again
+        for (int y = b.move.from; y < b.move.to; ++y)
             for (int u = 0; u < units; ++u) std::memcpy(row(y) + u * size, black.data(), size);
-    for (const Move& m : valid) {
+    for (const Band& b : bands) {
+        const Move& m = b.move;
         const int rows_n = m.to - m.from;
-        // What's lit in the band, then widened by the reach so letters keep their outline.
-        std::vector<uint8_t> lit(static_cast<size_t>(rows_n) * units, 0), near(lit.size(), 0);
-        for (int y = 0; y < rows_n; ++y) {
-            const uint8_t* src = data + row_bytes * (m.from + y);
-            for (int u = 0; u < units; ++u) lit[size_t(y) * units + u] = unit_lit(src + u * size, layout);
-        }
+        // What's lit, widened by the reach so letters keep their outline.
+        std::vector<uint8_t> near(b.lit.size(), 0);
         for (int y = 0; y < rows_n; ++y)
             for (int u = 0; u < units; ++u) {
-                if (!lit[size_t(y) * units + u]) continue;
+                if (!b.lit[size_t(y) * units + u]) continue;
                 for (int dy = std::max(0, y - ry); dy <= std::min(rows_n - 1, y + ry); ++dy)
                     for (int du = std::max(0, u - rx); du <= std::min(units - 1, u + rx); ++du)
                         near[size_t(dy) * units + du] = 1;

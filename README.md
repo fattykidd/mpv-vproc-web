@@ -143,10 +143,16 @@ make the black-bar detector think the picture got taller. The *Picture* row says
 
 *Subtitles in the bars* (System settings → Display) can move them instead. On *Move*, the picture keeps its full
 size, and the capture program copies the subtitles out of the bottom bar onto the bottom of the picture that's on
-screen, a little inside it (a film's signs in the top bar onto its top), before the frame reaches mpv. Each letter brings its dark outline, so
-it reads on a bright picture, and the bar's black is left behind. Text moves only when it would be off the screen,
-so a picture at its own size shows its subtitles where the player put them. It suits a scope screen best, where
-the bars are off the screen altogether.
+screen, a little inside it (a film's signs in the top bar onto its top), before the frame reaches mpv. Each letter
+brings its dark outline, so it reads on a bright picture, and the bar's black is left behind. Text moves only when
+it would be off the screen, so a picture at its own size shows its subtitles where the player put them. It suits a
+scope screen best, where the bars are off the screen altogether.
+
+Two things are never moved. A subtitle too tall for the bar has its first line over the picture: the capture
+program spots that line (the subtitle's own white against its black outline, letter after letter) and leaves the
+frame alone, and vproc keeps that bar's subtitles in view the old way for the next 10 minutes, so the lines stay in
+order and the picture doesn't change size from one subtitle to the next. And a player's own on-screen display over
+the bars (its progress line lit right across) is never taken for subtitles.
 
 The remote's *Picture size* select changes this while you watch: *Off*, *Small* (4 % cut, 2.5 % stretch),
 *Medium* (8 %, 5 %), *Large* (12 %, 6 %) or *Fill* (up to 25 %, 8 %: a scope film fills the screen). At each step

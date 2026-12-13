@@ -385,6 +385,13 @@ def test_moves_subtitles_from_the_bar_into_the_picture(run):
     assert moved[first] == 64 and moved[first] != picture[first]
     assert moved[:first - 1] == picture[:first - 1]  # and the picture beyond the outline untouched
 
+    # A band lit right across (here the picture itself; over the bars, a player's progress bar) stays.
+    d.proc.stdin.write(json.dumps({"cmd": "subtitles", "bottom": [500, 600, 100]}) + "\n")
+    d.proc.stdin.flush()
+    for _ in range(5):
+        after = frames.get(timeout=10)
+    assert after[row_bytes:] == before[row_bytes:]
+
     d.send("stats")
     d.proc.stdin.write(json.dumps({"cmd": "subtitles", "bottom": [0, 0, 0]}) + "\n")  # stop moving
     d.proc.stdin.flush()
@@ -392,3 +399,31 @@ def test_moves_subtitles_from_the_bar_into_the_picture(run):
     while after[row_bytes * 840:row_bytes * 1015] != before[row_bytes * 840:row_bytes * 1015]:
         assert time.monotonic() < deadline, "the subtitles never went back"
         after = frames.get(timeout=10)
+
+
+def test_a_subtitle_reaching_over_the_picture_isnt_moved(run):
+    # Its first line is over the picture at 83 % to 86 %, just above the second in the bar.
+    d = run("1080p60:yuv10:sdr:100000", interval_ms=17, extra_env={"MOCK_PICTURE": "two-lines"})
+    seg = d.wait_for("segment")
+    frame_bytes, row_bytes = seg["frame_bytes"], seg["frame_bytes"] // 1080
+    frames: queue.Queue[bytes] = queue.Queue()
+
+    def read():
+        with open(seg["path"], "rb", buffering=0) as fifo:
+            buf = bytearray()
+            while chunk := fifo.read(frame_bytes - len(buf)):
+                buf += chunk
+                if len(buf) == frame_bytes:
+                    frames.put(bytes(buf))
+                    buf = bytearray()
+
+    threading.Thread(target=read, daemon=True).start()
+    before = frames.get(timeout=10)
+    d.proc.stdin.write(json.dumps({"cmd": "subtitles", "bottom": [960, 1015, 100]}) + "\n")
+    d.proc.stdin.flush()
+    held = d.wait_for("rows", segment=seg["segment"])
+    while held["held"] != ["bottom"]:
+        held = d.wait_for("rows", segment=seg["segment"])  # the first report may predate the command
+    for _ in range(5):
+        after = frames.get(timeout=10)
+    assert after[row_bytes:] == before[row_bytes:]  # left as it came, so the lines stay in order

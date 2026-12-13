@@ -1245,3 +1245,35 @@ def test_subtitles_can_be_moved_into_the_picture(tmp_path, monkeypatch):
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_a_two_line_subtitle_is_kept_in_view_rather_than_moved(tmp_path, monkeypatch):
+    from vproc import bars
+    from vproc.capture import CaptureProcess
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    monkeypatch.setenv("MOCK_PICTURE", "two-lines")  # the first line over the picture, the second in the bar
+    monkeypatch.setenv("FAKE_MPV_BARS", "0,282,3840,1596")
+    sent = []
+    send = CaptureProcess.send
+
+    async def recording(self, cmd, **fields):
+        sent.append((cmd, fields))
+        await send(self, cmd, **fields)
+
+    monkeypatch.setattr(CaptureProcess, "send", recording)
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, subtitles="move", enlarge_letterbox=True,
+                letterbox_cut=25, letterbox_stretch=8)
+    moves = lambda: [f for cmd, f in sent if cmd == "subtitles"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.processor._bars and h.processor._bars.unmovable("bottom"),
+                          what="dlcap finding the first line over the picture")
+            await h.until(lambda: moves() and moves()[-1]["bottom"] == [0, 0, 0], what="the bar left alone")
+            await h.until(lambda: scale(h)[1] < 1.3, what="the picture kept smaller, so both lines show")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

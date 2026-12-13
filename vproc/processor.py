@@ -1051,8 +1051,8 @@ class Processor:
         subtitles.py), when that's changed."""
         bars = self._bars
         if subtitles.moving(self._subtitles) and bars:
-            moves = subtitles.moves(self._framing, self._picture, bars.subtitles(), bars.width, bars.height,
-                                    self._screen, bars.picture_rows())
+            moves = subtitles.moves(self._framing, self._picture, bars.moving_text(), bars.width, bars.height,
+                                    self._screen)
         else:
             moves = subtitles.NONE
         if moves == self._moves_sent or not (self._capture and self._capture.running):
@@ -1419,7 +1419,8 @@ class Processor:
                 return
             bars = self._bars
             if bars and event.get("height") == bars.height:
-                bars.add_rows(*(event.get(key) or [] for key in ("lit", "left", "right", "bright")))
+                bars.add_rows(*(event.get(key) or [] for key in ("lit", "left", "right", "bright")),
+                              held=event.get("held") or [])
             if self._highlights:
                 self._highlights.add_frames(event.get("frames") or [], self._percentile)
                 self.recorder.add_frames(event.get("frames") or [])

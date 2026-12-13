@@ -797,8 +797,10 @@ private:
         if (moves.empty() || !layout_of(f, layout)) {
             spans_.assign(1, subs::Span{bytes.data(), total});
         } else {
+            held_moves_.clear();
             subs::apply(bytes.data(), static_cast<int>(f->GetWidth()), static_cast<int>(f->GetHeight()),
-                        f->GetRowBytes(), layout, moves, moved_rows_, spans_);
+                        f->GetRowBytes(), layout, moves, moved_rows_, spans_, &held_moves_);
+            for (const subs::Move& m : held_moves_) held_sides_ |= m.shift > 0 ? HELD_BOTTOM : HELD_TOP;
         }
 
         for (const subs::Span& span : spans_) {
@@ -893,8 +895,13 @@ private:
                  .raw("bright", rows::json_array(bands, &rows::Band::bright))
                  .raw("left", rows::json_array(bands, &rows::Band::left))
                  .raw("right", rows::json_array(bands, &rows::Band::right))
+                 // Bars whose subtitles weren't moved since the last report, as they reached over the picture.
+                 .raw("held", std::string("[") + (held_sides_ & HELD_TOP ? "\"top\"" : "") +
+                                  (held_sides_ == (HELD_TOP | HELD_BOTTOM) ? "," : "") +
+                                  (held_sides_ & HELD_BOTTOM ? "\"bottom\"" : "") + "]")
                  .raw("frames", "[" + peaks_ + "]"));
         peaks_.clear();
+        held_sides_ = 0;
     }
 
     void writer_loop() {
@@ -975,6 +982,9 @@ private:
     std::string peaks_;  // frames' peaks since the last report, as JSON objects (the writer thread's alone)
     std::vector<uint8_t> moved_rows_;  // the rows subtitles were moved in (the writer thread's alone)
     std::vector<subs::Span> spans_;    // the frame being written, in runs (the writer thread's alone)
+    std::vector<subs::Move> held_moves_;  // moves this frame left alone (the writer thread's alone)
+    static constexpr int HELD_TOP = 1, HELD_BOTTOM = 2;
+    int held_sides_ = 0;  // bars whose subtitles were left alone since the last rows report (writer thread)
     std::mutex moves_mutex_;
     std::vector<subs::Move> moves_;  // subtitles to move, as vproc last asked
 

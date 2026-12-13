@@ -77,6 +77,8 @@ TEXT_WIDE = 500  # a band lit across more of its width than this (per thousand) 
 TEXT_MEMORY = 2.0  # seconds dlcap's sight of a dim picture's lit edges keeps them counted as picture
 ROWS_MEMORY = 60.0  # seconds of dlcap's reports that say which rows the picture takes up (the last is kept)
 TEXT_HOLD = 600.0  # seconds the rows text was seen in stay on screen after the last of it
+MOVE_MEMORY = 30.0  # seconds of text that decide which rows are moved into the picture (subtitles.py)
+LINE_BANDS = 3  # a run of bands lit right across no taller than this, apart from the picture, is a line
 TEXT_MARGIN = 0.01  # room kept beyond the text, as a fraction of the frame's height
 
 
@@ -267,6 +269,10 @@ class BarDetector:
         self._lit_within: tuple[Box, float] | None = None
         self._text_edge: dict[str, int] = {}
         self._text_seen: dict[str, float] = {}
+        # For moving text: each side's text lately, as (when, nearest row to the picture, farthest row,
+        # whether it reached the picture's edge).
+        self._moving: dict[str, deque[tuple[float, int, int, bool]]] = {"top": deque(), "bottom": deque()}
+        self._held_text: dict[str, float] = {}  # when dlcap last left a bar's subtitle alone, as it reached the picture
 
     def add(self, box: Box | None, dark: bool = False) -> None:
         """One frame's lit box; dark when the frame is too dark to show where bars are."""
@@ -296,17 +302,33 @@ class BarDetector:
         else:
             self._next, self._next_since = box, now  # smaller: a new shot, or just a dark frame
 
-    def add_rows(self, lit: list[int], left: list[int], right: list[int], bright: list[int]) -> None:
+    def add_rows(self, lit: list[int], left: list[int], right: list[int], bright: list[int],
+                 held: list[str] = ()) -> None:
         """One frame's bands from dlcap, top to bottom: how much of each is lit, its first and last lit
-        sample, and how much is bright (all per thousand of the width; left and right -1 when none is lit)."""
+        sample, and how much is bright (all per thousand of the width; left and right -1 when none is lit).
+        `held`: the bars whose subtitles dlcap didn't move, as a line of them was over the picture."""
         n = len(lit)
         if not n or not (len(left) == len(right) == len(bright) == n):
             return
         now, band = self.clock(), self.height / n
+        for side in held:
+            self._held_text[side] = now
         self._band = band
         rows = lambda i: (round(i * band), round((i + 1) * band))  # noqa: E731
 
         wide = [i for i in range(n) if lit[i] >= TEXT_WIDE]
+        # A thin line lit right across, apart from the rest (a player's progress bar over the bars),
+        # isn't picture, and a frame that has one is showing the player's own display: its words
+        # aren't subtitles.
+        runs: list[list[int]] = []
+        for i in wide:
+            if runs and i == runs[-1][-1] + 1:
+                runs[-1].append(i)
+            else:
+                runs.append([i])
+        main = max(runs, key=len) if runs else []
+        lines = [r for r in runs if len(r) <= LINE_BANDS and r is not main and (r[-1] < main[0] or r[0] > main[-1])]
+        wide = [i for r in runs if r not in lines for i in r]
         if wide:
             self._wide.append((now, rows(wide[0])[0], rows(wide[-1])[1]))
         while len(self._wide) > 1 and now - self._wide[0][0] > ROWS_MEMORY:
@@ -323,6 +345,9 @@ class BarDetector:
             y, y_end = rows(inside[0])[0], rows(inside[-1])[1]
             self._lit_within = (Box(x, y, x_end - x, y_end - y), now)
 
+        if lines:
+            return  # the player's own display is up
+        seen: dict[str, list[int]] = {"top": [], "bottom": []}
         for i in range(n):
             top, bottom = rows(i)
             if not (0 < lit[i] < TEXT_WIDE and bright[i] * 3 >= lit[i]):
@@ -333,11 +358,22 @@ class BarDetector:
                 side, edge = "bottom", bottom
             else:
                 continue
+            seen[side].append(i)
             fresh = now - self._text_seen.get(side, -math.inf) > TEXT_HOLD
             known = self._text_edge.get(side)
             if fresh or known is None or (edge < known if side == "top" else edge > known):
                 self._text_edge[side] = edge
             self._text_seen[side] = now
+        for side, found in seen.items():
+            if not found:
+                continue
+            near, far = (rows(found[-1])[1], rows(found[0])[0]) if side == "top" else (rows(found[0])[0],
+                                                                                        rows(found[-1])[1])
+            touching = (first - near if side == "top" else near - end) <= band  # no gap to the picture
+            self._moving[side].append((now, near, far, touching))
+        for kept in self._moving.values():
+            while kept and now - kept[0][0] > MOVE_MEMORY:
+                kept.popleft()
 
     def picture_rows(self) -> tuple[int, int] | None:
         """The first row and the row after the last that dlcap has seen lit right across, over the
@@ -346,6 +382,29 @@ class BarDetector:
         if not self._wide:
             return None
         return min(first for _, first, _ in self._wide), max(end for _, _, end in self._wide)
+
+    def moving_text(self) -> dict[str, tuple[int, int] | None]:
+        """For each bar, the rows its text took up over the last MOVE_MEMORY seconds (nearest the
+        picture first), to move into the picture; None with no text, or with subtitles that reach over
+        the picture (see unmovable), which have to stay where they are."""
+        out: dict[str, tuple[int, int] | None] = {}
+        for side, kept in self._moving.items():
+            if not kept or self.unmovable(side):
+                out[side] = None
+            elif side == "top":
+                out[side] = (max(near for _, near, _, _ in kept), min(far for _, _, far, _ in kept))
+            else:
+                out[side] = (min(near for _, near, _, _ in kept), max(far for _, _, far, _ in kept))
+        return out
+
+    def unmovable(self, side: str) -> bool:
+        """Whether a bar's subtitles have reached over the picture lately: text in it ran into the
+        picture's edge, or dlcap found a line of subtitle just beyond it over the picture. Moving the
+        rest would put the lines out of order, so for TEXT_HOLD seconds they're kept in view instead,
+        as without moving, and the picture doesn't change size from one subtitle to the next."""
+        now = self.clock()
+        return (now - self._held_text.get(side, -math.inf) <= TEXT_HOLD
+                or any(touching for *_, touching in self._moving[side]))
 
     def subtitles(self) -> tuple[int | None, int | None]:
         """The rows above and below the picture that text has been seen in lately, to keep in view."""
@@ -501,8 +560,11 @@ class BarDetector:
         """The framing made small enough, and moved up or down, to keep the picture and any subtitles
         seen in its bars on screen. Shrinking takes back stretch and cut half and half, and then, if
         that isn't enough (a scope screen with no lens), shows the whole width smaller. Subtitles being
-        moved into the picture need none of this: the picture alone is kept on screen."""
-        top_text, bottom_text = (None, None) if self.move_subtitles else self.subtitles()
+        moved into the picture need none of this, unless they reach the picture's edge and so can't be."""
+        top_text, bottom_text = self.subtitles()
+        if self.move_subtitles:  # what can be moved needn't be kept in view; what reaches the picture must be
+            top_text = top_text if self.unmovable("top") else None
+            bottom_text = bottom_text if self.unmovable("bottom") else None
         margin = TEXT_MARGIN * self.height
         top = max(0.0, top_text - margin) if top_text is not None else float(picture.y)
         bottom = min(float(self.height), bottom_text + margin) if bottom_text is not None else picture.y + picture.h
