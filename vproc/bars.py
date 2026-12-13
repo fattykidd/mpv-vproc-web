@@ -94,11 +94,14 @@ class Box:
 
 @dataclass(frozen=True)
 class Framing:
-    """How the picture is shown: the part of the frame that fills the screen, and how much taller it's stretched."""
+    """How the picture is shown: the part of the frame that fills the screen, how much taller it's
+    stretched, and how much its sides are squeezed in (NLS: the crop is `squeeze` times wider than the
+    screen shows at the picture's own scale, and the NLS shader fits it, leaving the middle as it is)."""
 
     crop: Box
     stretch: float = 1.0
     center: float = 0.5  # which row of the frame sits in the middle of the screen, as a fraction of its height
+    squeeze: float = 1.0
 
     def scale(self, width: int, height: int) -> tuple[float, float]:
         """mpv's video-scale-x and -y that show this on a screen the frame's shape.
@@ -107,8 +110,8 @@ class Framing:
         to the next. The bars it pushes off the screen are black anyway, and those still in view
         (around a picture too wide to fill) keep anything in them, such as subtitles.
         """
-        zoom = min(width / self.crop.w, height / self.crop.h)
-        return round(zoom, 4), round(zoom * self.stretch, 4)
+        zoom = min(width * self.squeeze / self.crop.w, height / self.crop.h)
+        return round(zoom / self.squeeze, 4), round(zoom * self.stretch, 4)
 
     def align(self, width: int, height: int) -> float:
         """mpv's video-align-y that puts the row at `center` in the middle of the screen.
@@ -360,21 +363,27 @@ class BarDetector:
             return False
         return any(abs(self.aspect(box) - shape) <= SHAPE_TOLERANCE for shape in SHAPES)
 
-    def enlarged(self, picture: Box, limits: Enlarge) -> Framing:
-        """The picture made as big as the limits allow: its sides cut and it stretched taller, half and half."""
+    def enlarged(self, picture: Box, limits: Enlarge, reach: float = 1.0) -> Framing:
+        """The picture made as big as the limits allow: its sides cut and it stretched taller, half and half.
+
+        With NLS (reach above 1), the sides can also be squeezed in, so up to `reach` times as much of the
+        width fits for the same cut: then the picture is enlarged evenly first, keeping its true shape, and
+        stretched only if that isn't enough.
+        """
         needed = self.aspect(picture) / (self.width / self.height)  # how much bigger it would have to be to fill
         if needed <= 1:
             return Framing(picture)
-        most_zoom, most_stretch = 1 / (1 - limits.cut), 1 + limits.stretch
-        zoom = min(math.sqrt(needed), most_zoom)
+        most_zoom, most_stretch = reach / (1 - limits.cut), 1 + limits.stretch
+        zoom = min(needed if reach > 1 else math.sqrt(needed), most_zoom)
         stretch = min(needed / zoom, most_stretch)
         zoom = min(needed / stretch, most_zoom)
-        keep = round(picture.w / zoom / 2) * 2  # even, for 4:2:2
+        squeeze = min(reach, zoom)  # no more than shows the whole width
+        keep = min(picture.w, round(picture.w * squeeze / zoom / 2) * 2)  # even, for 4:2:2
         x = picture.x + (picture.w - keep) // 4 * 2
-        return Framing(Box(x, picture.y, keep, picture.h), round(stretch, 3))
+        return Framing(Box(x, picture.y, keep, picture.h), round(stretch, 3), squeeze=round(squeeze, 4))
 
     def framing_for(self, picture: Box | None, current: Framing | None, fill_windowbox: bool,
-                    enlarge: Enlarge | None) -> Framing | None:
+                    enlarge: Enlarge | None, reach: float = 1.0) -> Framing | None:
         """How to show the picture now, or None to show the whole frame as it is.
 
         A windowboxed picture is cropped to fill the screen (with fill_windowbox), and then, like a
@@ -386,7 +395,7 @@ class BarDetector:
         if picture is not None:
             boxed = fill_windowbox and self.windowboxed(picture)
             if enlarge is not None and (boxed or self.letterboxed(picture)):
-                target = self.enlarged(picture, enlarge)
+                target = self.enlarged(picture, enlarge, reach)
             elif boxed:
                 target = Framing(picture)
         if target is not None:
@@ -394,7 +403,7 @@ class BarDetector:
         if target is None or current is None:
             return target
         steady = (self._close(target.crop, current.crop) and abs(target.stretch - current.stretch) < MOVE
-                  and abs(target.center - current.center) < MOVE)
+                  and abs(target.center - current.center) < MOVE and abs(target.squeeze - current.squeeze) < MOVE)
         return current if steady else target
 
     def _keeping_subtitles(self, framing: Framing, picture: Box) -> Framing:
@@ -412,16 +421,18 @@ class BarDetector:
             stretch = max(1.0, framing.stretch * math.sqrt(shrink))
             zoom = max(1.0, zoom_y * shrink / stretch)
             stretch = max(1.0, zoom_y * shrink / zoom)
-            keep = min(self.width, round(self.width / zoom / 2) * 2)
+            squeeze = min(framing.squeeze, zoom)
+            keep = min(self.width, round(self.width * squeeze / zoom / 2) * 2)
             middle = framing.crop.x + framing.crop.w / 2
             x = int(min(max(0, round((middle - keep / 2) / 2) * 2), self.width - keep))
-            framing = Framing(Box(x, framing.crop.y, keep, framing.crop.h), round(stretch, 3))
+            framing = Framing(Box(x, framing.crop.y, keep, framing.crop.h), round(stretch, 3),
+                              squeeze=round(squeeze, 4))
             zoom_y = framing.scale(self.width, self.height)[1]
 
         half = self.height / zoom_y / 2  # half the rows on screen
         center = min(max(self.height / 2, bottom - half), top + half)
         center = min(max(center, half), self.height - half)
-        return Framing(framing.crop, framing.stretch, round(center / self.height, 4))
+        return Framing(framing.crop, framing.stretch, round(center / self.height, 4), framing.squeeze)
 
 
 def preview_overlay(framing: Framing, width: int, height: int, label: str) -> str:

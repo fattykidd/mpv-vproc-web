@@ -12,9 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - **NLS (non-linear stretch)** for enlarged pictures (System settings → Display, or `VPROC_NLS`): vproc's own
-  shader bends the picture so its middle keeps its true shape and the stretch goes towards the top and bottom.
-  Gentle leaves the middle half its stretch, Full none. With it each picture size may stretch 2.5 times as far and
-  cuts less from the sides; the bars and subtitles in them are left alone. Changes apply live.
+  shader leaves the middle of the picture as it is and squeezes in its outer left and right parts, so more of the
+  width fits. The picture is then enlarged evenly, keeping its true shape, and stretched only if that isn't
+  enough: on Fill, a 2.39:1 film fills a 16:9 screen with no stretch at all. Gentle squeezes the outer 40 % of
+  each side to at most 80 %; Full the outer half to at most 70 %. Rows are never touched, so the bars and
+  subtitles in them stay as they are. Changes apply live.
 
 ## [0.6.0] - 2026-12-12
 

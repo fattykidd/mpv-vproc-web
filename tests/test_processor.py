@@ -1128,7 +1128,7 @@ def test_alignment_moves_the_picture_and_survives_an_output_restart(tmp_path, mo
     run(scenario())
 
 
-def test_nls_loads_its_shader_and_bends_an_enlarged_picture(tmp_path, monkeypatch):
+def test_nls_loads_its_shader_and_squeezes_the_sides_of_an_enlarged_picture(tmp_path, monkeypatch):
     from vproc import bars
 
     monkeypatch.setattr(bars, "WINDOW", 0.6)
@@ -1140,11 +1140,13 @@ def test_nls_loads_its_shader_and_bends_an_enlarged_picture(tmp_path, monkeypatc
     async def scenario():
         await h.processor.start()
         try:
-            # With NLS, Medium may stretch 12.5 %: a 2:1 picture needs 1.125 bigger, so it's stretched
-            # rather than cut (half and half: 6 % each way), and the middle gives the stretch back.
-            await h.until(lambda: opts() and "nls_y=1" in opts()[-1] and "nls_y=1," not in opts()[-1],
-                          what="the shader bending the picture")
-            assert "nls_cy=0.5" in opts()[-1]
+            # A 2:1 picture needs to be 1.125 bigger. With NLS Medium may cut 8 % and squeeze in the
+            # sides, so it's enlarged evenly, with no stretch, and the sides squeezed to fit.
+            await h.until(lambda: opts() and "nls_k=0," not in opts()[-1] + ",", what="the sides squeezed")
+            assert "nls_a=0.5" in opts()[-1]
+            await h.until(lambda: abs(scale(h)[1] - 1.125) < 0.001, what="the picture eased to its size")
+            sx, sy = scale(h)
+            assert sx < sy  # evenly to the height, and more of the width than that scale would show
             assert "nls.glsl" in str(h.processor._mpv_value("glsl-shaders", "off"))  # loaded with mpv
             assert h.processor.status()["size"]["nls"] == "full"
 

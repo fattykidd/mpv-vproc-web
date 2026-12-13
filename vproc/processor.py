@@ -384,7 +384,8 @@ class Processor:
         self._size = name
         self._notify()
         bars, label = self._bars, describe_size(self._current_size(), self._limits(), self._nls)
-        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits()) if bars else None
+        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits(),
+                                                nls.reach(self._nls)) if bars else None
         if framing is None or not (self._mpv and self._mpv.client.connected):
             await self._end_preview()
             await self._reframe_now()
@@ -427,8 +428,7 @@ class Processor:
                 await self._mpv.client.command_named("osd-overlay", id=PREVIEW_OVERLAY_ID, format="none", data="")
 
     def _limits(self) -> Enlarge | None:
-        """The enlarging limits now: the chosen size's, or the settings', widened for NLS."""
-        return nls.limits(SIZES[self._size] if self._size is not None else self._enlarge, self._nls)
+        return SIZES[self._size] if self._size is not None else self._enlarge
 
     def _current_size(self) -> str:
         return self._size if self._size is not None else nearest_size(self._enlarge)
@@ -436,7 +436,8 @@ class Processor:
     async def _reframe_now(self) -> None:
         """Reframes the picture to changed settings straight away, rather than at the next sample."""
         bars = self._bars
-        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits()) if bars else None
+        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits(),
+                                                nls.reach(self._nls)) if bars else None
         await self._set_framing(framing)
 
     async def set_game_mode(self, on: bool | None = None, changes: dict[str, bool] | None = None) -> None:
@@ -975,10 +976,8 @@ class Processor:
         """Puts the NLS shader's values into mpv, for the picture's framing now."""
         if self._nls == "off" or not (self._mpv and self._mpv.client.connected):
             return
-        seg, picture = self._segment, self._picture
-        rows = (picture.y, picture.y + picture.h) if picture else None
-        sx, sy = self._placement[0], self._placement[1]
-        opts = nls.shader_opts(nls.params(self._nls, sy / sx if sx else 1.0, rows, seg.height if seg else 0))
+        seg = self._segment
+        opts = nls.shader_opts(nls.params(self._nls, self._framing, seg.width if seg else 0))
         if opts == self._nls_opts:
             return
         try:
@@ -1518,7 +1517,8 @@ class Processor:
             self._picture = picture
             self._notify()
         if not (self._previewing and not self._previewing.done()):  # a preview holds the whole picture on screen
-            await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._limits()))
+            await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._limits(),
+                                                        nls.reach(self._nls)))
 
     async def _set_framing(self, framing: Framing | None, ease: bool = True) -> None:
         """Shows the picture framed this way (None: the whole frame), easing to it unless told not to."""
@@ -1534,11 +1534,12 @@ class Processor:
         else:
             await self._apply_placement(target)
         if framing:
-            log.info("framing the picture: %s, stretch %.3f, centre row %.3f", framing.crop.to_mpv(),
-                     framing.stretch, framing.center)
+            log.info("framing the picture: %s, stretch %.3f, centre row %.3f, squeeze %.3f", framing.crop.to_mpv(),
+                     framing.stretch, framing.center, framing.squeeze)
         elif self._framing:
             log.info("showing the whole frame again")
         self._framing = framing
+        await self._apply_nls()
         self._notify()
 
     async def _ease_placement(self, target: Placement) -> None:
