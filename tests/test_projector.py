@@ -9,12 +9,17 @@ from vproc.projector import Adcp, AdcpError, Projector, answer, parse
 
 
 class FakeProjector:
-    """Speaks ADCP: greets with NOKEY or a challenge, then answers power_status and light_output_val."""
+    """Speaks ADCP: greets with NOKEY or a challenge, then answers power_status and light_output_val, which
+    is in tenths of the menu's Output, as on the XW series. `light` is the menu's Output."""
 
     def __init__(self, password="", power="on", light=50):
-        self.password, self.power, self.light = password, power, light
+        self.password, self.power, self.raw = password, power, light * 10
         self.commands: list[str] = []
         self.server = None
+
+    @property
+    def light(self):
+        return self.raw / 10
 
     async def start(self):
         self.server = await asyncio.start_server(self._client, "127.0.0.1", 0)
@@ -44,13 +49,13 @@ class FakeProjector:
             if line == "power_status ?":
                 await say(f'"{self.power}"')
             elif line == "light_output_val ?":
-                await say(str(self.light) if self.power == "on" else "err_inactive")
+                await say(str(self.raw) if self.power == "on" else "err_inactive")
             elif line.startswith("light_output_val "):
                 value = int(line.split()[1])
-                if not 0 <= value <= 100:
+                if not 0 <= value <= 1000:
                     await say("err_val")
                 else:
-                    self.light = value
+                    self.raw = value
                     await say("ok")
             else:
                 await say("err_cmd")
@@ -73,7 +78,7 @@ def test_commands_are_sent_after_signing_in(password):
         port = await fake.start()
         try:
             adcp = Adcp("127.0.0.1", password, port)
-            assert await adcp.run("power_status ?", "light_output_val ?") == ["on", 50]
+            assert await adcp.run("power_status ?", "light_output_val ?") == ["on", 500]
             with pytest.raises(AdcpError, match="err_cmd"):
                 await adcp.run("lens_focus 3")
         finally:
@@ -102,7 +107,10 @@ def test_the_light_for_whats_playing_is_set_only_with_the_projector_on():
         try:
             projector = Projector(f"127.0.0.1:{port}", sdr=60, hdr=100)
             await projector.signal(hdr=True)
-            assert fake.light == 100 and projector.status()["light"] == 100
+            assert fake.raw == 1000 and projector.status()["light"] == 100  # sent in tenths, shown as the menu's
+            fake.raw = 755  # the menu's 75.5, say from Home Assistant
+            await projector.refresh()
+            assert projector.status()["light"] == 76
             await projector.signal(hdr=False)
             assert fake.light == 60 and projector.status()["playing"] == "sdr"
             await projector.nudge(-5)

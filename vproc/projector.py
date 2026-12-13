@@ -7,6 +7,9 @@ followed by the projector's web administrator password, in hex. Then each comman
 ("light_output_val 70", "power_status ?") and each answer is a line too: "ok", a value
 ("on" in quotes, or a number), or an error ("err_cmd", "err_val", "err_inactive"...).
 
+The XW series answers light_output_val in tenths of its menu's Output (the menu's 80 is 800), so
+vproc turns one into the other both ways: its settings and the Picture menu use the menu's 0-100.
+
 vproc sets the laser's Output (light_output_val) to the level chosen for what's playing: one
 for SDR and one for HDR (LLDV counts as HDR), each left alone when not set. It's set once a new
 signal has settled, and only with the projector on, so the projector's own menu stays in charge
@@ -28,7 +31,8 @@ log = logging.getLogger("vproc.projector")
 PORT = 53595
 TIMEOUT = 3.0  # seconds for connecting and for each answer
 LIGHT = "light_output_val"
-LIGHT_MIN, LIGHT_MAX = 0, 100  # the XW series' Output range
+LIGHT_MIN, LIGHT_MAX = 0, 100  # the XW series' Output, as its menu shows it
+LIGHT_SCALE = 10  # ADCP's light_output_val per step of the menu's Output
 
 
 class AdcpError(Exception):
@@ -142,7 +146,7 @@ class Projector:
         if not await self.refresh() or self.light == value:
             return
         try:
-            await self.adcp.run(f"{LIGHT} {value}")
+            await self.adcp.run(f"{LIGHT} {value * LIGHT_SCALE}")
         except AdcpError as exc:
             self._failed(exc)
             return
@@ -165,7 +169,8 @@ class Projector:
                 self.light, self.error = None, None
                 return False
             (light,) = await self.adcp.run(f"{LIGHT} ?")
-            self.light, self.error = (light if isinstance(light, int) else None), None
+            self.light = round(light / LIGHT_SCALE) if isinstance(light, (int, float)) else None
+            self.error = None
             return True
         except AdcpError as exc:
             self._failed(exc)
