@@ -917,7 +917,7 @@ def test_a_picture_size_lasts_until_the_signal_changes(tmp_path, monkeypatch):
         await h.processor.start()
         try:
             await h.until(lambda: scale(h) == (1.0714, 1.125), what="the settings' size (Medium)")
-            assert size() == {"current": "Medium", "chosen": False, "options": list(bars.SIZES)}
+            assert size() == {"current": "Medium", "chosen": False, "options": list(bars.SIZES), "nls": "off"}
 
             await h.processor.set_size("Off")
             await h.until(lambda: scale(h) == (1.0, 1.0), what="the picture as it is")
@@ -1122,6 +1122,38 @@ def test_alignment_moves_the_picture_and_survives_an_output_restart(tmp_path, mo
             count = len(pans())
             await h.processor.restart_output()
             await h.until(lambda: len(pans()) > count, what="the pan set again on the new mpv")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_nls_loads_its_shader_and_bends_an_enlarged_picture(tmp_path, monkeypatch):
+    from vproc import bars
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    monkeypatch.setenv("FAKE_MPV_BARS", "0,120,3840,1920")  # 2:1 letterboxed
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, enlarge_letterbox=True, nls="full")
+    shaders = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shaders")]  # noqa: E731
+    opts = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shader-opts")]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            # With NLS, Medium may stretch 12.5 %: a 2:1 picture needs 1.125 bigger, so it's stretched
+            # rather than cut (half and half: 6 % each way), and the middle gives the stretch back.
+            await h.until(lambda: opts() and "nls_y=1" in opts()[-1] and "nls_y=1," not in opts()[-1],
+                          what="the shader bending the picture")
+            assert "nls_cy=0.5" in opts()[-1]
+            assert "nls.glsl" in str(h.processor._mpv_value("glsl-shaders", "off"))  # loaded with mpv
+            assert h.processor.status()["size"]["nls"] == "full"
+
+            await h.processor.set_nls("off")  # dropped, and back, without restarting mpv
+            assert shaders() and "nls.glsl" not in str(shaders()[-1])
+            await h.processor.set_nls("gentle")
+            assert "nls.glsl" in str(shaders()[-1])
+            with pytest.raises(ValueError):
+                await h.processor.set_nls("wobbly")
         finally:
             await h.processor.stop()
 

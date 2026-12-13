@@ -215,6 +215,13 @@ def test_screen_colour_space_applies_without_a_restart(client):
     assert client.put("/api/service-settings", json={"changes": {"SCREEN_COLOUR": "p3"}}).status_code == 400
 
 
+def test_nls_applies_without_a_restart(client):
+    r = client.put("/api/service-settings", json={"changes": {"NLS": "gentle"}})
+    assert r.status_code == 200, r.text
+    assert client.get("/api/status").json()["size"]["nls"] == "gentle"
+    assert client.put("/api/service-settings", json={"changes": {"NLS": "wobbly"}}).status_code == 400
+
+
 def test_on_screen_info_applies_without_a_restart(client):
     r = client.put("/api/service-settings", json={"changes": {"OSD_VOLUME": "false", "OSD_VIDEO": "false"}})
     assert r.status_code == 200, r.text

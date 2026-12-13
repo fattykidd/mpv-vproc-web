@@ -89,6 +89,11 @@ FIELDS: tuple[Field, ...] = (
     Field("LETTERBOX_STRETCH", "letterbox_stretch", "Most stretch (%)", "Display",
           "The most enlarging may stretch the picture taller. Past about 5 % faces start to look narrow. 0 to 15.",
           kind="number", placeholder="5", live=True),
+    Field("NLS", "nls", "NLS (non-linear stretch)", "Display",
+          "Takes an enlarged picture's stretch up towards its top and bottom, so the middle (faces) keeps its true "
+          "shape. That allows more stretch, so with NLS each picture size stretches 2.5 times as far and cuts less "
+          "from the sides. Gentle: the middle keeps half its stretch; Full: none. The bars and subtitles in them "
+          "are left as they are.", kind="choice", choices=("off", "gentle", "full"), live=True),
     Field("SWAPCHAIN_DEPTH", "swapchain_depth", "Render-ahead (frames)", "Display",
           "Frames the graphics card may prepare ahead of the display. Fewer means less delay; raise it if "
           "Dropped frames appear.", kind="number"),

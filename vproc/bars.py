@@ -151,15 +151,17 @@ def nearest_size(enlarge: Enlarge | None) -> str:
     return min(SIZES, key=lambda name: abs(math.log((SIZES[name].most if SIZES[name] else 1.0) / most)))
 
 
-def describe_size(name: str) -> str:
-    """A size for the on-screen message: its name, a bar, and what it does."""
+def describe_size(name: str, limits: Enlarge | None = None, nls: str = "off") -> str:
+    """A size for the on-screen message: its name, a bar, and what it does (with these limits,
+    if NLS has widened the size's own)."""
     steps = list(SIZES)
     bar = "▮" * steps.index(name) + "▯" * (len(steps) - 1 - steps.index(name))
-    limits = SIZES[name]
+    limits = limits or SIZES[name]
     if limits is None:
         return f"Picture size: Off  {bar}  letterboxed pictures as they are"
+    shape = f" · NLS {nls}" if nls != "off" else ""
     return (f"Picture size: {name}  {bar}  up to {limits.cut * 100:g} % off the sides · "
-            f"{limits.stretch * 100:g} % taller")
+            f"{limits.stretch * 100:g} % taller{shape}")
 
 
 def parse(metadata: Any, width: int, height: int) -> Box | None:

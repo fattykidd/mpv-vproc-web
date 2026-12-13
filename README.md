@@ -104,6 +104,13 @@ letterboxed pictures* (System settings → Display) does both, half and half, ea
 2.39:1 film from 74 % to 85 % of the screen's height. Every change of size eases over half a second. Leave it off
 with a constant-height (scope) screen setup, which handles the shape with its own zoom.
 
+**NLS (non-linear stretch).** Past a few per cent, an evenly stretched picture makes faces look narrow. With
+*NLS* (System settings → Display) set to *Gentle* or *Full*, vproc's own shader bends the enlarged picture so its
+middle keeps its true shape and the stretch is taken up towards its top and bottom, where it shows least:
+*Gentle* leaves the middle half its stretch, *Full* none. Because that hides stretch so well, each picture size
+may then stretch 2.5 times as far and cuts correspondingly less from the sides: with *Fill*, a 2.39:1 film fills
+the screen by losing 14 % of its width rather than 20 %. The bars, and subtitles in them, are left as they are.
+
 **Subtitles in the bars.** Some players put subtitles in the black bars, where enlarging would push them off the
 screen. vproc finds them (the capture program reports, a few times a second, which rows of the frame are lit
 right across and which only in scattered strokes, as text is) and keeps them in view. With text in one bar only,
@@ -364,6 +371,7 @@ The ones you're most likely to touch:
 | `VPROC_ENLARGE_LETTERBOX` | `false` | Make a letterboxed picture bigger by cutting a little off its sides and stretching it a little taller |
 | `VPROC_LETTERBOX_CUT` | `8` | The most of the picture's width enlarging may cut off, in percent (0–25) |
 | `VPROC_LETTERBOX_STRETCH` | `5` | The most enlarging may stretch the picture taller, in percent (0–15) |
+| `VPROC_NLS` | `off` | NLS for enlarged pictures: `off`, `gentle` or `full`; with it each size may stretch 2.5 times as far |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |
 | `VPROC_VULKAN_DISPLAY` | `0` | Which display, if the GPU has several connected |
 | `VPROC_GPU_API` / `VPROC_GPU_CONTEXT` | `vulkan` / `displayvk` | `opengl` / `drm` as an alternative |

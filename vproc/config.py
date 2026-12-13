@@ -114,6 +114,7 @@ class Config:
     enlarge_letterbox: bool = False
     letterbox_cut: float = 8.0
     letterbox_stretch: float = 5.0
+    nls: str = "off"  # non-linear stretch for enlarged pictures: off, gentle or full (see nls.py)
 
     # Output (mpv). Vulkan direct display by default; OpenGL over DRM/GBM is the alternative.
     mpv_bin: str = "mpv"
@@ -215,6 +216,8 @@ class Config:
             kw["lipsync_method"] = v.strip().upper()
         if (v := get("ANNOUNCE")) is not None:
             kw["announce"] = _bool(v, "VPROC_ANNOUNCE")
+        if (v := get("NLS")) is not None:
+            kw["nls"] = v.strip().lower()
         if (v := get("HYPERION_HOST")) is not None:
             kw["hyperion_host"] = v.strip()
         for key, attr in {"OSD_VOLUME": "osd_volume", "OSD_AUDIO": "osd_audio", "OSD_VIDEO": "osd_video"}.items():
@@ -271,6 +274,8 @@ class Config:
             raise ConfigError("VPROC_SCREEN_PEAK must be between 10 and 10000 (nits)")
         if not 0 <= self.letterbox_cut <= 25:
             raise ConfigError("VPROC_LETTERBOX_CUT must be between 0 and 25 (percent)")
+        if self.nls not in ("off", "gentle", "full"):
+            raise ConfigError(f"VPROC_NLS must be off, gentle or full, not {self.nls!r}")
         if not 0 <= self.letterbox_stretch <= 15:
             raise ConfigError("VPROC_LETTERBOX_STRETCH must be between 0 and 15 (percent)")
         if not 10 <= self.screen_contrast <= 1_000_000:

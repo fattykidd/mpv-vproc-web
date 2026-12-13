@@ -42,6 +42,7 @@ from .recorder import PEAK_SETTINGS, Recorder
 from .highlights import HighlightWatch
 from .hyperion import HyperionWatch
 from .osd_info import OsdInfo
+from . import nls
 from .osd_menu import OsdMenu
 from .simple import Control
 from .simple import controls as simple_controls
@@ -171,6 +172,8 @@ class Processor:
         self.inputs = InputChoice(config.data_dir / "input.json", config.device)
         self.game = GameMode(config.data_dir / "game.json")
         self.alignment = Alignment(config.data_dir / "alignment.json")
+        self._nls = config.nls  # NLS: off, gentle or full (see nls.py)
+        self._nls_opts: str | None = None  # the shader's values mpv has now
         self.announcer = Announcer(config.port, __version__, bool(config.api_token))
         self._aligned: dict[str, float] | None = None  # the pan and zoom mpv has now
         self.luts = LutStore(config.data_dir / "luts")
@@ -318,7 +321,8 @@ class Processor:
             },
             "alignment": self.alignment.to_dict(),
             "network": self.announcer.status(),
-            "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES)},
+            "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES),
+                     "nls": self._nls},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth},
             "integrations": {"uc_remote": self.remote.status()},
@@ -379,7 +383,7 @@ class Processor:
             raise KeyError(name)
         self._size = name
         self._notify()
-        bars, label = self._bars, describe_size(self._current_size())
+        bars, label = self._bars, describe_size(self._current_size(), self._limits(), self._nls)
         framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits()) if bars else None
         if framing is None or not (self._mpv and self._mpv.client.connected):
             await self._end_preview()
@@ -423,7 +427,8 @@ class Processor:
                 await self._mpv.client.command_named("osd-overlay", id=PREVIEW_OVERLAY_ID, format="none", data="")
 
     def _limits(self) -> Enlarge | None:
-        return SIZES[self._size] if self._size is not None else self._enlarge
+        """The enlarging limits now: the chosen size's, or the settings', widened for NLS."""
+        return nls.limits(SIZES[self._size] if self._size is not None else self._enlarge, self._nls)
 
     def _current_size(self) -> str:
         return self._size if self._size is not None else nearest_size(self._enlarge)
@@ -634,10 +639,12 @@ class Processor:
                 self._previewing = None
             self._placement = WHOLE_FRAME
             self._aligned = None
+            self._nls_opts = None
             try:
                 await self._mpv.start()
                 await self._prepare_mpv()
                 await self._apply_alignment()
+                await self._apply_nls()
             except MpvError as exc:
                 await self._mpv.stop()
                 if self._stopping:
@@ -706,6 +713,10 @@ class Processor:
     def _mpv_value(self, name: str, value: Value) -> Any:
         """A setting as mpv takes it. A 3D LUT name becomes its file; a missing one is left out,
         so the picture still comes up."""
+        if name == "glsl-shaders":
+            shaders = to_mpv(name, value)
+            shaders = [shaders] if isinstance(shaders, str) and shaders else list(shaders or [])
+            return shaders + [str(nls.SHADER)] if self._nls != "off" else shaders
         if name != "target-lut":
             return to_mpv(name, value)
         if not value:
@@ -735,7 +746,10 @@ class Processor:
     def _target_values(self) -> dict[str, Value]:
         """The active preset's values, with the screen's colour space over them, and game mode's
         changes over those while it's on."""
-        return {**self.store.values(), **SCREEN_TARGETS.get(self._screen_colour, {}), **self.game.overrides()}
+        values = {**self.store.values(), **SCREEN_TARGETS.get(self._screen_colour, {}), **self.game.overrides()}
+        if self._nls != "off":
+            values.setdefault("glsl-shaders", "off")  # so the NLS shader is loaded with or without another
+        return values
 
     async def set_screen_colour(self, colour: str) -> None:
         """The screen has been set to another colour space: every preset's output follows."""
@@ -956,6 +970,42 @@ class Processor:
             self._error("output", f"could not align the picture: {exc}")
             return
         self._aligned = values
+
+    async def _apply_nls(self) -> None:
+        """Puts the NLS shader's values into mpv, for the picture's framing now."""
+        if self._nls == "off" or not (self._mpv and self._mpv.client.connected):
+            return
+        seg, picture = self._segment, self._picture
+        rows = (picture.y, picture.y + picture.h) if picture else None
+        sx, sy = self._placement[0], self._placement[1]
+        opts = nls.shader_opts(nls.params(self._nls, sy / sx if sx else 1.0, rows, seg.height if seg else 0))
+        if opts == self._nls_opts:
+            return
+        try:
+            await self._mpv.client.set("glsl-shader-opts", opts)
+        except MpvError as exc:
+            self._error("output", f"could not apply NLS: {exc}")
+            return
+        self._nls_opts = opts
+
+    async def set_nls(self, mode: str) -> None:
+        """Turns NLS off, gentle or full: loads or drops its shader, and reframes to the new limits."""
+        if mode not in nls.MODES:
+            raise ValueError(f"NLS must be one of {', '.join(nls.MODES)}")
+        if mode == self._nls:
+            return
+        self._nls, self._nls_opts = mode, None
+        target = self._target_values()
+        if self._mpv and self._mpv.client.connected:
+            value = target.get("glsl-shaders", "off")
+            try:
+                await self._mpv.client.set("glsl-shaders", self._mpv_value("glsl-shaders", value))
+            except MpvError as exc:
+                self._error("output", f"could not load the NLS shader: {exc}")
+            self._applied = {**self._applied, "glsl-shaders": value}
+        await self._reframe_now()
+        await self._apply_nls()
+        self._notify()
 
     async def set_alignment(self, **changes: int) -> None:
         """Moves or resizes the picture by display pixels (see alignment.py) and applies it at once."""
@@ -1517,6 +1567,7 @@ class Processor:
             return False
         self._placement = placement
         await self._apply_alignment()  # pan counts in parts of the picture, so it follows its size
+        await self._apply_nls()
         return True
 
     def _stop_reframing(self) -> None:

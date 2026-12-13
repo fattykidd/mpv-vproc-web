@@ -10,6 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **NLS (non-linear stretch)** for enlarged pictures (System settings → Display, or `VPROC_NLS`): vproc's own
+  shader bends the picture so its middle keeps its true shape and the stretch goes towards the top and bottom.
+  Gentle leaves the middle half its stretch, Full none. With it each picture size may stretch 2.5 times as far and
+  cuts less from the sides; the bars and subtitles in them are left alone. Changes apply live.
+
 ## [0.6.0] - 2026-12-12
 
 ### Added
