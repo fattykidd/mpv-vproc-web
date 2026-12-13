@@ -93,70 +93,49 @@ inline int reach_units(int height, rows::Layout layout) {
     return std::max(1, (reach_rows(height) + unit_pixels(layout) - 1) / unit_pixels(layout));
 }
 
-// A band with a row lit across more than this share of its width holds more than text: a
-// player's progress bar or menu over the bars, or the picture itself. It isn't moved that frame.
-constexpr double TEXT_ROW_MOST = 0.5;
-
 // Builds a frame with the moves made. `spans` comes out as the frame in order, from the card's
-// rows and from `scratch` (which must outlive them). A move that doesn't fit the frame is skipped,
-// and so is one whose band holds more than text in this frame.
+// rows and from `scratch` (which must outlive them). A move that doesn't fit the frame is skipped.
 inline void apply(const uint8_t* data, int width, int height, int64_t row_bytes, rows::Layout layout,
                   const std::vector<Move>& moves, std::vector<uint8_t>& scratch, std::vector<Span>& spans) {
     spans.clear();
     const int64_t total = row_bytes * height;
-    if (!data || width <= 0 || height <= 0) {
-        spans.push_back({data, total});
-        return;
-    }
-    const int size = unit_size(layout);
-    const int units = static_cast<int>(
-        std::min<int64_t>(row_bytes / size, (width + unit_pixels(layout) - 1) / unit_pixels(layout)));
-
-    // Each move that fits, with what's lit in its band.
-    struct Band {
-        Move move;
-        std::vector<uint8_t> lit;
-    };
-    std::vector<Band> bands;
-    for (const Move& m : moves) {
-        if (!m.active() || m.from < 0 || m.to > height || m.from - m.shift < 0 || m.to - m.shift > height) continue;
-        Band b{m, std::vector<uint8_t>(static_cast<size_t>(m.to - m.from) * units, 0)};
-        bool text_only = true;
-        for (int y = 0; y < m.to - m.from && text_only; ++y) {
-            const uint8_t* src = data + row_bytes * (m.from + y);
-            int count = 0;
-            for (int u = 0; u < units; ++u) count += b.lit[size_t(y) * units + u] = unit_lit(src + u * size, layout);
-            text_only = count <= TEXT_ROW_MOST * units;
-        }
-        if (text_only) bands.push_back(std::move(b));
-    }
-    if (bands.empty()) {
+    std::vector<Move> valid;
+    for (const Move& m : moves)
+        if (m.active() && m.from >= 0 && m.to <= height && m.from - m.shift >= 0 && m.to - m.shift <= height)
+            valid.push_back(m);
+    if (!data || width <= 0 || height <= 0 || valid.empty()) {
         spans.push_back({data, total});
         return;
     }
 
     // The rows that change: each band where it was, and where it goes.
     int lo = height, hi = 0;
-    for (const Band& b : bands) {
-        lo = std::min({lo, b.move.from, b.move.from - b.move.shift});
-        hi = std::max({hi, b.move.to, b.move.to - b.move.shift});
+    for (const Move& m : valid) {
+        lo = std::min({lo, m.from, m.from - m.shift});
+        hi = std::max({hi, m.to, m.to - m.shift});
     }
     scratch.assign(data + row_bytes * lo, data + row_bytes * hi);
     auto row = [&](int y) { return scratch.data() + row_bytes * (y - lo); };
+
+    const int size = unit_size(layout);
+    const int units = std::min<int64_t>(row_bytes / size, (width + unit_pixels(layout) - 1) / unit_pixels(layout));
     const std::vector<uint8_t> black = black_unit(layout);
     const int ry = reach_rows(height), rx = reach_units(height, layout);
 
-    for (const Band& b : bands)  // where the bands were: bar again
-        for (int y = b.move.from; y < b.move.to; ++y)
+    for (const Move& m : valid)  // where the bands were: bar again
+        for (int y = m.from; y < m.to; ++y)
             for (int u = 0; u < units; ++u) std::memcpy(row(y) + u * size, black.data(), size);
-    for (const Band& b : bands) {
-        const Move& m = b.move;
+    for (const Move& m : valid) {
         const int rows_n = m.to - m.from;
-        // What's lit, widened by the reach so letters keep their outline.
-        std::vector<uint8_t> near(b.lit.size(), 0);
+        // What's lit in the band, then widened by the reach so letters keep their outline.
+        std::vector<uint8_t> lit(static_cast<size_t>(rows_n) * units, 0), near(lit.size(), 0);
+        for (int y = 0; y < rows_n; ++y) {
+            const uint8_t* src = data + row_bytes * (m.from + y);
+            for (int u = 0; u < units; ++u) lit[size_t(y) * units + u] = unit_lit(src + u * size, layout);
+        }
         for (int y = 0; y < rows_n; ++y)
             for (int u = 0; u < units; ++u) {
-                if (!b.lit[size_t(y) * units + u]) continue;
+                if (!lit[size_t(y) * units + u]) continue;
                 for (int dy = std::max(0, y - ry); dy <= std::min(rows_n - 1, y + ry); ++dy)
                     for (int du = std::max(0, u - rx); du <= std::min(units - 1, u + rx); ++du)
                         near[size_t(dy) * units + du] = 1;

@@ -145,10 +145,8 @@ make the black-bar detector think the picture got taller. The *Picture* row says
 size, and the capture program copies the subtitles out of the bottom bar onto the bottom of the picture that's on
 screen, a little inside it (a film's signs in the top bar onto its top), before the frame reaches mpv. Each letter brings its dark outline, so
 it reads on a bright picture, and the bar's black is left behind. Text moves only when it would be off the screen,
-so a picture at its own size shows its subtitles where the player put them. A subtitle whose second line reaches
-over the picture is kept in view the old way instead, so its lines stay in order, and a player's own on-screen
-display over the bars (its progress line lit right across) is never taken for subtitles. It suits a scope screen
-best, where the bars are off the screen altogether.
+so a picture at its own size shows its subtitles where the player put them. It suits a scope screen best, where
+the bars are off the screen altogether.
 
 The remote's *Picture size* select changes this while you watch: *Off*, *Small* (4 % cut, 2.5 % stretch),
 *Medium* (8 %, 5 %), *Large* (12 %, 6 %) or *Fill* (up to 25 %, 8 %: a scope film fills the screen). At each step

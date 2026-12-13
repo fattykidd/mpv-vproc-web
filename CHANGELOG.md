@@ -30,14 +30,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Subtitles in the bars** (System settings → Display, or `VPROC_SUBTITLES`): on Move, an enlarged picture keeps
   its full size and dlcap moves subtitles from the bottom bar onto the bottom of the picture on
   screen (a film's signs in the top bar onto its top), each letter with its dark outline. Text moves only when
-  it would otherwise be off the screen. A subtitle reaching over the picture is kept in view instead, so its lines
-  stay in order. Keep, the default, works as before.
+  it would otherwise be off the screen. Keep, the default, works as before.
 - **Where the cards go** (System settings → On-screen info, or `VPROC_OSD_CORNER`): On-screen info's video and
   audio cards can go in the top right corner, clear of a player's own information in the top left.
-
-### Fixed
-- A player's on-screen display over the black bars (a progress line lit right across) is no longer taken for
-  subtitles or for part of the picture.
 
 ## [0.6.0] - 2026-12-12
 
