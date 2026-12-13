@@ -53,6 +53,8 @@ const STATUS_TIPS = {
     + "corners and edge middles are moved to fit the screen.",
   "Network": "Whether vproc is announcing itself on the local network (System settings → Network), so remotes "
     + "and apps can find it by name.",
+  "Projector": "The projector set under System settings → Projector: whether vproc reaches it over ADCP, whether "
+    + "it's on, and its laser Output now, with the levels set for SDR and HDR.",
   "Hyperion": "Whether vproc is hearing the Hyperion set under On-screen info, for its volume and audio format.",
   "HDMI link": "Whether the display reports a locked HDMI signal. vproc restarts the output if it's lost.",
   "Device": "The capture input in use.",
@@ -227,6 +229,7 @@ function renderStatus(s) {
     s.geometry?.moved && ["Geometry", `${s.geometry.moved} of 8 points moved`],
     s.network && (s.network.announcing || s.network.error) && ["Network",
       s.network.announcing ? "Announced as _vproc._tcp" : `Not announced: ${s.network.error}`, !s.network.announcing],
+    s.projector && ["Projector", projectorText(s.projector), Boolean(s.projector.error)],
     s.hyperion && ["Hyperion", s.hyperion.connected ? "Listening" : s.hyperion.error ? `Not reached: ${s.hyperion.error}`
       : "Connecting…", !s.hyperion.connected && Boolean(s.hyperion.error)],
     o.hdmi_link?.watched && ["HDMI link",
@@ -412,6 +415,15 @@ function alignmentText(a) {
   if (a.y) parts.push(`${Math.abs(a.y)} px ${a.y > 0 ? "down" : "up"}`);
   if (a.size) parts.push(`${Math.abs(a.size)} px ${a.size > 0 ? "wider" : "narrower"}`);
   return parts.join(" · ");
+}
+
+// The projector in words: "Light output 40 (SDR: 40 · HDR: 90)", or why it can't be set.
+function projectorText(p) {
+  if (p.error) return `Not reached: ${p.error}`;
+  if (!p.power) return "Connecting…";
+  if (p.power !== "on") return `Projector ${p.power}`;
+  const level = (v) => (v == null ? "its own" : v);
+  return `Light output ${p.light ?? "—"} (SDR: ${level(p.sdr)} · HDR: ${level(p.hdr)})`;
 }
 
 function clock(seconds) {

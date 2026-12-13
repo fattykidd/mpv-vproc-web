@@ -63,6 +63,12 @@ class Backend:
     def screen_size(self):
         return 3840, 2160
 
+    def light(self):
+        return None, "no projector"
+
+    async def nudge_light(self, by):
+        pass
+
 
 def test_position_finds_the_step_or_the_nearest():
     colour = {c.name: c for c in controls(100.0, 8700)}["colour"]

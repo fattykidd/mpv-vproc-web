@@ -44,6 +44,7 @@ from .recorder import PEAK_SETTINGS, Recorder
 from .highlights import HighlightWatch
 from .hyperion import HyperionWatch
 from .osd_info import OsdInfo
+from .projector import Projector
 from . import geometry, nls, subtitles
 from .osd_menu import OsdMenu
 from .simple import Control
@@ -169,6 +170,8 @@ class Processor:
                                 area=self._picture_on_screen, corner=config.osd_corner,
                                 bounds=self._screen_on_output)
         self.hyperion = HyperionWatch(config.hyperion_host, self.osd_info)
+        self.projector = Projector(config.projector_host, config.projector_password, config.light_sdr,
+                                   config.light_hdr)
         self._video_shown: str | None = None  # the signal On-screen info last showed
         self.osd_menu = OsdMenu(_MenuBackend(self), self._send_overlay, area=self._picture_on_screen)
         self.screen = (config.screen_peak, config.screen_contrast)  # for the Simple controls; kept live by the API
@@ -331,6 +334,7 @@ class Processor:
             },
             "alignment": self.alignment.to_dict(),
             "geometry": self.geometry.to_dict(),
+            "projector": self.projector.status(),
             "network": self.announcer.status(),
             "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES),
                      "nls": self._nls, "widen": self._widen,
@@ -936,6 +940,19 @@ class Processor:
         if label != self._video_shown:  # mpv restarting on the same signal isn't news
             self._video_shown = label
             self.osd_info.video(label)
+            await self.projector.signal(self._hdr_signal())
+            self._notify()
+
+    def _hdr_signal(self) -> bool:
+        """Whether what's playing is HDR (HDR10, HLG or LLDV), for the projector's light."""
+        colorimetry = self._colorimetry
+        return bool(colorimetry and (colorimetry.transfer in ("pq", "hlg") or colorimetry.lldv))
+
+    async def set_projector(self, host: str, password: str, sdr: int | None, hdr: int | None) -> None:
+        """Changes the projector's address or the light outputs, and sets the one for what's playing now."""
+        self.projector.configure(host, password, sdr, hdr)
+        await self.projector.signal(self._hdr_signal())
+        self._notify()
 
     def _whole_frame(self) -> Placement:
         """Where the whole frame goes: as it is on a 16:9 screen, else fitted to the screen."""
@@ -1797,3 +1814,18 @@ class _MenuBackend:
 
     def screen_size(self) -> tuple[int, int]:
         return self._p._output_pixels()
+
+    def light(self) -> tuple[int | None, str | None]:
+        """The projector's laser Output as last heard, and why it can't be set (None: it can)."""
+        projector = self._p.projector
+        if not projector.adcp:
+            return None, "no projector"
+        if projector.error:
+            return None, "not reached"
+        if projector.power != "on":
+            return None, "projector off" if projector.power else "—"
+        return projector.light, None
+
+    async def nudge_light(self, by: int) -> None:
+        await self._p.projector.nudge(by)
+        self._p._notify()

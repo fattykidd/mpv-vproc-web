@@ -36,6 +36,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   middles of its four edges by display pixels, with rings on screen showing all eight points, for a projector that
   can't sit square to its screen or a screen that isn't quite flat. The picture between them follows smoothly.
   Like Picture alignment, it belongs to the display and applies to everything shown.
+- **Projector light** (System settings → Projector): with a Sony projector's address (ADCP, as the XW series
+  has), vproc sets its laser Output for what's playing, one level for SDR and one for HDR, once a new signal has
+  settled and only while the projector is on. The Picture menu gains a Light output row, and the Output panel
+  shows the projector's power and Output.
 - **Where the cards go** (System settings → On-screen info, or `VPROC_OSD_CORNER`): On-screen info's video and
   audio cards can go in the top right corner, clear of a player's own information in the top left.
 

@@ -152,6 +152,12 @@ class Config:
     # On-screen info: what to show for a few seconds when it changes, and the AudioControl
     # Hyperion to follow for volume and audio format (see hyperion.py; empty: none).
     hyperion_host: str = ""
+    # The projector, for its light output over Sony's ADCP (see projector.py): its address, its ADCP
+    # password if it asks for one, and the laser Output (0-100) for SDR and HDR; None leaves it alone.
+    projector_host: str = ""
+    projector_password: str = ""
+    light_sdr: int | None = None
+    light_hdr: int | None = None
     # Announce vproc on the local network (mDNS, _vproc._tcp) so remotes and apps find it by name.
     announce: bool = False
     osd_volume: bool = True
@@ -189,6 +195,7 @@ class Config:
             "DRM_DEVICE": "drm_device", "DRM_CONNECTOR": "drm_connector", "DRM_FORMAT": "drm_format",
             "OUTPUT_SIZE": "output_size", "RGB_RANGE": "rgb_range",
             "MPV_LOG_LEVEL": "mpv_log_level", "LOG_LEVEL": "log_level",
+            "PROJECTOR_HOST": "projector_host", "PROJECTOR_PASSWORD": "projector_password",
         }
         for key, attr in strings.items():
             if (v := get(key)) is not None:
@@ -228,6 +235,9 @@ class Config:
             kw["nls"] = v.strip().lower()
         if (v := get("WIDEN")) is not None:
             kw["widen"] = v.strip().lower()
+        for key, attr in {"LIGHT_SDR": "light_sdr", "LIGHT_HDR": "light_hdr"}.items():
+            if (v := get(key)) is not None:
+                kw[attr] = _int(v, f"VPROC_{key}") if v.strip() else None
         if (v := get("SUBTITLES")) is not None:
             kw["subtitles"] = v.strip().lower()
         if (v := get("SCREEN_SHAPE")) is not None:
@@ -298,6 +308,9 @@ class Config:
             raise ConfigError(f"VPROC_OSD_CORNER must be top-left or top-right, not {self.osd_corner!r}")
         if self.widen not in ("off", "partly", "fully"):
             raise ConfigError(f"VPROC_WIDEN must be off, partly or fully, not {self.widen!r}")
+        for name, level in (("LIGHT_SDR", self.light_sdr), ("LIGHT_HDR", self.light_hdr)):
+            if level is not None and not 0 <= level <= 100:
+                raise ConfigError(f"VPROC_{name} must be from 0 to 100, or empty to leave the projector's own")
         if self.subtitles not in ("keep", "move"):
             raise ConfigError(f"VPROC_SUBTITLES must be keep or move, not {self.subtitles!r}")
         if self.screen_shape not in SCREEN_SHAPES:

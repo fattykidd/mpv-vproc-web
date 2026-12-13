@@ -3,8 +3,8 @@
 Menu opens and closes it; Up and Down pick a row; Left and Right change it at once; OK or
 Back closes it. It closes by itself after a while without a key. The rows are the picture
 preset, the Simple controls (Brightness, Highlights, Shadows, Punch, Colour, Adaptation), the
-picture size and Picture alignment (moving the picture across and up or down, and growing or
-shrinking it, a couple of display pixels a press). Its last row opens a second page, Geometry:
+picture size, the projector's light output (with a projector set), and Picture alignment (moving
+the picture across and up or down, and growing or shrinking it, a couple of display pixels a press). Its last row opens a second page, Geometry:
 one of eight points (see geometry.py) is picked, then moved across and up or down, with markers
 on screen showing where all eight are; Back returns to the first page. It's drawn like On-screen
 info: an mpv OSD overlay in ASS, in the same panel style, at the left of the picture.
@@ -45,6 +45,7 @@ from .simple import Control, position
 MENU_ID = 5  # mpv overlay id, above On-screen info's
 CLOSE_AFTER = 20.0  # seconds without a key
 ALIGN_STEP = 2  # display pixels a press
+LIGHT_STEP = 5  # of the projector's Output a press
 KEYS = ("menu", "up", "down", "left", "right", "ok", "back")
 
 ROW_HEIGHT, TITLE_HEIGHT, FOOT_HEIGHT = 34, 44, 34
@@ -68,13 +69,15 @@ class Backend(Protocol):
     async def set_geometry(self, point: str, x: int, y: int) -> None: ...
     async def reset_geometry(self) -> None: ...
     def screen_size(self) -> tuple[int, int]: ...  # the display's pixels
+    def light(self) -> tuple[int | None, str | None]: ...  # the projector's Output, or why it can't be set
+    async def nudge_light(self, by: int) -> None: ...
 
 
 @dataclass(frozen=True)
 class Row:
     label: str
     value: str
-    kind: str  # preset | control | size | align | page | point | geometry | reset
+    kind: str  # preset | control | size | light | align | page | point | geometry | reset
     control: Control | None = None
     name: str = ""  # which alignment (x, y or size) or geometry axis (x or y), or the page a page row opens
     id: str = ""  # stable, for other remotes and apps: preset, a Simple control's name, picture_size, shift_x...
@@ -144,6 +147,10 @@ class OsdMenu:
                             minimum=-control.zero, maximum=len(control.steps) - 1 - control.zero))
         sizes, size = self._backend.sizes()
         rows.append(Row("Picture size", size or "—", "size", id="picture_size", options=tuple(sizes)))
+        light, why = self._backend.light()
+        if why != "no projector":
+            rows.append(Row("Light output", str(light) if light is not None else why or "—", "light",
+                            id="light_output", position=light, minimum=0, maximum=100))
         align = self._backend.alignment()
         x, y, grow = align.get("x", 0), align.get("y", 0), align.get("size", 0)
         rows += [
@@ -205,6 +212,8 @@ class OsdMenu:
         if row.kind in ("align", "geometry"):
             found["step"] = ALIGN_STEP
             found["unit"] = "display pixels"
+        if row.kind == "light":
+            found["step"] = LIGHT_STEP
         return found
 
     async def step(self, row_id: str, by: int) -> None:
@@ -250,6 +259,8 @@ class OsdMenu:
             await self._backend.set_geometry(name, x, y)
         elif row.kind == "reset":
             await self._backend.reset_geometry()
+        elif row.kind == "light":
+            await self._backend.nudge_light(by * LIGHT_STEP)
         elif row.kind == "preset":
             names, active = self._backend.presets()
             if (name := _step(names, active, by)) is not None:

@@ -316,6 +316,14 @@ frame. On *Shift up / down*, right moves the picture up. It belongs to the displ
 everything shown, test patterns included, and stays the same number of pixels however the picture is enlarged.
 The Output panel shows it when it isn't centred; `PUT /api/alignment` sets it directly.
 
+**Projector light.** With a Sony projector's address under System settings → Projector (the XW series and
+others that speak Sony's ADCP, with *Start ADCP Service* on in the projector's web page), vproc sets the laser's
+*Output* for what's playing: *Light output for SDR* once an SDR signal has settled, and *Light output for HDR* for
+HDR10, HLG and LLDV. Either left empty leaves the projector's own setting alone, and nothing is sent while the
+projector is off. With a projector set, the Picture menu gains a *Light output* row that changes it five steps a
+press, until the next signal. If ADCP's *Requires Authentication* is on, put the projector's web administrator
+password in `VPROC_PROJECTOR_PASSWORD` in `.env`. The Output panel shows the projector, its power and its Output.
+
 **Geometry.** For a projector that can't sit square to its screen, or a screen that isn't quite flat, the Picture
 menu's last row opens a second page that moves eight points of the picture: its four corners and the middles of
 its four edges. Pick a point, then move it across and up or down, two display pixels a press (right moves it up);
@@ -429,6 +437,9 @@ The ones you're most likely to touch:
 | `VPROC_SCREEN_SHAPE` | `16:9` | Your screen's shape: `16:9`, `2.35:1`, `2.37:1`, `2.39:1` or `2.40:1` |
 | `VPROC_ANAMORPHIC_LENS` | `none` | An anamorphic lens left in place for everything: `none`, `1.25x` or `1.33x` |
 | `VPROC_SUBTITLES` | `keep` | Subtitles in the bars: `keep` them in view by moving or shrinking the picture, or `move` them into the picture |
+| `VPROC_PROJECTOR_HOST` | – | A Sony projector's address for its light output over ADCP (`192.168.1.30`, or `host:port` if ADCP's port was changed) |
+| `VPROC_PROJECTOR_PASSWORD` | – | The projector's web administrator password, if its ADCP asks for one (`.env` only) |
+| `VPROC_LIGHT_SDR` / `VPROC_LIGHT_HDR` | – | The laser Output (0–100) set for SDR and for HDR signals; empty leaves the projector's own |
 | `VPROC_NLS` | `off` | NLS for enlarged pictures: `off`, `gentle` or `full`; the sides are squeezed in so more of the width fits |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |
 | `VPROC_VULKAN_DISPLAY` | `0` | Which display, if the GPU has several connected |

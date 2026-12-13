@@ -1306,3 +1306,32 @@ def test_geometry_loads_its_shader_with_the_first_point_moved(tmp_path, monkeypa
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_the_projectors_light_is_set_for_each_settled_signal(tmp_path, monkeypatch):
+    from test_projector import FakeProjector
+
+    from vproc import processor as processor_module
+
+    monkeypatch.setattr(processor_module, "VIDEO_INFO_AFTER", 0.2)
+
+    async def scenario():
+        fake = FakeProjector(light=50)
+        port = await fake.start()
+        h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, projector_host=f"127.0.0.1:{port}",
+                    light_sdr=40, light_hdr=90)
+        await h.processor.start()
+        try:
+            await h.until(lambda: fake.light == 40, what="SDR's light output")
+            assert h.processor.status()["projector"]["light"] == 40
+            backend = h.processor.osd_menu._backend
+            assert backend.light() == (40, None)
+            await h.processor.osd_menu.step("light_output", 1)  # the Picture menu's row, a press right
+            assert fake.light == 45
+            await h.processor.set_projector(f"127.0.0.1:{port}", "", 30, 90)  # System settings changed
+            assert fake.light == 30
+        finally:
+            await h.processor.stop()
+            await fake.stop()
+
+    run(scenario())
