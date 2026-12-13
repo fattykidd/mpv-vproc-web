@@ -385,6 +385,13 @@ def test_moves_subtitles_from_the_bar_into_the_picture(run):
     assert moved[first] == 64 and moved[first] != picture[first]
     assert moved[:first - 1] == picture[:first - 1]  # and the picture beyond the outline untouched
 
+    # A band lit right across (here the picture itself; over the bars, a player's progress bar) stays.
+    d.proc.stdin.write(json.dumps({"cmd": "subtitles", "bottom": [500, 600, 100]}) + "\n")
+    d.proc.stdin.flush()
+    for _ in range(5):
+        after = frames.get(timeout=10)
+    assert after[row_bytes:] == before[row_bytes:]
+
     d.send("stats")
     d.proc.stdin.write(json.dumps({"cmd": "subtitles", "bottom": [0, 0, 0]}) + "\n")  # stop moving
     d.proc.stdin.flush()

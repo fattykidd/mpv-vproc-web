@@ -1051,8 +1051,8 @@ class Processor:
         subtitles.py), when that's changed."""
         bars = self._bars
         if subtitles.moving(self._subtitles) and bars:
-            moves = subtitles.moves(self._framing, self._picture, bars.subtitles(), bars.width, bars.height,
-                                    self._screen, bars.picture_rows())
+            moves = subtitles.moves(self._framing, self._picture, bars.moving_text(), bars.width, bars.height,
+                                    self._screen)
         else:
             moves = subtitles.NONE
         if moves == self._moves_sent or not (self._capture and self._capture.running):
