@@ -101,6 +101,12 @@ FIELDS: tuple[Field, ...] = (
           "older films) on a 16:9 screen, or a 16:9 or 1.85:1 one on a scope screen. Partly: the middle 8 % "
           "wider, filling 90 % of the width; Fully: the middle 15 % wider, filling it all.", kind="choice",
           choices=("off", "partly", "fully"), live=True),
+    Field("SUBTITLES", "subtitles", "Subtitles in the bars", "Display",
+          "What happens to subtitles a player puts in the black bars, when the picture is enlarged or on a scope "
+          "screen. Keep: the picture moves up or down, or is enlarged less, to keep them in view. Move: the picture "
+          "keeps its full size, and the subtitles are moved onto the bottom of the picture (a film's signs in the "
+          "top bar onto its top), with their dark outline so they stay readable.", kind="choice",
+          choices=("keep", "move"), live=True),
     Field("SCREEN_SHAPE", "screen_shape", "Screen shape", "Display",
           "Your screen's shape. On a scope screen with no lens, set the projector's zoom so a scope film fills the "
           "screen: vproc then fits everything else into it, 16:9 pictures at the screen's full height with room "

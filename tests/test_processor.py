@@ -918,7 +918,7 @@ def test_a_picture_size_lasts_until_the_signal_changes(tmp_path, monkeypatch):
         try:
             await h.until(lambda: scale(h) == (1.0714, 1.125), what="the settings' size (Medium)")
             assert size() == {"current": "Medium", "chosen": False, "options": list(bars.SIZES), "nls": "off", "widen": "off",
-                      "screen": {"shape": "16:9", "lens": "none"}}
+                      "screen": {"shape": "16:9", "lens": "none"}, "subtitles": "keep"}
 
             await h.processor.set_size("Off")
             await h.until(lambda: scale(h) == (1.0, 1.0), what="the picture as it is")
@@ -1203,6 +1203,37 @@ def test_a_scope_screen_gets_16_9_pictures_fitted_into_it(tmp_path, monkeypatch)
             await h.until(lambda: scale(h) == (0.75, 1.0), what="the frame made narrower for the lens")
             await h.processor.set_screen_shape("16:9", "none")
             await h.until(lambda: scale(h) == (1.0, 1.0), what="the whole frame as it is again")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_subtitles_can_be_moved_into_the_picture(tmp_path, monkeypatch):
+    from vproc import bars
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    monkeypatch.setenv("FAKE_MPV_BARS", "0,278,3840,1604")  # a scope film
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, subtitles="move")
+    shaders = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shaders")]  # noqa: E731
+    opts = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shader-opts")]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            assert "subs.glsl" in str(h.processor._mpv_value("glsl-shaders", "off"))  # loaded with mpv
+            await h.until(lambda: h.processor._bars is not None, what="the picture being watched")
+            assert h.processor._bars.move_subtitles
+            assert h.processor.status()["size"]["subtitles"] == "move"
+            await h.processor.set_nls("full")  # both of vproc's shaders, the mover first
+            loaded = str(shaders()[-1])
+            assert loaded.index("subs.glsl") < loaded.index("nls.glsl")
+            await h.until(lambda: opts() and "sub_bd=" in opts()[-1] and "nls_k=" in opts()[-1],
+                          what="both shaders' values")
+            await h.processor.set_subtitles("keep")
+            assert "subs.glsl" not in str(shaders()[-1]) and not h.processor._bars.move_subtitles
+            with pytest.raises(ValueError):
+                await h.processor.set_subtitles("hide")
         finally:
             await h.processor.stop()
 

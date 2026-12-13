@@ -248,6 +248,7 @@ class BarDetector:
     def __init__(self, width: int, height: int, clock=time.monotonic, screen: Screen = PLAIN):
         self.width, self.height = width, height
         self.screen = screen
+        self.move_subtitles = False  # subtitles moved into the picture (subtitles.py), not kept in view by framing
         self.clock = clock
         self.started = clock()
         self._samples: deque[tuple[float, Box, bool]] = deque()  # when, the lit box, and whether it was dark
@@ -499,8 +500,9 @@ class BarDetector:
     def _keeping_subtitles(self, framing: Framing, picture: Box) -> Framing:
         """The framing made small enough, and moved up or down, to keep the picture and any subtitles
         seen in its bars on screen. Shrinking takes back stretch and cut half and half, and then, if
-        that isn't enough (a scope screen with no lens), shows the whole width smaller."""
-        top_text, bottom_text = self.subtitles()
+        that isn't enough (a scope screen with no lens), shows the whole width smaller. Subtitles being
+        moved into the picture need none of this: the picture alone is kept on screen."""
+        top_text, bottom_text = (None, None) if self.move_subtitles else self.subtitles()
         margin = TEXT_MARGIN * self.height
         top = max(0.0, top_text - margin) if top_text is not None else float(picture.y)
         bottom = min(float(self.height), bottom_text + margin) if bottom_text is not None else picture.y + picture.h

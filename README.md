@@ -141,6 +141,13 @@ still fits them. The rows stay kept for 10 minutes after the last subtitle, so t
 every line, and a new signal starts afresh. Subtitles aren't mistaken for picture either, so they no longer
 make the black-bar detector think the picture got taller. The *Picture* row says when it's keeping subtitles.
 
+*Subtitles in the bars* (System settings → Display) can move them instead. On *Move*, the picture keeps its full
+size, and vproc's own shader copies the subtitles out of the bottom bar onto the bottom of the picture that's on
+screen, a little inside it (a film's signs in the top bar onto its top). Each letter brings its dark outline, so
+it reads on a bright picture, and the bar's black is left behind. Text moves only when it would be off the screen,
+so a picture at its own size shows its subtitles where the player put them. It suits a scope screen best, where
+the bars are off the screen altogether.
+
 The remote's *Picture size* select changes this while you watch: *Off*, *Small* (4 % cut, 2.5 % stretch),
 *Medium* (8 %, 5 %), *Large* (12 %, 6 %) or *Fill* (up to 25 %, 8 %: a scope film fills the screen). At each step
 the picture goes back to its whole, unenlarged self for a few seconds, with what would be cut off darkened and a
@@ -398,6 +405,7 @@ The ones you're most likely to touch:
 | `VPROC_WIDEN` | `off` | Widen pictures a third or so narrower than the screen (4:3 on 16:9; 16:9 or 1.85:1 on scope): `off`, `partly` (90 % of the width) or `fully` |
 | `VPROC_SCREEN_SHAPE` | `16:9` | Your screen's shape: `16:9`, `2.35:1`, `2.37:1`, `2.39:1` or `2.40:1` |
 | `VPROC_ANAMORPHIC_LENS` | `none` | An anamorphic lens left in place for everything: `none`, `1.25x` or `1.33x` |
+| `VPROC_SUBTITLES` | `keep` | Subtitles in the bars: `keep` them in view by moving or shrinking the picture, or `move` them into the picture |
 | `VPROC_NLS` | `off` | NLS for enlarged pictures: `off`, `gentle` or `full`; the sides are squeezed in so more of the width fits |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |
 | `VPROC_VULKAN_DISPLAY` | `0` | Which display, if the GPU has several connected |

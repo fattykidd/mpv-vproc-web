@@ -120,6 +120,7 @@ class Config:
     widen: str = "off"  # narrower pictures widened with the same shader: off, partly or fully
     # What the picture lands on (see bars.Screen): the screen's shape, and an anamorphic lens.
     screen_shape: str = "16:9"
+    subtitles: str = "keep"  # subtitles in the bars: kept in view by framing, or moved into the picture
     anamorphic_lens: str = "none"
 
     # Output (mpv). Vulkan direct display by default; OpenGL over DRM/GBM is the alternative.
@@ -227,6 +228,8 @@ class Config:
             kw["nls"] = v.strip().lower()
         if (v := get("WIDEN")) is not None:
             kw["widen"] = v.strip().lower()
+        if (v := get("SUBTITLES")) is not None:
+            kw["subtitles"] = v.strip().lower()
         if (v := get("SCREEN_SHAPE")) is not None:
             kw["screen_shape"] = v.strip().lower()
         if (v := get("ANAMORPHIC_LENS")) is not None:
@@ -295,6 +298,8 @@ class Config:
             raise ConfigError(f"VPROC_OSD_CORNER must be top-left or top-right, not {self.osd_corner!r}")
         if self.widen not in ("off", "partly", "fully"):
             raise ConfigError(f"VPROC_WIDEN must be off, partly or fully, not {self.widen!r}")
+        if self.subtitles not in ("keep", "move"):
+            raise ConfigError(f"VPROC_SUBTITLES must be keep or move, not {self.subtitles!r}")
         if self.screen_shape not in SCREEN_SHAPES:
             raise ConfigError(f"VPROC_SCREEN_SHAPE must be one of {', '.join(SCREEN_SHAPES)}, not {self.screen_shape!r}")
         if self.anamorphic_lens not in LENSES:

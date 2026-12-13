@@ -43,7 +43,7 @@ from .recorder import PEAK_SETTINGS, Recorder
 from .highlights import HighlightWatch
 from .hyperion import HyperionWatch
 from .osd_info import OsdInfo
-from . import nls
+from . import nls, subtitles
 from .osd_menu import OsdMenu
 from .simple import Control
 from .simple import controls as simple_controls
@@ -178,7 +178,8 @@ class Processor:
         self._widen = config.widen  # narrower pictures widened: off, partly or fully (see nls.py)
         self._screen_choice = (config.screen_shape, config.anamorphic_lens)
         self._screen: Screen = screen_for(*self._screen_choice)  # what the picture lands on
-        self._nls_opts: str | None = None  # the shader's values mpv has now
+        self._subtitles = config.subtitles  # subtitles in the bars: kept in view, or moved (see subtitles.py)
+        self._shader_opts: str | None = None  # vproc's shaders' values mpv has now
         self.announcer = Announcer(config.port, __version__, bool(config.api_token))
         self._aligned: dict[str, float] | None = None  # the pan and zoom mpv has now
         self.luts = LutStore(config.data_dir / "luts")
@@ -328,7 +329,8 @@ class Processor:
             "network": self.announcer.status(),
             "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES),
                      "nls": self._nls, "widen": self._widen,
-                     "screen": {"shape": self._screen_choice[0], "lens": self._screen_choice[1]}},
+                     "screen": {"shape": self._screen_choice[0], "lens": self._screen_choice[1]},
+                     "subtitles": self._subtitles},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth},
             "integrations": {"uc_remote": self.remote.status()},
@@ -647,12 +649,12 @@ class Processor:
                 self._previewing = None
             self._placement = WHOLE_FRAME
             self._aligned = None
-            self._nls_opts = None
+            self._shader_opts = None
             try:
                 await self._mpv.start()
                 await self._prepare_mpv()
                 await self._apply_alignment()
-                await self._apply_nls()
+                await self._apply_shader_opts()
             except MpvError as exc:
                 await self._mpv.stop()
                 if self._stopping:
@@ -724,7 +726,7 @@ class Processor:
         if name == "glsl-shaders":
             shaders = to_mpv(name, value)
             shaders = [shaders] if isinstance(shaders, str) and shaders else list(shaders or [])
-            return shaders + [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else shaders
+            return shaders + self._own_shaders()
         if name != "target-lut":
             return to_mpv(name, value)
         if not value:
@@ -755,8 +757,8 @@ class Processor:
         """The active preset's values, with the screen's colour space over them, and game mode's
         changes over those while it's on."""
         values = {**self.store.values(), **SCREEN_TARGETS.get(self._screen_colour, {}), **self.game.overrides()}
-        if nls.needs_shader(self._nls, self._widen):
-            values.setdefault("glsl-shaders", "off")  # so the NLS shader is loaded with or without another
+        if self._own_shaders():
+            values.setdefault("glsl-shaders", "off")  # so vproc's shaders are loaded with or without another
         return values
 
     async def set_screen_colour(self, colour: str) -> None:
@@ -883,6 +885,7 @@ class Processor:
             self._forget_picture()
             if not seg.is_rgb:
                 self._bars = BarDetector(seg.width, seg.height, screen=self._screen)
+                self._bars.move_subtitles = subtitles.needs_shader(self._subtitles)
             if seg.fps_num:
                 self._cuts = CutCount(seg.fps_num / seg.fps_den)
             if self._colorimetry and self._colorimetry.transfer == "pq" and seg.fps_num:
@@ -994,20 +997,33 @@ class Processor:
             return
         self._aligned = values
 
-    async def _apply_nls(self) -> None:
-        """Puts the NLS shader's values into mpv, for the picture's framing now."""
-        if not nls.needs_shader(self._nls, self._widen) or not (self._mpv and self._mpv.client.connected):
+    def _own_shaders(self) -> list[str]:
+        """vproc's own shaders to load after the preset's: the subtitle mover first, so it moves the
+        text before NLS reshapes the picture."""
+        own = [str(subtitles.SHADER)] if subtitles.needs_shader(self._subtitles) else []
+        return own + ([str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else [])
+
+    async def _apply_shader_opts(self) -> None:
+        """Puts vproc's shaders' values into mpv, for the picture's framing now."""
+        if not self._own_shaders() or not (self._mpv and self._mpv.client.connected):
             return
-        seg = self._segment
-        opts = nls.shader_opts(nls.params(self._nls, self._framing, seg.width if seg else 0))
-        if opts == self._nls_opts:
+        seg, bars = self._segment, self._bars
+        values: dict[str, float] = {}
+        if subtitles.needs_shader(self._subtitles):
+            text = bars.subtitles() if bars else (None, None)
+            values |= subtitles.params(self._framing, self._picture, text, bars.width if bars else 0,
+                                       bars.height if bars else 0, self._screen)
+        if nls.needs_shader(self._nls, self._widen):
+            values |= nls.params(self._nls, self._framing, seg.width if seg else 0)
+        opts = nls.shader_opts(values)
+        if opts == self._shader_opts:
             return
         try:
             await self._mpv.client.set("glsl-shader-opts", opts)
         except MpvError as exc:
-            self._error("output", f"could not apply NLS: {exc}")
+            self._error("output", f"could not apply vproc's shaders: {exc}")
             return
-        self._nls_opts = opts
+        self._shader_opts = opts
 
     def _widening(self) -> tuple[float, float, float] | None:
         return nls.WIDEN.get(self._widen)
@@ -1023,6 +1039,17 @@ class Processor:
         if choice not in nls.WIDEN_CHOICES:
             raise ValueError(f"Widen narrower pictures must be one of {', '.join(nls.WIDEN_CHOICES)}")
         await self._set_shaping(self._nls, choice)
+
+    async def set_subtitles(self, mode: str) -> None:
+        """Keeps subtitles in the bars in view by framing, or moves them into the picture."""
+        if mode not in subtitles.MODES:
+            raise ValueError(f"Subtitles in the bars must be one of {', '.join(subtitles.MODES)}")
+        if mode == self._subtitles:
+            return
+        self._subtitles = mode
+        if self._bars:
+            self._bars.move_subtitles = subtitles.needs_shader(mode)
+        await self._load_own_shaders()
 
     async def set_screen_shape(self, shape: str, lens: str) -> None:
         """Changes what the picture lands on, and refits it straight away."""
@@ -1040,17 +1067,22 @@ class Processor:
     async def _set_shaping(self, mode: str, widen: str) -> None:
         if (mode, widen) == (self._nls, self._widen):
             return
-        self._nls, self._widen, self._nls_opts = mode, widen, None
+        self._nls, self._widen = mode, widen
+        await self._load_own_shaders()
+
+    async def _load_own_shaders(self) -> None:
+        """Loads or drops vproc's own shaders for the settings now, and reframes to them."""
+        self._shader_opts = None
         target = self._target_values()
         if self._mpv and self._mpv.client.connected:
             value = target.get("glsl-shaders", "off")
             try:
                 await self._mpv.client.set("glsl-shaders", self._mpv_value("glsl-shaders", value))
             except MpvError as exc:
-                self._error("output", f"could not load the NLS shader: {exc}")
+                self._error("output", f"could not load vproc's shaders: {exc}")
             self._applied = {**self._applied, "glsl-shaders": value}
         await self._reframe_now()
-        await self._apply_nls()
+        await self._apply_shader_opts()
         self._notify()
 
     async def set_alignment(self, **changes: int) -> None:
@@ -1567,6 +1599,8 @@ class Processor:
         if not (self._previewing and not self._previewing.done()):  # a preview holds the whole picture on screen
             await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._limits(),
                                                         nls.reach(self._nls), self._widening()))
+        if subtitles.needs_shader(self._subtitles):
+            await self._apply_shader_opts()  # new text in the bars moves without a change of framing
 
     async def _set_framing(self, framing: Framing | None, ease: bool = True) -> None:
         """Shows the picture framed this way (None: the whole frame), easing to it unless told not to."""
@@ -1589,7 +1623,7 @@ class Processor:
         elif self._framing:
             log.info("showing the whole frame again")
         self._framing = framing
-        await self._apply_nls()
+        await self._apply_shader_opts()
         self._notify()
 
     async def _ease_placement(self, target: Placement) -> None:
@@ -1618,7 +1652,7 @@ class Processor:
             return False
         self._placement = placement
         await self._apply_alignment()  # pan counts in parts of the picture, so it follows its size
-        await self._apply_nls()
+        await self._apply_shader_opts()
         return True
 
     def _stop_reframing(self) -> None:
