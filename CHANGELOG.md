@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
 ### Added
 - **NLS (non-linear stretch)** for enlarged pictures (System settings → Display, or `VPROC_NLS`): vproc's own
   shader leaves the middle of the picture as it is and squeezes in its outer left and right parts, so more of the
@@ -365,7 +367,8 @@ The first public release.
 - A hardware-free simulation (`compose.sim.yml`) for trying it without a capture card.
 - Container images built and published on GitHub.
 
-[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.3.0...v0.4.0
