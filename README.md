@@ -331,7 +331,10 @@ as it did, and only the black gets deeper. The laser goes down gradually once a 
 of Output at a time, and back up at once when the picture brightens (a highlight that arrives first is tone-mapped
 down for a moment, never clipped). How much light each Output gives comes from a curve measured on a VPL-XW5000ES
 with a colorimeter: there Output 0 still gives about two thirds of Output 100's light, so blacks go up to a third
-deeper, no more. It dims from *Light output for HDR*, which must be set, and from the preset's Display peak as the
+deeper, no more. *Dimming strength* sets how far and fast: *Gentle* keeps half again the scene's peak in hand,
+*Normal* a quarter, *Strong* almost none and steps down twice as fast, so a highlight right at the top of a scene
+may be squeezed a little by the tone curve; the Output panel shows the scene's peak beside the light. It dims from
+*Light output for HDR*, which must be set, and from the preset's Display peak as the
 screen's peak at that Output. Turn the projector's own Dynamic Control off: it would dim behind the tone mapping's
 back.
 
@@ -451,6 +454,7 @@ The ones you're most likely to touch:
 | `VPROC_PROJECTOR_HOST` | – | A Sony projector's address for its light output over ADCP (`192.168.1.30`, or `host:port` if ADCP's port was changed) |
 | `VPROC_PROJECTOR_PASSWORD` | – | The projector's web administrator password, if its ADCP asks for one (`.env` only) |
 | `VPROC_LIGHT_DIMMING` | `false` | Dim the laser for dark HDR scenes, the tone mapping told how much (needs `VPROC_LIGHT_HDR`) |
+| `VPROC_DIMMING_STRENGTH` | `normal` | How far and fast it dims: `gentle`, `normal` or `strong` |
 | `VPROC_LIGHT_SDR` / `VPROC_LIGHT_HDR` | – | The laser Output (0–100) set for SDR and for HDR signals; empty leaves the projector's own |
 | `VPROC_NLS` | `off` | NLS for enlarged pictures: `off`, `gentle` or `full`; the sides are squeezed in so more of the width fits |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |

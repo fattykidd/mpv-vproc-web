@@ -1359,7 +1359,7 @@ def test_a_dark_hdr_scene_dims_the_laser_and_the_tone_mappings_peak_with_it(tmp_
             # The simulated picture is black: the laser eases down to Output 0, a step at a time.
             await h.until(lambda: fake.light == 0, what="the laser dimmed for the dark scene")
             steps = [c for c in fake.commands if c.startswith("light_output_val ") and "?" not in c]
-            assert len(steps) >= 100 // dimming.DOWN_STEP  # never more than a step at a time
+            assert len(steps) >= 100 // dimming.STRENGTHS["normal"][1]  # never more than a step at a time
             await h.until(lambda: peaks() and float(peaks()[-1]) == pytest.approx(67.7), what="the peak told")
             status = h.processor.status()["projector"]["dimming"]
             assert status["active"] and status["output"] == 0 and status["share"] == pytest.approx(0.677)

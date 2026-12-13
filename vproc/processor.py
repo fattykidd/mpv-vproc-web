@@ -175,7 +175,7 @@ class Processor:
         self.projector = Projector(config.projector_host, config.projector_password, config.light_sdr,
                                    config.light_hdr)
         self._dim_enabled = config.light_dimming  # dim the laser for dark HDR scenes (see dimming.py)
-        self.dimming = Dimming()
+        self.dimming = Dimming(strength=config.dimming_strength)
         self._dim_output: int | None = None  # the Output dimming has set, while it runs
         self._dim_share = 1.0  # the display's peak now, as a share of its peak at full Output
         self._dimming_task: asyncio.Task | None = None
@@ -964,13 +964,15 @@ class Processor:
         return bool(colorimetry and (colorimetry.transfer in ("pq", "hlg") or colorimetry.lldv))
 
     async def set_projector(self, host: str, password: str, sdr: int | None, hdr: int | None,
-                            dimming: bool | None = None) -> None:
+                            dimming: bool | None = None, strength: str | None = None) -> None:
         """Changes the projector's address, the light outputs or dimming, and sets the light for what's
         playing now."""
         await self._stop_dimming()
         self.projector.configure(host, password, sdr, hdr)
         if dimming is not None:
             self._dim_enabled = dimming
+        if strength is not None:
+            self.dimming.set_strength(strength)
         await self.projector.signal(self._hdr_signal())
         self._start_dimming()
         self._notify()
@@ -1016,7 +1018,7 @@ class Processor:
             full, current = self.projector.hdr, self._dim_output
             if full is None or current is None or not self._dimmable():
                 continue
-            target = Dimming.next_output(current, self.dimming.wanted(full, self._full_peak()))
+            target = self.dimming.next_output(current, self.dimming.wanted(full, self._full_peak()))
             if target == current:
                 continue
             if not await self.projector.set_output(target):
@@ -1031,6 +1033,7 @@ class Processor:
         if status is not None:
             peak = self.dimming.scene_peak()
             status["dimming"] = {"enabled": self._dim_enabled, "active": self._dim_output is not None,
+                                 "full_peak": round(self._full_peak(), 1),
                                  "output": self._dim_output, "share": round(self._dim_share, 3),
                                  "scene_peak": round(peak, 1) if peak is not None else None}
         return status

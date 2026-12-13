@@ -423,8 +423,12 @@ function projectorText(p) {
   if (!p.power) return "Connecting…";
   if (p.power !== "on") return `Projector ${p.power}`;
   const level = (v) => (v == null ? "its own" : v);
-  const dim = p.dimming?.active && p.dimming.output !== p.hdr
-    ? ` · dimmed for a dark scene, ${Math.round((1 - p.dimming.share) * 100)} % less light` : "";
+  const d = p.dimming;
+  let dim = "";
+  if (d?.active) {
+    const scene = d.scene_peak != null ? ` · scene peak ${Math.round(d.scene_peak)} of ${Math.round(d.full_peak)} nits` : "";
+    dim = (d.output !== p.hdr ? ` · dimmed, ${Math.round((1 - d.share) * 100)} % less light` : " · not dimmed") + scene;
+  }
   return `Light output ${p.light ?? "—"} (SDR: ${level(p.sdr)} · HDR: ${level(p.hdr)})${dim}`;
 }
 

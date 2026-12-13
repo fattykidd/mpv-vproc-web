@@ -159,6 +159,7 @@ class Config:
     light_sdr: int | None = None
     light_hdr: int | None = None
     light_dimming: bool = False  # dim the laser for dark HDR scenes, the tone mapping told how much (dimming.py)
+    dimming_strength: str = "normal"  # gentle, normal or strong: how far and fast it dims
     # Announce vproc on the local network (mDNS, _vproc._tcp) so remotes and apps find it by name.
     announce: bool = False
     osd_volume: bool = True
@@ -238,6 +239,8 @@ class Config:
             kw["widen"] = v.strip().lower()
         if (v := get("LIGHT_DIMMING")) is not None:
             kw["light_dimming"] = _bool(v, "VPROC_LIGHT_DIMMING")
+        if (v := get("DIMMING_STRENGTH")) is not None:
+            kw["dimming_strength"] = v.strip().lower()
         for key, attr in {"LIGHT_SDR": "light_sdr", "LIGHT_HDR": "light_hdr"}.items():
             if (v := get(key)) is not None:
                 kw[attr] = _int(v, f"VPROC_{key}") if v.strip() else None
@@ -311,6 +314,8 @@ class Config:
             raise ConfigError(f"VPROC_OSD_CORNER must be top-left or top-right, not {self.osd_corner!r}")
         if self.widen not in ("off", "partly", "fully"):
             raise ConfigError(f"VPROC_WIDEN must be off, partly or fully, not {self.widen!r}")
+        if self.dimming_strength not in ("gentle", "normal", "strong"):
+            raise ConfigError(f"VPROC_DIMMING_STRENGTH must be gentle, normal or strong, not {self.dimming_strength!r}")
         for name, level in (("LIGHT_SDR", self.light_sdr), ("LIGHT_HDR", self.light_hdr)):
             if level is not None and not 0 <= level <= 100:
                 raise ConfigError(f"VPROC_{name} must be from 0 to 100, or empty to leave the projector's own")

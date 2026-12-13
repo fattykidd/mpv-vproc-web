@@ -185,6 +185,12 @@ FIELDS: tuple[Field, ...] = (
           "deeper black. It works from Light output for HDR, which must be set, and from the Output curve "
           "measured on a VPL-XW5000ES: there Output 0 still gives about two thirds of the light, so blacks go "
           "up to a third deeper. Turn the projector's own Dynamic Control off.", kind="toggle", live=True),
+    Field("DIMMING_STRENGTH", "dimming_strength", "Dimming strength", "Projector",
+          "How far and how fast Dim for dark scenes dims. Gentle keeps half again the scene's peak in hand, so "
+          "it dims least often; Normal a quarter; Strong almost none, and steps down twice as fast, so a "
+          "highlight right at the top of a scene may be squeezed a little by the tone curve. The Output panel "
+          "shows the scene's peak, to see why it is or isn't dimming.", kind="choice",
+          choices=("gentle", "normal", "strong"), live=True),
     Field("ANNOUNCE", "announce", "Announce on the network", "Network",
           "Publish vproc on the local network (mDNS, as _vproc._tcp) so remotes and apps can find it by name, "
           "without being given its address. Off: nothing is announced.", kind="toggle", live=True),
