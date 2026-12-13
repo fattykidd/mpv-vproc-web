@@ -15,6 +15,8 @@
  *   stdout  events   hello, devices, device, signal, segment, colorimetry,
  *                    reader_gone, stats, rows (with each frame's peak), log, error, exit
  *   stdin   commands {"cmd":"new_segment"} {"cmd":"stats"} {"cmd":"quit"}
+ *                    {"cmd":"subtitles","bottom":[from,to,up],"top":[from,to,down]}
+ *                    (rows of the bars to move into the picture; see subs.hpp)
  *
  * dlcap exits when stdin closes, so it never outlives its supervisor.
  */
@@ -23,6 +25,7 @@
 #include "DeckLinkAPIVersion.h"
 #include "frame_queue.hpp"
 #include "rows.hpp"
+#include "subs.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -562,6 +565,12 @@ public:
     }
 
     // Ends the current segment; the next valid frame opens a fresh FIFO.
+    // Rows of the bars to move into the picture from the next frame on (see subs.hpp). Empty: none.
+    void set_subtitle_moves(std::vector<subs::Move> moves) {
+        std::lock_guard<std::mutex> lock(moves_mutex_);
+        moves_ = std::move(moves);
+    }
+
     void request_new_segment() {
         std::lock_guard<std::mutex> lock(state_mutex_);
         begin_new_segment_locked();
@@ -779,25 +788,40 @@ private:
         FrameBytes bytes(f);
         if (!bytes.data()) return WriteResult::Skipped;
 
-        int64_t offset = 0;
-        while (offset < total) {
-            const ssize_t n = ::write(fd, bytes.data() + offset, static_cast<size_t>(total - offset));
-            if (n > 0) {
-                offset += n;
-                continue;
-            }
-            if (n < 0 && errno == EINTR) continue;
-            if (n < 0 && errno == EAGAIN) {
-                if (g_quit || stopping_ || active_generation_.load() != frame.generation())
-                    return WriteResult::Aborted;
-                pollfd p{fd, POLLOUT, 0};
-                ::poll(&p, 1, 50);
-                if (p.revents & POLLERR) return WriteResult::ReaderGone;
-                continue;
-            }
-            return WriteResult::ReaderGone;  // EPIPE or another hard error
+        std::vector<subs::Move> moves;
+        {
+            std::lock_guard<std::mutex> lock(moves_mutex_);
+            moves = moves_;
         }
-        report_rows(f, bytes.data(), frame.generation(), frame.shot());
+        rows::Layout layout;
+        if (moves.empty() || !layout_of(f, layout)) {
+            spans_.assign(1, subs::Span{bytes.data(), total});
+        } else {
+            subs::apply(bytes.data(), static_cast<int>(f->GetWidth()), static_cast<int>(f->GetHeight()),
+                        f->GetRowBytes(), layout, moves, moved_rows_, spans_);
+        }
+
+        for (const subs::Span& span : spans_) {
+            int64_t offset = 0;
+            while (offset < span.bytes) {
+                const ssize_t n = ::write(fd, span.data + offset, static_cast<size_t>(span.bytes - offset));
+                if (n > 0) {
+                    offset += n;
+                    continue;
+                }
+                if (n < 0 && errno == EINTR) continue;
+                if (n < 0 && errno == EAGAIN) {
+                    if (g_quit || stopping_ || active_generation_.load() != frame.generation())
+                        return WriteResult::Aborted;
+                    pollfd p{fd, POLLOUT, 0};
+                    ::poll(&p, 1, 50);
+                    if (p.revents & POLLERR) return WriteResult::ReaderGone;
+                    continue;
+                }
+                return WriteResult::ReaderGone;  // EPIPE or another hard error
+            }
+        }
+        report_rows(f, bytes.data(), frame.generation(), frame.shot());  // the card's frame, as it came
         return WriteResult::Ok;
     }
 
@@ -949,6 +973,10 @@ private:
     bool started_ = false;
     std::chrono::steady_clock::time_point next_rows_{};  // the writer thread's alone
     std::string peaks_;  // frames' peaks since the last report, as JSON objects (the writer thread's alone)
+    std::vector<uint8_t> moved_rows_;  // the rows subtitles were moved in (the writer thread's alone)
+    std::vector<subs::Span> spans_;    // the frame being written, in runs (the writer thread's alone)
+    std::mutex moves_mutex_;
+    std::vector<subs::Move> moves_;  // subtitles to move, as vproc last asked
 
     // Touched only from the SDK's format-change callback (and start()).
     BMDDisplayMode enabled_mode_ = bmdModeUnknown;
@@ -1051,8 +1079,39 @@ const Device* select_device(const std::vector<Device>& devices, const std::strin
 // Command channel
 // ---------------------------------------------------------------------------
 
-// Extracts the "cmd" value from a one-line JSON object. The supervisor only
-// ever sends {"cmd":"<word>"}, so a full parser isn't warranted.
+// The whole numbers in the array after "key" in a one-line JSON object: "bottom":[1880,2070,180].
+std::vector<int> numbers_of(const std::string& line, const std::string& key) {
+    std::vector<int> out;
+    const size_t at = line.find("\"" + key + "\"");
+    if (at == std::string::npos) return out;
+    const size_t open = line.find('[', at), close = line.find(']', at);
+    if (open == std::string::npos || close == std::string::npos || close < open) return out;
+    const std::string inside = line.substr(open + 1, close - open - 1);
+    size_t start = 0;
+    while (start < inside.size()) {
+        size_t end = inside.find(',', start);
+        if (end == std::string::npos) end = inside.size();
+        try {
+            out.push_back(std::stoi(inside.substr(start, end - start)));
+        } catch (const std::exception&) {
+            return {};
+        }
+        start = end + 1;
+    }
+    return out;
+}
+
+// The moves in a "subtitles" command: the bottom band moved up, the top band moved down.
+std::vector<subs::Move> moves_of(const std::string& line) {
+    std::vector<subs::Move> moves;
+    const std::vector<int> bottom = numbers_of(line, "bottom"), top = numbers_of(line, "top");
+    if (bottom.size() == 3 && bottom[2] > 0) moves.push_back({bottom[0], bottom[1], bottom[2]});
+    if (top.size() == 3 && top[2] > 0) moves.push_back({top[0], top[1], -top[2]});
+    return moves;
+}
+
+// Extracts the "cmd" value from a one-line JSON object. The supervisor only ever
+// sends {"cmd":"<word>"}, with a few arrays of numbers, so a full parser isn't warranted.
 std::string command_of(const std::string& line) {
     const size_t key = line.find("\"cmd\"");
     if (key == std::string::npos) return {};
@@ -1079,9 +1138,11 @@ void run_command_loop(Capture& capture) {
 
             size_t newline;
             while ((newline = pending.find('\n')) != std::string::npos) {
-                const std::string cmd = command_of(pending.substr(0, newline));
+                const std::string line = pending.substr(0, newline);
+                const std::string cmd = command_of(line);
                 pending.erase(0, newline + 1);
                 if (cmd == "new_segment") capture.request_new_segment();
+                else if (cmd == "subtitles") capture.set_subtitle_moves(moves_of(line));
                 else if (cmd == "stats") capture.emit_stats();
                 else if (cmd == "quit") g_quit = true;
                 else if (!cmd.empty()) log_event("warning", "unknown command: " + cmd);

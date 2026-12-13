@@ -142,8 +142,8 @@ every line, and a new signal starts afresh. Subtitles aren't mistaken for pictur
 make the black-bar detector think the picture got taller. The *Picture* row says when it's keeping subtitles.
 
 *Subtitles in the bars* (System settings → Display) can move them instead. On *Move*, the picture keeps its full
-size, and vproc's own shader copies the subtitles out of the bottom bar onto the bottom of the picture that's on
-screen, a little inside it (a film's signs in the top bar onto its top). Each letter brings its dark outline, so
+size, and the capture program copies the subtitles out of the bottom bar onto the bottom of the picture that's on
+screen, a little inside it (a film's signs in the top bar onto its top), before the frame reaches mpv. Each letter brings its dark outline, so
 it reads on a bright picture, and the bar's black is left behind. Text moves only when it would be off the screen,
 so a picture at its own size shows its subtitles where the player put them. It suits a scope screen best, where
 the bars are off the screen altogether.

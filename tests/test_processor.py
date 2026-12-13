@@ -1211,27 +1211,34 @@ def test_a_scope_screen_gets_16_9_pictures_fitted_into_it(tmp_path, monkeypatch)
 
 def test_subtitles_can_be_moved_into_the_picture(tmp_path, monkeypatch):
     from vproc import bars
+    from vproc.capture import CaptureProcess
 
     monkeypatch.setattr(bars, "WINDOW", 0.6)
-    monkeypatch.setenv("FAKE_MPV_BARS", "0,278,3840,1604")  # a scope film
-    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, subtitles="move")
-    shaders = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shaders")]  # noqa: E731
-    opts = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shader-opts")]  # noqa: E731
+    monkeypatch.setenv("MOCK_PICTURE", "letterbox")  # picture 13 % to 87 % of the height, text at 90 % to 93 %
+    monkeypatch.setenv("FAKE_MPV_BARS", "0,282,3840,1596")
+    sent = []
+    send = CaptureProcess.send
+
+    async def recording(self, cmd, **fields):
+        sent.append((cmd, fields))
+        await send(self, cmd, **fields)
+
+    monkeypatch.setattr(CaptureProcess, "send", recording)
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, subtitles="move", enlarge_letterbox=True,
+                letterbox_cut=25, letterbox_stretch=8)
+    moves = lambda: [f for cmd, f in sent if cmd == "subtitles"]  # noqa: E731
 
     async def scenario():
         await h.processor.start()
         try:
-            assert "subs.glsl" in str(h.processor._mpv_value("glsl-shaders", "off"))  # loaded with mpv
-            await h.until(lambda: h.processor._bars is not None, what="the picture being watched")
-            assert h.processor._bars.move_subtitles
-            assert h.processor.status()["size"]["subtitles"] == "move"
-            await h.processor.set_nls("full")  # both of vproc's shaders, the mover first
-            loaded = str(shaders()[-1])
-            assert loaded.index("subs.glsl") < loaded.index("nls.glsl")
-            await h.until(lambda: opts() and "sub_bd=" in opts()[-1] and "nls_k=" in opts()[-1],
-                          what="both shaders' values")
+            await h.until(lambda: moves() and moves()[-1]["bottom"][2] > 0, what="the subtitles moved up")
+            start, end, _ = moves()[-1]["bottom"]
+            assert 1870 <= start <= 1944 and end >= 2009  # from below the picture to past the text (1944-2009)
+            assert h.processor._bars.move_subtitles and h.processor.status()["size"]["subtitles"] == "move"
+            await h.until(lambda: scale(h)[1] > 1.3, what="Fill, not shrunk to keep the text")
             await h.processor.set_subtitles("keep")
-            assert "subs.glsl" not in str(shaders()[-1]) and not h.processor._bars.move_subtitles
+            assert moves()[-1] == {"bottom": [0, 0, 0], "top": [0, 0, 0]}  # dlcap stops moving them
+            assert not h.processor._bars.move_subtitles
             with pytest.raises(ValueError):
                 await h.processor.set_subtitles("hide")
         finally:

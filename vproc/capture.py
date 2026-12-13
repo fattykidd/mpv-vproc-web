@@ -60,11 +60,12 @@ class CaptureProcess:
         await asyncio.gather(*self._tasks, return_exceptions=True)
         return code
 
-    async def send(self, cmd: str) -> None:
+    async def send(self, cmd: str, **fields: Any) -> None:
+        """Sends dlcap a command, with any fields it takes ({"cmd": "subtitles", "bottom": [...]})."""
         if not self.running or not self.proc.stdin:
             return
         try:
-            self.proc.stdin.write(json.dumps({"cmd": cmd}).encode() + b"\n")
+            self.proc.stdin.write(json.dumps({"cmd": cmd, **fields}).encode() + b"\n")
             await self.proc.stdin.drain()
         except (BrokenPipeError, ConnectionResetError):
             log.warning("dlcap is gone; dropped command %s", cmd)

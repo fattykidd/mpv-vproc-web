@@ -1,0 +1,156 @@
+/*
+ * Subtitles moved out of the black bars and into the picture, on their way to mpv.
+ *
+ * When vproc enlarges a picture, or shows it on a scope screen, subtitles a player put in the
+ * black bars end up off the screen. vproc tells dlcap which rows of each bar hold text and how
+ * far to move them (a Move); dlcap then hands mpv each frame with those rows copied onto the
+ * picture and black where they were. mpv only ever reads the part of a frame that's on screen,
+ * so this can't be done after it.
+ *
+ * Text is copied where it's lit and a few pixels around that, so each letter brings its dark
+ * outline and stays readable on a bright picture; the bar's black is left out. The frame from
+ * the card is never written to: the rows that change are built in a buffer of their own, and
+ * the frame goes out as spans of the card's rows and the changed ones.
+ */
+
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
+#include "rows.hpp"
+
+namespace subs {
+
+// Rows [from, to) of the frame moved by `shift` rows: up when above 0, down when below.
+struct Move {
+    int from = 0;
+    int to = 0;
+    int shift = 0;
+    bool active() const { return shift != 0 && to > from; }
+};
+
+// A run of the frame as it goes out: `bytes` from `data`.
+struct Span {
+    const uint8_t* data;
+    int64_t bytes;
+};
+
+// The pixels a layout packs together, read and copied whole (a unit): v210 packs 6 pixels in 16
+// bytes, 8-bit YCbCr 2 in 4, and the RGB layouts 1 in 4.
+inline int unit_pixels(rows::Layout layout) {
+    switch (layout) {
+    case rows::Layout::V210: return 6;
+    case rows::Layout::UYVY8: return 2;
+    default: return 1;
+    }
+}
+inline int unit_size(rows::Layout layout) { return layout == rows::Layout::V210 ? 16 : 4; }
+
+// Whether any pixel in a unit is lit (see rows::LIT).
+inline bool unit_lit(const uint8_t* unit, rows::Layout layout) {
+    switch (layout) {
+    case rows::Layout::V210: {
+        uint32_t w[4];
+        std::memcpy(w, unit, 16);
+        const int y[6] = {int((w[0] >> 10) & 0x3FF), int(w[1] & 0x3FF), int((w[1] >> 20) & 0x3FF),
+                          int((w[2] >> 10) & 0x3FF), int(w[3] & 0x3FF), int((w[3] >> 20) & 0x3FF)};
+        return *std::max_element(y, y + 6) > rows::LIT;
+    }
+    case rows::Layout::UYVY8:
+        return std::max(unit[1], unit[3]) * 1023 / 255 > rows::LIT;
+    default:
+        return rows::level_at(unit, layout, 0) > rows::LIT;
+    }
+}
+
+// One unit (unit_size bytes) of black in the layout's own encoding: limited-range black for YCbCr and 10-bit RGB
+// (DeckLink's r210 uses video levels), 0 for 8-bit BGRA.
+inline std::vector<uint8_t> black_unit(rows::Layout layout) {
+    switch (layout) {
+    case rows::Layout::V210: {
+        const uint32_t a = 512u | (64u << 10) | (512u << 20), b = 64u | (512u << 10) | (64u << 20);
+        const uint32_t w[4] = {a, b, a, b};
+        std::vector<uint8_t> out(16);
+        std::memcpy(out.data(), w, 16);
+        return out;
+    }
+    case rows::Layout::UYVY8: return {0x80, 0x10, 0x80, 0x10};
+    case rows::Layout::R210: {
+        const uint32_t w = (64u << 20) | (64u << 10) | 64u;  // big-endian
+        return {uint8_t(w >> 24), uint8_t(w >> 16), uint8_t(w >> 8), uint8_t(w)};
+    }
+    case rows::Layout::BGRA8: return {0, 0, 0, 0xFF};
+    }
+    return std::vector<uint8_t>(4, 0);
+}
+
+// How far around a lit pixel to copy with it, in rows and units: about 4 pixels at 2160 lines.
+inline int reach_rows(int height) { return std::max(1, height / 540); }
+inline int reach_units(int height, rows::Layout layout) {
+    return std::max(1, (reach_rows(height) + unit_pixels(layout) - 1) / unit_pixels(layout));
+}
+
+// Builds a frame with the moves made. `spans` comes out as the frame in order, from the card's
+// rows and from `scratch` (which must outlive them). A move that doesn't fit the frame is skipped.
+inline void apply(const uint8_t* data, int width, int height, int64_t row_bytes, rows::Layout layout,
+                  const std::vector<Move>& moves, std::vector<uint8_t>& scratch, std::vector<Span>& spans) {
+    spans.clear();
+    const int64_t total = row_bytes * height;
+    std::vector<Move> valid;
+    for (const Move& m : moves)
+        if (m.active() && m.from >= 0 && m.to <= height && m.from - m.shift >= 0 && m.to - m.shift <= height)
+            valid.push_back(m);
+    if (!data || width <= 0 || height <= 0 || valid.empty()) {
+        spans.push_back({data, total});
+        return;
+    }
+
+    // The rows that change: each band where it was, and where it goes.
+    int lo = height, hi = 0;
+    for (const Move& m : valid) {
+        lo = std::min({lo, m.from, m.from - m.shift});
+        hi = std::max({hi, m.to, m.to - m.shift});
+    }
+    scratch.assign(data + row_bytes * lo, data + row_bytes * hi);
+    auto row = [&](int y) { return scratch.data() + row_bytes * (y - lo); };
+
+    const int size = unit_size(layout);
+    const int units = std::min<int64_t>(row_bytes / size, (width + unit_pixels(layout) - 1) / unit_pixels(layout));
+    const std::vector<uint8_t> black = black_unit(layout);
+    const int ry = reach_rows(height), rx = reach_units(height, layout);
+
+    for (const Move& m : valid)  // where the bands were: bar again
+        for (int y = m.from; y < m.to; ++y)
+            for (int u = 0; u < units; ++u) std::memcpy(row(y) + u * size, black.data(), size);
+    for (const Move& m : valid) {
+        const int rows_n = m.to - m.from;
+        // What's lit in the band, then widened by the reach so letters keep their outline.
+        std::vector<uint8_t> lit(static_cast<size_t>(rows_n) * units, 0), near(lit.size(), 0);
+        for (int y = 0; y < rows_n; ++y) {
+            const uint8_t* src = data + row_bytes * (m.from + y);
+            for (int u = 0; u < units; ++u) lit[size_t(y) * units + u] = unit_lit(src + u * size, layout);
+        }
+        for (int y = 0; y < rows_n; ++y)
+            for (int u = 0; u < units; ++u) {
+                if (!lit[size_t(y) * units + u]) continue;
+                for (int dy = std::max(0, y - ry); dy <= std::min(rows_n - 1, y + ry); ++dy)
+                    for (int du = std::max(0, u - rx); du <= std::min(units - 1, u + rx); ++du)
+                        near[size_t(dy) * units + du] = 1;
+            }
+        for (int y = 0; y < rows_n; ++y) {
+            const uint8_t* src = data + row_bytes * (m.from + y);
+            uint8_t* dst = row(m.from + y - m.shift);
+            for (int u = 0; u < units; ++u)
+                if (near[size_t(y) * units + u]) std::memcpy(dst + u * size, src + u * size, size);
+        }
+    }
+
+    if (lo > 0) spans.push_back({data, row_bytes * lo});
+    spans.push_back({scratch.data(), static_cast<int64_t>(scratch.size())});
+    if (hi < height) spans.push_back({data + row_bytes * hi, row_bytes * (height - hi)});
+}
+
+}  // namespace subs

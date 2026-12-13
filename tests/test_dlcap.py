@@ -330,3 +330,65 @@ def test_rejects_unknown_dynamic_range(tmp_path):
                          timeout=10)
     assert out.returncode == 64
     assert "--hdmi-dynamic-range" in out.stderr
+
+
+def luma_rows(frame: bytes, row_bytes: int, rows: range) -> list[list[int]]:
+    """The first luma sample of each v210 group, for each row asked for."""
+    out = []
+    for y in rows:
+        row = frame[row_bytes * y:row_bytes * (y + 1)]
+        out.append([(struct.unpack_from("<I", row, g * 16)[0] >> 10) & 0x3FF for g in range(1920 // 6)])
+    return out
+
+
+def test_moves_subtitles_from_the_bar_into_the_picture(run):
+    d = run("1080p60:yuv10:sdr:100000", interval_ms=17, extra_env={"MOCK_PICTURE": "letterbox"})
+    seg = d.wait_for("segment")
+    frame_bytes, row_bytes = seg["frame_bytes"], seg["frame_bytes"] // 1080
+    frames: queue.Queue[bytes] = queue.Queue()
+
+    def read():
+        with open(seg["path"], "rb", buffering=0) as fifo:
+            buf = bytearray()
+            while True:
+                chunk = fifo.read(frame_bytes - len(buf))
+                if not chunk:
+                    return
+                buf += chunk
+                if len(buf) == frame_bytes:
+                    frames.put(bytes(buf))
+                    buf = bytearray()
+
+    threading.Thread(target=read, daemon=True).start()
+    before = frames.get(timeout=10)
+    # The mock's text is in rows 972-1004 (90 % to 93 %), 30 % to 70 % across; the picture ends at 939.
+    d.proc.stdin.write(json.dumps({"cmd": "subtitles", "bottom": [940, 1015, 100]}) + "\n")
+    d.proc.stdin.flush()
+    deadline = time.monotonic() + 10
+    after = before
+    while after[row_bytes * 940:row_bytes * 1015] == before[row_bytes * 940:row_bytes * 1015]:
+        assert time.monotonic() < deadline, "the subtitles never moved"
+        after = frames.get(timeout=10)
+
+    assert after[row_bytes:row_bytes * 840] == before[row_bytes:row_bytes * 840]  # the rest as it came (row 0
+    # holds the mock's frame number)
+    assert after[row_bytes * 1015:] == before[row_bytes * 1015:]
+    old = luma_rows(after, row_bytes, range(940, 1015))
+    assert all(v == 64 for row in old for v in row)  # where the text was: black
+    text_before = luma_rows(before, row_bytes, range(972, 1005))
+    text_after = luma_rows(after, row_bytes, range(872, 905))
+    lit = [(y, g) for y, row in enumerate(text_before) for g, v in enumerate(row) if v > 102]
+    assert lit and all(text_after[y][g] == text_before[y][g] for y, g in lit)  # the text, 100 rows up
+    picture = luma_rows(before, row_bytes, range(870, 871))[0]
+    moved = luma_rows(after, row_bytes, range(870, 871))[0]  # two rows above the text: its dark outline
+    first = min(g for _, g in lit)
+    assert moved[first] == 64 and moved[first] != picture[first]
+    assert moved[:first - 1] == picture[:first - 1]  # and the picture beyond the outline untouched
+
+    d.send("stats")
+    d.proc.stdin.write(json.dumps({"cmd": "subtitles", "bottom": [0, 0, 0]}) + "\n")  # stop moving
+    d.proc.stdin.flush()
+    deadline = time.monotonic() + 10
+    while after[row_bytes * 840:row_bytes * 1015] != before[row_bytes * 840:row_bytes * 1015]:
+        assert time.monotonic() < deadline, "the subtitles never went back"
+        after = frames.get(timeout=10)

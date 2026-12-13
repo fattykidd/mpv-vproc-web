@@ -28,7 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   picture and everything else is made narrower, so the lens shows all of it at its true shape. Picture sizes, NLS
   and widening all work to the screen. Changes apply live.
 - **Subtitles in the bars** (System settings → Display, or `VPROC_SUBTITLES`): on Move, an enlarged picture keeps
-  its full size and vproc's own shader moves subtitles from the bottom bar onto the bottom of the picture on
+  its full size and dlcap moves subtitles from the bottom bar onto the bottom of the picture on
   screen (a film's signs in the top bar onto its top), each letter with its dark outline. Text moves only when
   it would otherwise be off the screen. Keep, the default, works as before.
 - **Where the cards go** (System settings → On-screen info, or `VPROC_OSD_CORNER`): On-screen info's video and

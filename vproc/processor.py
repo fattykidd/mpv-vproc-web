@@ -179,6 +179,8 @@ class Processor:
         self._screen_choice = (config.screen_shape, config.anamorphic_lens)
         self._screen: Screen = screen_for(*self._screen_choice)  # what the picture lands on
         self._subtitles = config.subtitles  # subtitles in the bars: kept in view, or moved (see subtitles.py)
+        self._moves_sent: dict[str, list[int]] | None = None  # the subtitle moves dlcap has now
+        self._unmoving: asyncio.Task | None = None  # telling dlcap to stop moving them
         self._shader_opts: str | None = None  # vproc's shaders' values mpv has now
         self.announcer = Announcer(config.port, __version__, bool(config.api_token))
         self._aligned: dict[str, float] | None = None  # the pan and zoom mpv has now
@@ -885,7 +887,7 @@ class Processor:
             self._forget_picture()
             if not seg.is_rgb:
                 self._bars = BarDetector(seg.width, seg.height, screen=self._screen)
-                self._bars.move_subtitles = subtitles.needs_shader(self._subtitles)
+                self._bars.move_subtitles = subtitles.moving(self._subtitles)
             if seg.fps_num:
                 self._cuts = CutCount(seg.fps_num / seg.fps_den)
             if self._colorimetry and self._colorimetry.transfer == "pq" and seg.fps_num:
@@ -998,24 +1000,15 @@ class Processor:
         self._aligned = values
 
     def _own_shaders(self) -> list[str]:
-        """vproc's own shaders to load after the preset's: the subtitle mover first, so it moves the
-        text before NLS reshapes the picture."""
-        own = [str(subtitles.SHADER)] if subtitles.needs_shader(self._subtitles) else []
-        return own + ([str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else [])
+        """vproc's own shaders to load after the preset's."""
+        return [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else []
 
     async def _apply_shader_opts(self) -> None:
         """Puts vproc's shaders' values into mpv, for the picture's framing now."""
         if not self._own_shaders() or not (self._mpv and self._mpv.client.connected):
             return
-        seg, bars = self._segment, self._bars
-        values: dict[str, float] = {}
-        if subtitles.needs_shader(self._subtitles):
-            text = bars.subtitles() if bars else (None, None)
-            values |= subtitles.params(self._framing, self._picture, text, bars.width if bars else 0,
-                                       bars.height if bars else 0, self._screen)
-        if nls.needs_shader(self._nls, self._widen):
-            values |= nls.params(self._nls, self._framing, seg.width if seg else 0)
-        opts = nls.shader_opts(values)
+        seg = self._segment
+        opts = nls.shader_opts(nls.params(self._nls, self._framing, seg.width if seg else 0))
         if opts == self._shader_opts:
             return
         try:
@@ -1048,8 +1041,26 @@ class Processor:
             return
         self._subtitles = mode
         if self._bars:
-            self._bars.move_subtitles = subtitles.needs_shader(mode)
-        await self._load_own_shaders()
+            self._bars.move_subtitles = subtitles.moving(mode)
+        await self._reframe_now()
+        await self._move_subtitles()
+        self._notify()
+
+    async def _move_subtitles(self) -> None:
+        """Tells dlcap which rows of the bars to move into the picture, for the framing now (see
+        subtitles.py), when that's changed."""
+        bars = self._bars
+        if subtitles.moving(self._subtitles) and bars:
+            moves = subtitles.moves(self._framing, self._picture, bars.subtitles(), bars.width, bars.height,
+                                    self._screen, bars.picture_rows())
+        else:
+            moves = subtitles.NONE
+        if moves == self._moves_sent or not (self._capture and self._capture.running):
+            return
+        await self._capture.send("subtitles", **moves)
+        if moves != subtitles.NONE or self._moves_sent not in (None, subtitles.NONE):
+            log.info("subtitles moved into the picture: %s", moves)
+        self._moves_sent = moves
 
     async def set_screen_shape(self, shape: str, lens: str) -> None:
         """Changes what the picture lands on, and refits it straight away."""
@@ -1150,6 +1161,7 @@ class Processor:
         backoff = Backoff()
         while not self._stopping:
             self._capture_wake.clear()
+            self._moves_sent = None  # a new dlcap moves nothing until told
             self._capture = CaptureProcess(
                 self.config.dlcap_bin,
                 self.inputs.device,
@@ -1599,8 +1611,7 @@ class Processor:
         if not (self._previewing and not self._previewing.done()):  # a preview holds the whole picture on screen
             await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._limits(),
                                                         nls.reach(self._nls), self._widening()))
-        if subtitles.needs_shader(self._subtitles):
-            await self._apply_shader_opts()  # new text in the bars moves without a change of framing
+        await self._move_subtitles()
 
     async def _set_framing(self, framing: Framing | None, ease: bool = True) -> None:
         """Shows the picture framed this way (None: the whole frame), easing to it unless told not to."""
@@ -1666,6 +1677,8 @@ class Processor:
         self._highlights = None
         self.recorder.stop("the signal changed")
         self._cuts = None
+        if self._moves_sent not in (None, subtitles.NONE):  # the new signal's text is found afresh
+            self._unmoving = asyncio.create_task(self._move_subtitles(), name="subtitles back")
 
     def _picture_status(self) -> dict[str, Any] | None:
         """Where the picture is in the frame, once known: its shape, and whether it's cropped to fill."""
