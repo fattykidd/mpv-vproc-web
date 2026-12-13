@@ -17,9 +17,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   enough: on Fill, a 2.39:1 film fills a 16:9 screen with no stretch at all. Gentle squeezes the outer 40 % of
   each side to at most 80 %; Full the outer half to at most 70 %. Rows are never touched, so the bars and
   subtitles in them stay as they are. Changes apply live.
-- **Widen 4:3 pictures** (System settings → Display, or `VPROC_WIDEN_43`): the NLS shader stretches a 4:3 picture
-  out sideways, a little and evenly in the middle and more towards the edges. Partly fills 90 % of the width with
-  the middle 8 % wider; Fully fills it all with the middle 15 % wider. Changes apply live.
+- **Widen narrower pictures** (System settings → Display, or `VPROC_WIDEN`): the NLS shader stretches a picture
+  about a third narrower than the screen (4:3 on a 16:9 screen; 16:9 or 1.85:1 on a scope screen) out sideways, a
+  little and evenly in the middle and more towards the edges. Partly fills 90 % of the width with the middle 8 %
+  wider; Fully fills it all with the middle 15 % wider. Changes apply live.
+- **Scope screens and anamorphic lenses** (System settings → Display, or `VPROC_SCREEN_SHAPE` and
+  `VPROC_ANAMORPHIC_LENS`): on a scope screen with no lens, vproc fits 16:9 and other narrower pictures into the
+  screen's height, keeps subtitles from a scope film's bottom bar on the screen, and keeps On-screen info and the
+  Picture menu there too. With a 1.25× or 1.33× lens left in place, scope films are stretched taller to fill the
+  picture and everything else is made narrower, so the lens shows all of it at its true shape. Picture sizes, NLS
+  and widening all work to the screen. Changes apply live.
 - **Where the cards go** (System settings → On-screen info, or `VPROC_OSD_CORNER`): On-screen info's video and
   audio cards can go in the top right corner, clear of a player's own information in the top left.
 

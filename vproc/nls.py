@@ -12,8 +12,8 @@ so nothing is ever narrowed by more than that. Gentle squeezes the outer 40 % of
 most 80 %; Full the outer 50 % to at most 70 %. Up to reach(mode) times as much of the width
 then fits; a picture that needs less is squeezed less, by the same shape, gentler.
 
-The same shader widens a 4:3 picture (old TV, older films) to fill more of a 16:9 screen, the
-other way round: the middle is stretched a little and evenly, and the stretch grows steadily
+The same shader widens a picture about a third narrower than the screen (4:3 on a 16:9 screen,
+16:9 or 1.85:1 on a scope screen) to fill more of it, the other way round: the middle is stretched a little and evenly, and the stretch grows steadily
 towards the edges. Keeping the middle quite as it is would need the edges stretched far too much,
 so WIDEN gives each choice the middle's stretch with how much of the screen it fills.
 """

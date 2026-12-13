@@ -25,7 +25,8 @@ from .alignment import Alignment
 from .announce import Announcer
 from .bars import DARK_NITS
 from .bars import LABEL as BARS_LABEL
-from .bars import SIZES, BarDetector, Box, Enlarge, Framing, describe_size, nearest_size, preview_overlay
+from .bars import SIZES, BarDetector, Box, Enlarge, Framing, Screen, describe_size, nearest_size, preview_overlay
+from .bars import screen_for
 from .bars import parse as parse_bars
 from .config import Config
 from .mpv import MpvError, MpvProcess, build_args
@@ -164,7 +165,8 @@ class Processor:
         self._lipsync_since = 0.0
         self._lipsync_done = False
         self.osd_info = OsdInfo(self._send_overlay, config.osd_volume, config.osd_audio, config.osd_video,
-                                area=self._picture_on_screen, corner=config.osd_corner)
+                                area=self._picture_on_screen, corner=config.osd_corner,
+                                bounds=self._screen_on_output)
         self.hyperion = HyperionWatch(config.hyperion_host, self.osd_info)
         self._video_shown: str | None = None  # the signal On-screen info last showed
         self.osd_menu = OsdMenu(_MenuBackend(self), self._send_overlay, area=self._picture_on_screen)
@@ -173,7 +175,9 @@ class Processor:
         self.game = GameMode(config.data_dir / "game.json")
         self.alignment = Alignment(config.data_dir / "alignment.json")
         self._nls = config.nls  # NLS: off, gentle or full (see nls.py)
-        self._widen = config.widen_43  # 4:3 pictures widened: off, partly or fully (see nls.py)
+        self._widen = config.widen  # narrower pictures widened: off, partly or fully (see nls.py)
+        self._screen_choice = (config.screen_shape, config.anamorphic_lens)
+        self._screen: Screen = screen_for(*self._screen_choice)  # what the picture lands on
         self._nls_opts: str | None = None  # the shader's values mpv has now
         self.announcer = Announcer(config.port, __version__, bool(config.api_token))
         self._aligned: dict[str, float] | None = None  # the pan and zoom mpv has now
@@ -323,7 +327,8 @@ class Processor:
             "alignment": self.alignment.to_dict(),
             "network": self.announcer.status(),
             "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES),
-                     "nls": self._nls, "widen": self._widen},
+                     "nls": self._nls, "widen": self._widen,
+                     "screen": {"shape": self._screen_choice[0], "lens": self._screen_choice[1]}},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth},
             "integrations": {"uc_remote": self.remote.status()},
@@ -403,11 +408,12 @@ class Processor:
         Another change of size in the meantime starts a new preview in place of this one.
         """
         self._stop_reframing()
-        self._reframing = asyncio.create_task(self._ease_placement(WHOLE_FRAME), name="reframe")
+        self._reframing = asyncio.create_task(self._ease_placement(self._whole_frame()), name="reframe")
         try:
             await self._mpv.client.command_named(
                 "osd-overlay", id=PREVIEW_OVERLAY_ID, format="ass-events",
-                data=preview_overlay(framing, bars.width, bars.height, label), res_x=bars.width, res_y=bars.height)
+                data=preview_overlay(framing, bars.width, bars.height, label, self._screen),
+                res_x=bars.width, res_y=bars.height)
         except MpvError as exc:
             log.warning("could not show the picture size preview: %s", exc)
         await asyncio.sleep(PREVIEW_SECONDS)
@@ -876,7 +882,7 @@ class Processor:
             self._loaded_entry = (result or {}).get("playlist_entry_id")
             self._forget_picture()
             if not seg.is_rgb:
-                self._bars = BarDetector(seg.width, seg.height)
+                self._bars = BarDetector(seg.width, seg.height, screen=self._screen)
             if seg.fps_num:
                 self._cuts = CutCount(seg.fps_num / seg.fps_den)
             if self._colorimetry and self._colorimetry.transfer == "pq" and seg.fps_num:
@@ -923,23 +929,38 @@ class Processor:
             self._video_shown = label
             self.osd_info.video(label)
 
+    def _whole_frame(self) -> Placement:
+        """Where the whole frame goes: as it is on a 16:9 screen, else fitted to the screen."""
+        sx, sy = Framing(Box(0, 0, 1920, 1080)).scale(1920, 1080, self._screen)
+        return (sx, sy, 0.0)
+
+    def _screen_on_output(self) -> tuple[float, float, float, float]:
+        """Where the screen is on the output (left, top, right, bottom, 0 to 1): a scope screen with
+        no lens takes only a band across its middle."""
+        return self._screen.bounds()
+
     def _picture_on_screen(self) -> tuple[float, float, float, float]:
-        """Where the picture is on screen (left, top, right, bottom, 0 to 1), its black bars left
-        out and however it's enlarged or moved: the whole screen until the picture is found."""
+        """Where the picture is on the output (left, top, right, bottom, 0 to 1), its black bars left
+        out, however it's enlarged or moved, and only as far as the screen reaches: the whole screen
+        until the picture is found."""
         seg = self._segment
+        screen = self._screen.bounds()
         if not (seg and self._picture and self._loaded_segment == seg.id and seg.width and seg.height):
-            return (0.0, 0.0, 1.0, 1.0)
+            return screen
         sx, sy, align_y = self._placement
         # mpv fits the frame to the screen, scales it about the middle, then places it between
         # the screen's edges by the alignment (-1 top, 0 middle, 1 bottom).
         left_edge, top_edge = (1 - sx) / 2, (1 - sy) * (align_y + 1) / 2
         p = self._picture
 
-        def clamp(v: float) -> float:
-            return min(1.0, max(0.0, v))
+        def clamp(v: float, low: float, high: float) -> float:
+            return min(high, max(low, v))
 
-        return (clamp(left_edge + p.x / seg.width * sx), clamp(top_edge + p.y / seg.height * sy),
-                clamp(left_edge + (p.x + p.w) / seg.width * sx), clamp(top_edge + (p.y + p.h) / seg.height * sy))
+        left, top, right, bottom = screen
+        return (clamp(left_edge + p.x / seg.width * sx, left, right),
+                clamp(top_edge + p.y / seg.height * sy, top, bottom),
+                clamp(left_edge + (p.x + p.w) / seg.width * sx, left, right),
+                clamp(top_edge + (p.y + p.h) / seg.height * sy, top, bottom))
 
     async def _send_overlay(self, overlay: int, ass: str | None) -> None:
         """Puts an ASS overlay on screen, or (None) takes it off."""
@@ -998,10 +1019,23 @@ class Processor:
         await self._set_shaping(mode, self._widen)
 
     async def set_widen(self, choice: str) -> None:
-        """Widens 4:3 pictures partly, fully or not at all, with the NLS shader."""
+        """Widens narrower pictures partly, fully or not at all, with the NLS shader."""
         if choice not in nls.WIDEN_CHOICES:
-            raise ValueError(f"Widen 4:3 pictures must be one of {', '.join(nls.WIDEN_CHOICES)}")
+            raise ValueError(f"Widen narrower pictures must be one of {', '.join(nls.WIDEN_CHOICES)}")
         await self._set_shaping(self._nls, choice)
+
+    async def set_screen_shape(self, shape: str, lens: str) -> None:
+        """Changes what the picture lands on, and refits it straight away."""
+        if (shape, lens) == self._screen_choice:
+            return
+        self._screen_choice = (shape, lens)
+        self._screen = screen_for(shape, lens)
+        if self._bars:
+            self._bars.screen = self._screen
+        log.info("screen: %s, anamorphic lens %s", shape, lens)
+        await self._end_preview()
+        await self._reframe_now()
+        self._notify()
 
     async def _set_shaping(self, mode: str, widen: str) -> None:
         if (mode, widen) == (self._nls, self._widen):
@@ -1536,12 +1570,14 @@ class Processor:
 
     async def _set_framing(self, framing: Framing | None, ease: bool = True) -> None:
         """Shows the picture framed this way (None: the whole frame), easing to it unless told not to."""
-        if framing == self._framing:
-            return
         bars = self._bars
-        target = WHOLE_FRAME
+        target = self._whole_frame()
         if framing and bars:
-            target = (*framing.scale(bars.width, bars.height), framing.align(bars.width, bars.height))
+            target = (*framing.scale(bars.width, bars.height, self._screen),
+                      framing.align(bars.width, bars.height, self._screen))
+        easing = self._reframing is not None and not self._reframing.done()
+        if framing == self._framing and (framing is not None or self._placement == target or easing):
+            return
         self._stop_reframing()
         if ease and REFRAME_SECONDS > 0:
             self._reframing = asyncio.create_task(self._ease_placement(target), name="reframe")

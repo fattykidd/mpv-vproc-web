@@ -473,8 +473,10 @@ def create_app(
                                                config.osd_video, config.osd_corner)
         if "nls" in live:
             await processor.set_nls(config.nls)
-        if "widen_43" in live:
-            await processor.set_widen(config.widen_43)
+        if "widen" in live:
+            await processor.set_widen(config.widen)
+        if {"screen_shape", "anamorphic_lens"} & live.keys():
+            await processor.set_screen_shape(config.screen_shape, config.anamorphic_lens)
         if "announce" in live:
             await processor.announcer.set(config.announce)
         if any(attr.startswith("lipsync_") for attr in live):

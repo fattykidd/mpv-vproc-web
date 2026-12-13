@@ -917,7 +917,8 @@ def test_a_picture_size_lasts_until_the_signal_changes(tmp_path, monkeypatch):
         await h.processor.start()
         try:
             await h.until(lambda: scale(h) == (1.0714, 1.125), what="the settings' size (Medium)")
-            assert size() == {"current": "Medium", "chosen": False, "options": list(bars.SIZES), "nls": "off", "widen": "off"}
+            assert size() == {"current": "Medium", "chosen": False, "options": list(bars.SIZES), "nls": "off", "widen": "off",
+                      "screen": {"shape": "16:9", "lens": "none"}}
 
             await h.processor.set_size("Off")
             await h.until(lambda: scale(h) == (1.0, 1.0), what="the picture as it is")
@@ -1167,7 +1168,7 @@ def test_a_4_3_picture_is_widened(tmp_path, monkeypatch):
 
     monkeypatch.setattr(bars, "WINDOW", 0.6)
     monkeypatch.setenv("FAKE_MPV_BARS", "480,0,2880,2160")  # 4:3 between bars left and right
-    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, widen_43="fully")
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, widen="fully")
     opts = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shader-opts")]  # noqa: E731
 
     async def scenario():
@@ -1180,6 +1181,28 @@ def test_a_4_3_picture_is_widened(tmp_path, monkeypatch):
             await h.until(lambda: scale(h) == (1.0, 1.0), what="the whole frame again")
             with pytest.raises(ValueError):
                 await h.processor.set_widen("wide")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_a_scope_screen_gets_16_9_pictures_fitted_into_it(tmp_path, monkeypatch):
+    from vproc import bars
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    monkeypatch.setenv("FAKE_MPV_BARS", "0,0,3840,2160")  # a 16:9 picture, no bars
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, screen_shape="2.39:1")
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: scale(h) == (0.7438, 0.7438), what="the frame fitted to the scope screen's height")
+            assert h.processor.status()["size"]["screen"] == {"shape": "2.39:1", "lens": "none"}
+            await h.processor.set_screen_shape("16:9", "1.33x")
+            await h.until(lambda: scale(h) == (0.75, 1.0), what="the frame made narrower for the lens")
+            await h.processor.set_screen_shape("16:9", "none")
+            await h.until(lambda: scale(h) == (1.0, 1.0), what="the whole frame as it is again")
         finally:
             await h.processor.stop()
 

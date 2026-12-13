@@ -433,3 +433,85 @@ def test_a_long_dim_scene_doesnt_forget_where_the_picture_is():
     tall = Box(0, SCOPE_TEXT_TOP[0], W, SCOPE_TEXT_BOTTOM[1] - SCOPE_TEXT_TOP[0])
     watch(d, clock, 2, tall, SCOPE_TEXT_TOP, SCOPE_TEXT_BOTTOM, picture=None, dim=[(600, 1400)])
     assert d.picture() == SCOPE and d.shot() == SCOPE
+
+
+# Scope screens and anamorphic lenses.
+SCOPE_SCREEN = bars.screen_for("2.39:1", "none")
+LENS = bars.screen_for("16:9", "1.33x")
+
+
+def on_the_screen(framing, picture, screen):
+    """The picture's width and height on the screen, as shares of the screen's, after any lens."""
+    sx, sy = framing.scale(W, H, screen)
+    area_w, area_h = screen.area(W, H)
+    return min(picture.w, framing.crop.w) * sx / area_w, picture.h * sy / area_h
+
+
+def test_the_screen_settings():
+    assert bars.screen_for("16:9", "none").plain
+    assert bars.screen_for("2.39:1", "none") == bars.Screen(2.39)
+    assert LENS.aspect == pytest.approx(2.37, abs=0.01) and LENS.lens == pytest.approx(4 / 3)
+    assert bars.screen_for("2.40:1", "1.25x").aspect == pytest.approx(16 / 9 * 1.25)  # the lens decides the shape
+    assert SCOPE_SCREEN.area(W, H) == (W, pytest.approx(W / 2.39))  # a band across the output's middle
+    top, bottom = SCOPE_SCREEN.bounds()[1::2]
+    assert top == pytest.approx((1 - 16 / 9 / 2.39) / 2) and bottom == pytest.approx(1 - top)
+    assert LENS.area(W, H) == (W, H) and LENS.bounds() == (0.0, 0.0, 1.0, 1.0)
+
+
+def test_a_scope_screen_fits_16_9_pictures_into_its_height():
+    d = BarDetector(W, H, screen=SCOPE_SCREEN)
+    for picture in (FULL, None, PILLAR):
+        framing = d.framing_for(picture, None, False, None)
+        assert framing.scale(W, H, SCOPE_SCREEN) == (0.7438, 0.7438)  # the whole frame, as tall as the screen
+        assert framing.align(W, H, SCOPE_SCREEN) == 0.0
+
+
+def test_a_scope_screen_shows_a_scope_film_as_it_is():
+    d = BarDetector(W, H, screen=SCOPE_SCREEN)
+    film = letterbox(2.39)
+    framing = d.framing_for(film, None, False, None)
+    assert on_the_screen(framing, film, SCOPE_SCREEN) == (pytest.approx(1.0, abs=0.003), pytest.approx(1.0, abs=0.003))
+    wider = letterbox(2.76)
+    assert on_the_screen(d.framing_for(wider, None, False, None), wider, SCOPE_SCREEN)[1] < 0.9  # bars of its own
+    big = d.framing_for(wider, None, False, SIZES["Fill"])  # enlarged, as a scope film is on 16:9
+    assert on_the_screen(big, wider, SCOPE_SCREEN)[1] > 0.95
+
+
+@pytest.mark.parametrize("picture", [FULL, letterbox(1.85)])
+def test_a_scope_screen_widens_16_9_and_1_85_pictures(picture):
+    d = BarDetector(W, H, screen=SCOPE_SCREEN)
+    assert d.narrower(picture) and not d.narrower(letterbox(2.39)) and not d.narrower(PILLAR)  # 4:3: too far
+    framing = d.framing_for(picture, None, False, None, widen=(1.0, 0.3, 1.15))
+    width, height = on_the_screen(framing, picture, SCOPE_SCREEN)
+    assert width == pytest.approx(1.0, abs=0.003) and height == pytest.approx(1.0, abs=0.003)
+    assert framing.squeeze < 1 and framing.bend == (0.3, 1.15)
+
+
+def test_a_lens_gets_a_scope_film_stretched_taller_and_everything_else_narrower():
+    d = BarDetector(W, H, screen=LENS)
+    film = letterbox(2.37)
+    sx, sy = d.framing_for(film, None, False, None).scale(W, H, LENS)
+    assert (sx, sy) == (1.0, pytest.approx(4 / 3, abs=0.002))  # the lens widens it back to its shape
+    assert d.framing_for(FULL, None, False, None).scale(W, H, LENS) == (0.75, 1.0)  # 16:9 at its true shape
+    widened = d.framing_for(FULL, None, False, None, widen=(1.0, 0.3, 1.15))
+    assert widened.scale(W, H, LENS) == (1.0, 1.0)  # fills the lens's width, the NLS shader shaping it
+
+
+def test_a_scope_screen_shows_the_whole_width_smaller_to_keep_subtitles_in_its_band():
+    clock = Clock()
+    d = BarDetector(W, H, clock=clock, screen=SCOPE_SCREEN)
+    watch(d, clock, bars.WINDOW + 1)
+    watch(d, clock, 1.0, SCOPE, SCOPE_TEXT_BOTTOM)
+    framing = d.framing_for(SCOPE, None, False, None)
+    sy = framing.scale(W, H, SCOPE_SCREEN)[1]
+    half = SCOPE_SCREEN.area(W, H)[1] / sy / 2
+    first, last = framing.center * H - half, framing.center * H + half
+    assert first <= SCOPE.y and last >= SCOPE_TEXT_BOTTOM[1]  # the film and its subtitles both on the screen
+    assert sy < 1 and framing.scale(W, H, SCOPE_SCREEN)[0] == sy  # smaller, at its true shape
+
+
+def test_the_preview_frames_what_lands_on_a_scope_screen():
+    d = BarDetector(W, H, screen=SCOPE_SCREEN)
+    framing = d.framing_for(FULL, None, False, None)
+    border = next(e for e in preview_overlay(framing, W, H, "x", SCOPE_SCREEN).split("\n") if "\\3c" in e)
+    assert f"m 0 0 l {W} 0 l {W} {H} l 0 {H}" in border  # the whole frame is on the screen

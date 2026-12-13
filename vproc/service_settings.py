@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .bars import LENSES, SCREEN_SHAPES
 from .config import Config, ConfigError
 
 log = logging.getLogger("vproc.service_settings")
@@ -94,11 +95,24 @@ FIELDS: tuple[Field, ...] = (
           "of its width fits: the picture is then enlarged evenly, keeping its true shape, and stretched only if "
           "that isn't enough. Gentle squeezes the outer 40 % of each side to at most 80 %; Full the outer half to "
           "at most 70 %. The bars and subtitles in them are left as they are.", kind="choice", choices=("off", "gentle", "full"), live=True),
-    Field("WIDEN_43", "widen_43", "Widen 4:3 pictures", "Display",
-          "Stretches a 4:3 picture (old TV, older films) out sideways, a little in the middle and more towards the "
-          "edges, so people in the middle keep close to their true shape. Partly: the middle 8 % wider, filling "
-          "90 % of the width; Fully: the middle 15 % wider, filling it all.", kind="choice",
+    Field("WIDEN", "widen", "Widen narrower pictures", "Display",
+          "Stretches a picture about a third narrower than the screen out sideways, a little in the middle and "
+          "more towards the edges, so people in the middle keep close to their true shape: a 4:3 picture (old TV, "
+          "older films) on a 16:9 screen, or a 16:9 or 1.85:1 one on a scope screen. Partly: the middle 8 % "
+          "wider, filling 90 % of the width; Fully: the middle 15 % wider, filling it all.", kind="choice",
           choices=("off", "partly", "fully"), live=True),
+    Field("SCREEN_SHAPE", "screen_shape", "Screen shape", "Display",
+          "Your screen's shape. On a scope screen with no lens, set the projector's zoom so a scope film fills the "
+          "screen: vproc then fits everything else into it, 16:9 pictures at the screen's full height with room "
+          "at the sides (Widen narrower pictures can fill it). The black bars above and below fall off the screen.",
+          kind="choice", choices=tuple(SCREEN_SHAPES), live=True),
+    Field("ANAMORPHIC_LENS", "anamorphic_lens", "Anamorphic lens", "Display",
+          "A lens in front of the projector that widens its picture, left in place for everything. vproc stretches "
+          "scope films taller to fill the whole picture, and makes everything else narrower by as much as the lens "
+          "widens it, so it all keeps its true shape. Set the projector to show the picture as it is, with no "
+          "stretch of its own. With a lens, the screen is taken to be the lens's shape.",
+          kind="choice", choices=tuple(LENSES), live=True,
+          caution="Without the lens in place, pictures look squeezed; with it in place and this off, stretched."),
     Field("SWAPCHAIN_DEPTH", "swapchain_depth", "Render-ahead (frames)", "Display",
           "Frames the graphics card may prepare ahead of the display. Fewer means less delay; raise it if "
           "Dropped frames appear.", kind="number"),

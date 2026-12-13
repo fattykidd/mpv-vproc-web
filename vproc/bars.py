@@ -11,6 +11,8 @@ mapping measures it, is under DARK_NITS) can only show the picture is bigger, ne
 it's smaller. While only dark frames have been seen, the picture holds where it was. SDR
 sources aren't measured, so all their frames count.
 
+(Everything here is for a 16:9 screen; Screen below fits it all to a scope screen or an anamorphic lens.)
+
 On a 16:9 screen, letterboxed (scope) and pillarboxed (4:3) pictures already fill as
 much of the screen as they can, so they're left alone: cropping them would gain nothing
 and could cut off subtitles in the bars. Only a windowboxed picture, with bars on all
@@ -68,6 +70,7 @@ MIN_LETTERBOX = 0.015  # the same for bars above and below only: thin enough for
 EVEN = 0.015  # opposite bars may differ by this much (fraction of the side)
 SHAPES = (1.33, 1.37, 1.66, 1.78, 1.85, 2.0, 2.2, 2.35, 2.39, 2.4, 2.76)  # usual picture aspect ratios
 SHAPE_TOLERANCE = 0.03
+WIDEN_LEAST, WIDEN_MOST = 1.2, 1.4  # how much narrower than the screen a picture is, to be widened
 MOVE = 0.005  # a crop isn't adjusted for changes smaller than this (fraction of the side)
 SETTLE = 1.5  # shot by shot: seconds a smaller picture must hold before it's taken as the new shot
 TEXT_WIDE = 500  # a band lit across more of its width than this (per thousand) is picture, not text
@@ -93,6 +96,58 @@ class Box:
         return f"{self.w}x{self.h}+{self.x}+{self.y}"
 
 
+FRAME_ASPECT = 16 / 9  # the output's shape
+
+
+@dataclass(frozen=True)
+class Screen:
+    """What the picture lands on: the screen's shape, and how much an anamorphic lens widens the
+    output on its way there (1: no lens).
+
+    The output is always 16:9. Without a lens, a scope screen takes only a band across its middle:
+    the projector is zoomed so a scope film's picture fills the screen, and the bars above and below
+    it fall off the screen, out of sight. With a lens, the whole output is widened to the screen's
+    shape (a 1.33× lens makes 16:9 into 2.37:1), so the picture has to be made that much narrower
+    first; the lens stays in place for everything.
+    """
+
+    aspect: float = FRAME_ASPECT
+    lens: float = 1.0
+
+    @property
+    def plain(self) -> bool:
+        """A 16:9 screen with no lens: the output lands on it as it is."""
+        return abs(self.aspect - FRAME_ASPECT) < 0.01 and abs(self.lens - 1.0) < 1e-6
+
+    def area(self, width: float, height: float) -> tuple[float, float]:
+        """How much of a width × height output lands on the screen, in its pixels, across and down."""
+        widened = width / height * self.lens
+        return width * min(1.0, self.aspect / widened), height * min(1.0, widened / self.aspect)
+
+    def bounds(self) -> tuple[float, float, float, float]:
+        """Where the screen is on the output: left, top, right, bottom, 0 to 1."""
+        w, h = self.area(FRAME_ASPECT, 1.0)
+        w /= FRAME_ASPECT
+        return ((1 - w) / 2, (1 - h) / 2, (1 + w) / 2, (1 + h) / 2)
+
+
+PLAIN = Screen()
+SCREEN_SHAPES = {"16:9": FRAME_ASPECT, "2.35:1": 2.35, "2.37:1": 2.37, "2.39:1": 2.39, "2.40:1": 2.40}
+LENSES = {"none": 1.0, "1.25x": 1.25, "1.33x": 4 / 3}
+
+
+def screen_for(shape: str, lens: str) -> Screen:
+    """The screen for the settings' Screen shape and Anamorphic lens choices.
+
+    With a lens the screen is the lens's shape (16:9 widened by it): the projector is set up so the
+    lens fills the screen, whatever shape was chosen.
+    """
+    factor = LENSES.get(lens, 1.0)
+    if factor > 1.0:
+        return Screen(FRAME_ASPECT * factor, factor)
+    return Screen(SCREEN_SHAPES.get(shape, FRAME_ASPECT))
+
+
 @dataclass(frozen=True)
 class Framing:
     """How the picture is shown: the part of the frame that fills the screen, how much taller it's
@@ -105,24 +160,27 @@ class Framing:
     squeeze: float = 1.0  # below 1, the sides are stretched out instead (a 4:3 picture widened)
     bend: tuple[float, float] | None = None  # for widening: (share of the middle kept even, its stretch)
 
-    def scale(self, width: int, height: int) -> tuple[float, float]:
-        """mpv's video-scale-x and -y that show this on a screen the frame's shape.
+    def scale(self, width: int, height: int, screen: Screen = PLAIN) -> tuple[float, float]:
+        """mpv's video-scale-x and -y that show this on the screen, for a frame the output's shape.
 
         Scaling the whole frame up, rather than cropping it, lets a change ease from one size
         to the next. The bars it pushes off the screen are black anyway, and those still in view
-        (around a picture too wide to fill) keep anything in them, such as subtitles.
+        (around a picture too wide to fill) keep anything in them, such as subtitles. With a lens,
+        the picture is made narrower by as much as the lens will widen it.
         """
-        zoom = min(width * self.squeeze / self.crop.w, height / self.crop.h)
-        return round(zoom / self.squeeze, 4), round(zoom * self.stretch, 4)
+        area_w, area_h = screen.area(width, height)
+        zoom = min(area_w * screen.lens * self.squeeze / self.crop.w, area_h / self.crop.h)
+        return round(zoom / self.squeeze / screen.lens, 4), round(zoom * self.stretch, 4)
 
-    def align(self, width: int, height: int) -> float:
+    def align(self, width: int, height: int, screen: Screen = PLAIN) -> float:
         """mpv's video-align-y that puts the row at `center` in the middle of the screen.
 
-        mpv places a picture taller than the screen with its top at (screen - picture) × (1 + align) / 2,
-        so -1 shows its top, 0 its middle and 1 its bottom.
+        mpv places the picture with its top at (output - picture) × (1 + align) / 2, so for one taller
+        than the output -1 shows its top, 0 its middle and 1 its bottom. The screen is always in the
+        output's middle, a scope screen's band included.
         """
-        zoom = self.scale(width, height)[1]
-        if zoom <= 1:
+        zoom = self.scale(width, height, screen)[1]
+        if abs(zoom - 1) < 1e-4:
             return 0.0
         return round(min(1.0, max(-1.0, 2 * (0.5 - self.center * zoom) / (1 - zoom) - 1)), 4)
 
@@ -187,8 +245,9 @@ def parse(metadata: Any, width: int, height: int) -> Box | None:
 class BarDetector:
     """Where the picture sits in a width × height frame, from the last WINDOW seconds of frames."""
 
-    def __init__(self, width: int, height: int, clock=time.monotonic):
+    def __init__(self, width: int, height: int, clock=time.monotonic, screen: Screen = PLAIN):
         self.width, self.height = width, height
+        self.screen = screen
         self.clock = clock
         self.started = clock()
         self._samples: deque[tuple[float, Box, bool]] = deque()  # when, the lit box, and whether it was dark
@@ -357,21 +416,27 @@ class BarDetector:
             return False
         return any(abs(self.aspect(box) - shape) <= SHAPE_TOLERANCE for shape in SHAPES)
 
-    def pillarboxed(self, box: Box) -> bool:
-        """Even bars left and right only, around a picture of about 4:3 (old TV, older films)."""
+    def narrower(self, box: Box, boxed: bool = False) -> bool:
+        """A picture that leaves bars at the screen's sides, about a third narrower than it: 4:3 on a
+        16:9 screen, 16:9 or 1.85:1 on a scope one. It has to be of a usual shape and evenly placed, and
+        reach two opposite edges of the frame unless it's windowboxed and being filled (`boxed`)."""
         left, right = box.x / self.width, (self.width - box.x - box.w) / self.width
         top, bottom = box.y / self.height, (self.height - box.y - box.h) / self.height
-        if min(left, right) < MIN_BAR or max(top, bottom) >= MIN_BAR or abs(left - right) > EVEN:
+        if abs(left - right) > EVEN or abs(top - bottom) > EVEN:
             return False
-        return any(abs(self.aspect(box) - shape) <= SHAPE_TOLERANCE for shape in (1.33, 1.37))
+        if min(left, right) >= MIN_BAR and min(top, bottom) >= MIN_BAR and not boxed:
+            return False
+        shape = next((s for s in (*SHAPES, FRAME_ASPECT) if abs(self.aspect(box) - s) <= SHAPE_TOLERANCE), None)
+        return shape is not None and WIDEN_LEAST <= self.screen.aspect / shape <= WIDEN_MOST
 
     def widened(self, picture: Box, widen: tuple[float, float, float]) -> Framing:
-        """A 4:3 picture stretched out sideways: `widen` is (its width on screen as a share of the
+        """A narrower picture stretched out sideways: `widen` is (its width on screen as a share of the
         screen's, the share of the middle kept even, the middle's stretch)."""
         fill, even, middle = widen
-        width = min(1.0, max(self.aspect(picture) / (self.width / self.height), fill))
-        squeeze = self.aspect(picture) / (self.width / self.height) / width
-        return Framing(picture, squeeze=round(squeeze, 4), bend=(even, middle))
+        own = self.aspect(picture) / self.screen.aspect  # its width on screen at its true shape
+        width = min(1.0, max(own, fill))
+        squeeze = own / width
+        return Framing(picture, squeeze=round(squeeze, 4), bend=(even, min(middle, 1 / squeeze)))
 
     def letterboxed(self, box: Box) -> bool:
         """Even bars above and below only, around a picture of a usual shape."""
@@ -388,7 +453,7 @@ class BarDetector:
         width fits for the same cut: then the picture is enlarged evenly first, keeping its true shape, and
         stretched only if that isn't enough.
         """
-        needed = self.aspect(picture) / (self.width / self.height)  # how much bigger it would have to be to fill
+        needed = self.aspect(picture) / self.screen.aspect  # how much bigger it would have to be to fill
         if needed <= 1:
             return Framing(picture)
         most_zoom, most_stretch = reach / (1 - limits.cut), 1 + limits.stretch
@@ -406,20 +471,24 @@ class BarDetector:
         """How to show the picture now, or None to show the whole frame as it is.
 
         A windowboxed picture is cropped to fill the screen (with fill_windowbox), and then, like a
-        letterboxed one, enlarged within the limits (with enlarge). A crop never stays smaller than
+        letterboxed one, enlarged within the limits (with enlarge). One a third or so narrower than the
+        screen is widened instead (with widen). On a screen other than 16:9 with no lens, a letterboxed
+        picture is always fitted to it, and anything else is shown whole. A crop never stays smaller than
         the picture by more than MOVE, so nothing is cut off for long, and it isn't moved for smaller
         changes, which would only make mpv reconfigure.
         """
         target = None
         if picture is not None:
             boxed = fill_windowbox and self.windowboxed(picture)
-            if enlarge is not None and (boxed or self.letterboxed(picture)):
-                target = self.enlarged(picture, enlarge, reach)
-            elif boxed:
-                target = Framing(picture)
-            elif widen is not None and self.pillarboxed(picture):
+            if widen is not None and self.narrower(picture, boxed):
                 target = self.widened(picture, widen)
-        if target is not None:
+            elif enlarge is not None and (boxed or self.letterboxed(picture)):
+                target = self.enlarged(picture, enlarge, reach)
+            elif boxed or (not self.screen.plain and self.letterboxed(picture)):
+                target = Framing(picture)
+        if target is None and not self.screen.plain:
+            target = Framing(Box(0, 0, self.width, self.height))  # the whole frame, fitted to the screen
+        if target is not None and picture is not None:
             target = self._keeping_subtitles(target, picture)
         if target is None or current is None:
             return target
@@ -429,39 +498,48 @@ class BarDetector:
 
     def _keeping_subtitles(self, framing: Framing, picture: Box) -> Framing:
         """The framing made small enough, and moved up or down, to keep the picture and any subtitles
-        seen in its bars on screen. Shrinking takes back stretch and cut half and half."""
+        seen in its bars on screen. Shrinking takes back stretch and cut half and half, and then, if
+        that isn't enough (a scope screen with no lens), shows the whole width smaller."""
         top_text, bottom_text = self.subtitles()
         margin = TEXT_MARGIN * self.height
         top = max(0.0, top_text - margin) if top_text is not None else float(picture.y)
         bottom = min(float(self.height), bottom_text + margin) if bottom_text is not None else picture.y + picture.h
         top, bottom = min(top, picture.y), max(bottom, picture.y + picture.h)
 
-        zoom_x, zoom_y = framing.scale(self.width, self.height)
-        if bottom - top > self.height / zoom_y:  # too big to keep it all: shrink until it fits
-            shrink = (self.height / (bottom - top)) / zoom_y
+        screen = self.screen
+        area_w, area_h = screen.area(self.width, self.height)
+        zoom_y = framing.scale(self.width, self.height, screen)[1]
+        if bottom - top > area_h / zoom_y:  # too big to keep it all: shrink until it fits
+            shrink = (area_h / (bottom - top)) / zoom_y
+            whole = area_w * screen.lens / self.width  # the zoom that shows the frame's whole width
             stretch = max(1.0, framing.stretch * math.sqrt(shrink))
-            zoom = max(1.0, zoom_y * shrink / stretch)
+            zoom = max(whole, zoom_y * shrink / stretch)
             stretch = max(1.0, zoom_y * shrink / zoom)
-            squeeze = min(framing.squeeze, zoom)
-            keep = min(self.width, round(self.width * squeeze / zoom / 2) * 2)
+            squeeze = min(framing.squeeze, zoom / whole)
+            keep = min(self.width, round(area_w * screen.lens * squeeze / zoom / 2) * 2)
             middle = framing.crop.x + framing.crop.w / 2
             x = int(min(max(0, round((middle - keep / 2) / 2) * 2), self.width - keep))
-            framing = Framing(Box(x, framing.crop.y, keep, framing.crop.h), round(stretch, 3),
-                              squeeze=round(squeeze, 4), bend=framing.bend)
-            zoom_y = framing.scale(self.width, self.height)[1]
+            crop = Box(x, framing.crop.y, keep, framing.crop.h)
+            if zoom * stretch > area_h / (bottom - top):  # still too big: fit the rows, the width follows
+                crop = Box(x, round(top), keep, round(bottom - top))
+            framing = Framing(crop, round(stretch, 3), squeeze=round(squeeze, 4), bend=framing.bend)
+            zoom_y = framing.scale(self.width, self.height, screen)[1]
 
-        half = self.height / zoom_y / 2  # half the rows on screen
+        half = area_h / zoom_y / 2  # half the rows on screen
+        if half >= self.height / 2:  # the whole frame's height fits: keep it in the middle
+            return dataclasses.replace(framing, center=0.5)
         center = min(max(self.height / 2, bottom - half), top + half)
         center = min(max(center, half), self.height - half)
         return dataclasses.replace(framing, center=round(center / self.height, 4))
 
-
-def preview_overlay(framing: Framing, width: int, height: int, label: str) -> str:
+def preview_overlay(framing: Framing, width: int, height: int, label: str, screen: Screen = PLAIN) -> str:
     """An overlay for the whole frame showing what this framing keeps: what goes is darkened,
     and what stays has a border, with the label along its top. ASS events in frame coordinates."""
-    sx, sy = framing.scale(width, height)
-    left, top = round((width - width / sx) / 2), round(framing.center * height - height / sy / 2)
-    right, bottom = width - left, round(framing.center * height + height / sy / 2)
+    sx, sy = framing.scale(width, height, screen)
+    area_w, area_h = screen.area(width, height)
+    left = max(0, round((width - area_w / sx) / 2))
+    top = max(0, round(framing.center * height - area_h / sy / 2))
+    right, bottom = width - left, min(height, round(framing.center * height + area_h / sy / 2))
     line = max(2, height // 270)
 
     def shape(style: str, points: list[tuple[int, int]]) -> str:

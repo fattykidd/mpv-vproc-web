@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .bars import LENSES, SCREEN_SHAPES
+
 # Source frame rate -> display refresh rate. Rates most displays can't show
 # natively (25, 30) are doubled so every frame is repeated evenly.
 DEFAULT_REFRESH_MAP: dict[float, float] = {
@@ -115,7 +117,10 @@ class Config:
     letterbox_cut: float = 8.0
     letterbox_stretch: float = 5.0
     nls: str = "off"  # non-linear stretch for enlarged pictures: off, gentle or full (see nls.py)
-    widen_43: str = "off"  # 4:3 pictures widened with the same shader: off, partly or fully
+    widen: str = "off"  # narrower pictures widened with the same shader: off, partly or fully
+    # What the picture lands on (see bars.Screen): the screen's shape, and an anamorphic lens.
+    screen_shape: str = "16:9"
+    anamorphic_lens: str = "none"
 
     # Output (mpv). Vulkan direct display by default; OpenGL over DRM/GBM is the alternative.
     mpv_bin: str = "mpv"
@@ -220,8 +225,12 @@ class Config:
             kw["announce"] = _bool(v, "VPROC_ANNOUNCE")
         if (v := get("NLS")) is not None:
             kw["nls"] = v.strip().lower()
-        if (v := get("WIDEN_43")) is not None:
-            kw["widen_43"] = v.strip().lower()
+        if (v := get("WIDEN")) is not None:
+            kw["widen"] = v.strip().lower()
+        if (v := get("SCREEN_SHAPE")) is not None:
+            kw["screen_shape"] = v.strip().lower()
+        if (v := get("ANAMORPHIC_LENS")) is not None:
+            kw["anamorphic_lens"] = v.strip().lower()
         if (v := get("HYPERION_HOST")) is not None:
             kw["hyperion_host"] = v.strip()
         if (v := get("OSD_CORNER")) is not None:
@@ -284,8 +293,12 @@ class Config:
             raise ConfigError(f"VPROC_NLS must be off, gentle or full, not {self.nls!r}")
         if self.osd_corner not in ("top-left", "top-right"):
             raise ConfigError(f"VPROC_OSD_CORNER must be top-left or top-right, not {self.osd_corner!r}")
-        if self.widen_43 not in ("off", "partly", "fully"):
-            raise ConfigError(f"VPROC_WIDEN_43 must be off, partly or fully, not {self.widen_43!r}")
+        if self.widen not in ("off", "partly", "fully"):
+            raise ConfigError(f"VPROC_WIDEN must be off, partly or fully, not {self.widen!r}")
+        if self.screen_shape not in SCREEN_SHAPES:
+            raise ConfigError(f"VPROC_SCREEN_SHAPE must be one of {', '.join(SCREEN_SHAPES)}, not {self.screen_shape!r}")
+        if self.anamorphic_lens not in LENSES:
+            raise ConfigError(f"VPROC_ANAMORPHIC_LENS must be one of {', '.join(LENSES)}, not {self.anamorphic_lens!r}")
         if not 0 <= self.letterbox_stretch <= 15:
             raise ConfigError("VPROC_LETTERBOX_STRETCH must be between 0 and 15 (percent)")
         if not 10 <= self.screen_contrast <= 1_000_000:

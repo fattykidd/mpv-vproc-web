@@ -64,7 +64,7 @@ PILLARBOX = Box(480, 0, 2880, 2160)  # a 4:3 picture on a 16:9 frame
 @pytest.mark.parametrize("choice", ["partly", "fully"])
 def test_widening_a_4_3_picture(choice):
     bars = BarDetector(3840, 2160)
-    assert bars.pillarboxed(PILLARBOX) and not bars.letterboxed(PILLARBOX)
+    assert bars.narrower(PILLARBOX) and not bars.letterboxed(PILLARBOX)
     fill, _, middle = nls.WIDEN[choice]
     framing = bars.framing_for(PILLARBOX, None, False, None, widen=nls.WIDEN[choice])
     sx, sy = framing.scale(3840, 2160)
@@ -81,6 +81,6 @@ def test_widening_a_4_3_picture(choice):
 
 def test_widening_leaves_other_shapes_alone():
     bars = BarDetector(3840, 2160)
-    assert not bars.pillarboxed(Box(0, 276, 3840, 1608))  # scope: bars above and below
-    assert not bars.pillarboxed(Box(480, 100, 2880, 1960))  # windowboxed
+    assert not bars.narrower(Box(0, 276, 3840, 1608))  # scope: bars above and below
+    assert not bars.narrower(Box(480, 100, 2880, 1960))  # windowboxed
     assert bars.framing_for(Box(0, 0, 3840, 2160), None, False, None, widen=nls.WIDEN["fully"]) is None

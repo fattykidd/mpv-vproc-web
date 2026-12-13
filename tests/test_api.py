@@ -219,7 +219,7 @@ def test_nls_applies_without_a_restart(client):
     r = client.put("/api/service-settings", json={"changes": {"NLS": "gentle"}})
     assert r.status_code == 200, r.text
     assert client.get("/api/status").json()["size"]["nls"] == "gentle"
-    assert client.put("/api/service-settings", json={"changes": {"WIDEN_43": "partly"}}).status_code == 200
+    assert client.put("/api/service-settings", json={"changes": {"WIDEN": "partly"}}).status_code == 200
     assert client.get("/api/status").json()["size"]["widen"] == "partly"
     assert client.put("/api/service-settings", json={"changes": {"NLS": "wobbly"}}).status_code == 400
 

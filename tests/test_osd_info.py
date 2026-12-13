@@ -102,3 +102,15 @@ def test_cards_can_go_in_the_top_right_corner():
     moved = card_ass(cards[:1], (0.0, 0.0, 0.8, 1.0), "top-right")
     x = int(re.findall(r"\\pos\((\d+),", moved)[0])
     assert x + int(re.findall(r"m 0 0 l (\d+) 0", moved)[0]) == round(0.8 * 1280) - 40
+
+
+def test_on_a_scope_screen_everything_stays_on_its_band():
+    band = (0.0, 0.128, 1.0, 0.872)  # a scope screen with no lens: the output's middle
+    film = band  # a scope film fills it, its bars off the screen
+    tops = [float(y) for y in re.findall(r"\\pos\(\d+,([\d.]+)\)", card_ass([("Video", "x")], film, bounds=band))]
+    assert min(tops) >= 0.128 * 720  # just inside the picture, not up on the wall
+    ys = [float(y) for y in re.findall(r"\\pos\(\d+,([\d.]+)\)", volume_ass(50, -20.0, False, film, band))]
+    assert max(ys) <= 0.872 * 720
+    narrow = (0.13, 0.128, 0.87, 0.872)  # a 16:9 picture: room at the sides, none above and below
+    assert min(float(y) for y in re.findall(r"\\pos\(\d+,([\d.]+)\)", card_ass([("Video", "x")], narrow,
+                                                                                 bounds=band))) >= 0.128 * 720

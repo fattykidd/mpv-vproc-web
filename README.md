@@ -101,8 +101,8 @@ the capture program has just seen anything lit in it, and a real bar is black th
 screen) can only get bigger by losing a little of its sides or being stretched a little taller. *Enlarge
 letterboxed pictures* (System settings → Display) does both, half and half, each up to its own limit: by default
 8 % of the width cut off and 5 % of stretch. That fills the screen with a 1.85:1 or 2:1 picture, and takes a
-2.39:1 film from 74 % to 85 % of the screen's height. Every change of size eases over half a second. Leave it off
-with a constant-height (scope) screen setup, which handles the shape with its own zoom.
+2.39:1 film from 74 % to 85 % of the screen's height. Every change of size eases over half a second. On a scope
+screen it does the same for pictures wider than the screen, such as 2.76:1.
 
 **NLS (non-linear stretch).** Enlarging a scope film costs some of its width, cut off left and right, or
 stretching it taller, which makes faces look long. With *NLS* (System settings → Display) set to *Gentle* or
@@ -113,11 +113,25 @@ of its width; *Full* the outer half to at most 70 %. On *Fill*, a 2.39:1 film fi
 stretch at all; at the other sizes, the picture is bigger for the same cut. Rows are never touched, so the bars
 and subtitles in them stay as they are.
 
-**Widening 4:3 pictures.** *Widen 4:3 pictures* (System settings → Display) stretches a 4:3 picture (old TV,
-older films) out sideways with the same shader, a little and evenly in the middle and more towards the edges, so
-people in the middle keep close to their true shape. *Partly* makes the middle 8 % wider and fills 90 % of the
-width; *Fully* makes it 15 % wider and fills it all, with the outermost edges stretched about 1.75 times. It
-works whatever NLS is set to, and leaves other shapes alone.
+**Widening narrower pictures.** *Widen narrower pictures* (System settings → Display) stretches a picture about
+a third narrower than the screen out sideways with the same shader: a 4:3 picture (old TV, older films) on a 16:9
+screen, or a 16:9 or 1.85:1 one on a scope screen. It's stretched a little and evenly in the middle and more
+towards the edges, so people in the middle keep close to their true shape. *Partly* makes the middle 8 % wider
+and fills 90 % of the width; *Fully* makes it 15 % wider and fills it all, with the outermost edges stretched
+about 1.75 times. It works whatever NLS is set to, and leaves other shapes alone.
+
+**Scope screens and anamorphic lenses.** *Screen shape* and *Anamorphic lens* (System settings → Display) tell
+vproc what the picture lands on; every size, NLS and widening setting then works to that screen.
+- *A scope screen with no lens*: set the projector's zoom so a scope film's picture fills the screen, its black
+  bars falling above and below it, off the screen. vproc fits everything else into the screen: a 16:9 picture
+  at the screen's full height with room at the sides, a 1.85:1 one likewise. Subtitles in a scope film's bottom
+  bar would land below the screen, so while there are any the whole picture is shown a little smaller to keep
+  them on it. On-screen info and the Picture menu stay on the screen too.
+- *An anamorphic lens* left in place for everything: vproc stretches a scope film taller to fill the whole
+  picture, for the lens to widen back to its shape, and makes everything else narrower by as much as the lens
+  widens it. Set the projector to show the picture as it is, with no stretch or anamorphic mode of its own. The
+  screen is taken to be the lens's shape (2.37:1 for a 1.33× lens on a 16:9 projector). On-screen info's text is
+  widened by the lens too, for now.
 
 **Subtitles in the bars.** Some players put subtitles in the black bars, where enlarging would push them off the
 screen. vproc finds them (the capture program reports, a few times a second, which rows of the frame are lit
@@ -381,7 +395,9 @@ The ones you're most likely to touch:
 | `VPROC_ENLARGE_LETTERBOX` | `false` | Make a letterboxed picture bigger by cutting a little off its sides and stretching it a little taller |
 | `VPROC_LETTERBOX_CUT` | `8` | The most of the picture's width enlarging may cut off, in percent (0–25) |
 | `VPROC_LETTERBOX_STRETCH` | `5` | The most enlarging may stretch the picture taller, in percent (0–15) |
-| `VPROC_WIDEN_43` | `off` | Widen 4:3 pictures: `off`, `partly` (90 % of the width) or `fully`, a little in the middle and more towards the edges |
+| `VPROC_WIDEN` | `off` | Widen pictures a third or so narrower than the screen (4:3 on 16:9; 16:9 or 1.85:1 on scope): `off`, `partly` (90 % of the width) or `fully` |
+| `VPROC_SCREEN_SHAPE` | `16:9` | Your screen's shape: `16:9`, `2.35:1`, `2.37:1`, `2.39:1` or `2.40:1` |
+| `VPROC_ANAMORPHIC_LENS` | `none` | An anamorphic lens left in place for everything: `none`, `1.25x` or `1.33x` |
 | `VPROC_NLS` | `off` | NLS for enlarged pictures: `off`, `gentle` or `full`; the sides are squeezed in so more of the width fits |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |
 | `VPROC_VULKAN_DISPLAY` | `0` | Which display, if the GPU has several connected |
