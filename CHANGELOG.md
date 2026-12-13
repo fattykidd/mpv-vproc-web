@@ -28,10 +28,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   picture and everything else is made narrower, so the lens shows all of it at its true shape. Picture sizes, NLS
   and widening all work to the screen. Changes apply live.
 - **Subtitles in the bars** (System settings → Display, or `VPROC_SUBTITLES`): on Move, an enlarged picture keeps
-  its full size and dlcap moves subtitles from the bottom bar onto the bottom of the picture on
-  screen (a film's signs in the top bar onto its top), each letter with its dark outline. Text moves only when
-  it would otherwise be off the screen. A subtitle too tall for the bar, its first line over the picture, is kept
-  in view instead, so its lines stay in order: dlcap spots that line and leaves the frame alone. Keep, the default, works as before.
+  its full size and dlcap moves subtitles from the bottom bar onto the bottom of the picture on screen (a film's
+  signs in the top bar onto its top), each letter with its dark outline. Text moves only when it would otherwise
+  be off the screen. A subtitle too tall for the bar, its first line over the picture, is kept in view instead, so
+  its lines stay in order: dlcap spots that line and leaves the frame alone. Keep, the default, works as before.
 - **Geometry** (the Picture menu's second page, or `PUT /api/geometry`): moves the picture's four corners and the
   middles of its four edges by display pixels, with rings on screen showing all eight points, for a projector that
   can't sit square to its screen or a screen that isn't quite flat. The picture between them follows smoothly.
