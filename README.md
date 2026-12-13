@@ -154,6 +154,11 @@ frame alone, and vproc keeps that bar's subtitles in view the old way for the ne
 order and the picture doesn't change size from one subtitle to the next. And a player's own on-screen display over
 the bars (its progress line lit right across) is never taken for subtitles.
 
+One thing to know with *Move*: vproc learns which rows to move from the text it sees, and forgets them after 30
+seconds without any. Dialogue subtitles follow one another closely enough that it never forgets. But subtitles far
+apart, such as forced ones for a few lines of another language, each start in the bar, off the screen, for a
+fraction of a second (a fifth to half of one) before they're moved up.
+
 The remote's *Picture size* select changes this while you watch: *Off*, *Small* (4 % cut, 2.5 % stretch),
 *Medium* (8 %, 5 %), *Large* (12 %, 6 %) or *Fill* (up to 25 %, 8 %: a scope film fills the screen). At each step
 the picture goes back to its whole, unenlarged self for a few seconds, with what would be cut off darkened and a
