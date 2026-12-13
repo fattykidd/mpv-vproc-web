@@ -179,6 +179,12 @@ FIELDS: tuple[Field, ...] = (
     Field("LIGHT_HDR", "light_hdr", "Light output for HDR", "Projector",
           "The same for HDR10, HLG and LLDV signals; usually higher than SDR's. Empty: left alone.",
           kind="number", placeholder="", live=True),
+    Field("LIGHT_DIMMING", "light_dimming", "Dim for dark scenes", "Projector",
+          "In HDR10 and LLDV, turns the laser down for dark scenes, as far as the scene's brightest part still "
+          "fits, and tells the tone mapping exactly how much light is gone, so the picture looks the same with a "
+          "deeper black. It works from Light output for HDR, which must be set, and from the Output curve "
+          "measured on a VPL-XW5000ES: there Output 0 still gives about two thirds of the light, so blacks go "
+          "up to a third deeper. Turn the projector's own Dynamic Control off.", kind="toggle", live=True),
     Field("ANNOUNCE", "announce", "Announce on the network", "Network",
           "Publish vproc on the local network (mDNS, as _vproc._tcp) so remotes and apps can find it by name, "
           "without being given its address. Off: nothing is announced.", kind="toggle", live=True),

@@ -158,6 +158,7 @@ class Config:
     projector_password: str = ""
     light_sdr: int | None = None
     light_hdr: int | None = None
+    light_dimming: bool = False  # dim the laser for dark HDR scenes, the tone mapping told how much (dimming.py)
     # Announce vproc on the local network (mDNS, _vproc._tcp) so remotes and apps find it by name.
     announce: bool = False
     osd_volume: bool = True
@@ -235,6 +236,8 @@ class Config:
             kw["nls"] = v.strip().lower()
         if (v := get("WIDEN")) is not None:
             kw["widen"] = v.strip().lower()
+        if (v := get("LIGHT_DIMMING")) is not None:
+            kw["light_dimming"] = _bool(v, "VPROC_LIGHT_DIMMING")
         for key, attr in {"LIGHT_SDR": "light_sdr", "LIGHT_HDR": "light_hdr"}.items():
             if (v := get(key)) is not None:
                 kw[attr] = _int(v, f"VPROC_{key}") if v.strip() else None

@@ -39,6 +39,22 @@ STALE = 0.25  # seconds: frames this much older than mpv's reading aren't checke
 SHOWN_PEAK = 0.25  # seconds of checked frames the status's frame peak covers
 
 
+def level_nits(level: int, full_range: bool = False) -> float:
+    """A sample level (0-1023, as dlcap reports it) in nits, on the PQ scale."""
+    signal = level / 1023 if full_range else (level - 64) / 876
+    return pq_to_nits(signal)
+
+
+def frame_peak(frame: dict[str, Any], percentile: float, full_range: bool = False) -> tuple[int, float] | None:
+    """A frame's number and its peak in nits, from dlcap's report of it: of its brightest samples, the
+    one the tone mapping's Peak percentile would pick. None for a report that doesn't hold one."""
+    n, samples, top = frame.get("n"), frame.get("samples"), frame.get("top")
+    if not isinstance(n, int) or not isinstance(samples, int) or not top:
+        return None
+    rank = min(len(top) - 1, max(0, math.ceil(samples * max(0.0, 1 - percentile / 100)) - 1))
+    return n, level_nits(int(top[rank]), full_range)
+
+
 @dataclass
 class Episode:
     """A run of clipped frames."""
@@ -75,19 +91,14 @@ class HighlightWatch:
 
     def nits(self, level: int) -> float:
         """A sample level (0-1023, as dlcap reports it) in nits, on the PQ scale."""
-        signal = level / 1023 if self.full_range else (level - 64) / 876
-        return pq_to_nits(signal)
+        return level_nits(level, self.full_range)
 
     def add_frames(self, frames: list[dict[str, Any]], percentile: float) -> None:
         """Frames' peaks from dlcap. percentile is the tone mapping's Peak percentile: of each
         frame's brightest samples, the one it would pick."""
-        share = max(0.0, 1 - percentile / 100)
         for frame in frames:
-            n, samples, top = frame.get("n"), frame.get("samples"), frame.get("top")
-            if not isinstance(n, int) or not isinstance(samples, int) or not top:
-                continue
-            rank = min(len(top) - 1, max(0, math.ceil(samples * share) - 1))
-            self._frames.append((n, self.nits(int(top[rank]))))
+            if (found := frame_peak(frame, percentile, self.full_range)) is not None:
+                self._frames.append(found)
 
     def add_curve(self, shown: int, curve_peak: float, display_peak: float = 0.0) -> list[Episode]:
         """mpv is showing frame number shown, tone-mapped for a peak of curve_peak nits on a display

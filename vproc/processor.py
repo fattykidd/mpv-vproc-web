@@ -45,6 +45,8 @@ from .highlights import HighlightWatch
 from .hyperion import HyperionWatch
 from .osd_info import OsdInfo
 from .projector import Projector
+from .dimming import STEP_EVERY, Dimming
+from .highlights import frame_peak
 from . import geometry, nls, subtitles
 from .osd_menu import OsdMenu
 from .simple import Control
@@ -172,6 +174,11 @@ class Processor:
         self.hyperion = HyperionWatch(config.hyperion_host, self.osd_info)
         self.projector = Projector(config.projector_host, config.projector_password, config.light_sdr,
                                    config.light_hdr)
+        self._dim_enabled = config.light_dimming  # dim the laser for dark HDR scenes (see dimming.py)
+        self.dimming = Dimming()
+        self._dim_output: int | None = None  # the Output dimming has set, while it runs
+        self._dim_share = 1.0  # the display's peak now, as a share of its peak at full Output
+        self._dimming_task: asyncio.Task | None = None
         self._video_shown: str | None = None  # the signal On-screen info last showed
         self.osd_menu = OsdMenu(_MenuBackend(self), self._send_overlay, area=self._picture_on_screen)
         self.screen = (config.screen_peak, config.screen_contrast)  # for the Simple controls; kept live by the API
@@ -257,6 +264,10 @@ class Processor:
 
     async def stop(self) -> None:
         self._stopping = True
+        dimmed, full = self._dim_output, self.projector.hdr
+        await self._stop_dimming()
+        if dimmed is not None and full is not None and dimmed != full:
+            await self.projector.set_output(full)  # not left dimmed with nothing to follow the picture
         await self.hyperion.stop()
         await self.announcer.stop()
         await self.remote.stop()
@@ -334,7 +345,7 @@ class Processor:
             },
             "alignment": self.alignment.to_dict(),
             "geometry": self.geometry.to_dict(),
-            "projector": self.projector.status(),
+            "projector": self._projector_status(),
             "network": self.announcer.status(),
             "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES),
                      "nls": self._nls, "widen": self._widen,
@@ -766,6 +777,8 @@ class Processor:
         """The active preset's values, with the screen's colour space over them, and game mode's
         changes over those while it's on."""
         values = {**self.store.values(), **SCREEN_TARGETS.get(self._screen_colour, {}), **self.game.overrides()}
+        if self._dim_share < 1.0:  # the laser is dimmed: the display's peak is that much lower
+            values["target-peak"] = round(self._full_peak() * self._dim_share, 1)
         if self._own_shaders():
             values.setdefault("glsl-shaders", "off")  # so vproc's shaders are loaded with or without another
         return values
@@ -940,7 +953,9 @@ class Processor:
         if label != self._video_shown:  # mpv restarting on the same signal isn't news
             self._video_shown = label
             self.osd_info.video(label)
+            await self._stop_dimming()
             await self.projector.signal(self._hdr_signal())
+            self._start_dimming()
             self._notify()
 
     def _hdr_signal(self) -> bool:
@@ -948,11 +963,77 @@ class Processor:
         colorimetry = self._colorimetry
         return bool(colorimetry and (colorimetry.transfer in ("pq", "hlg") or colorimetry.lldv))
 
-    async def set_projector(self, host: str, password: str, sdr: int | None, hdr: int | None) -> None:
-        """Changes the projector's address or the light outputs, and sets the one for what's playing now."""
+    async def set_projector(self, host: str, password: str, sdr: int | None, hdr: int | None,
+                            dimming: bool | None = None) -> None:
+        """Changes the projector's address, the light outputs or dimming, and sets the light for what's
+        playing now."""
+        await self._stop_dimming()
         self.projector.configure(host, password, sdr, hdr)
+        if dimming is not None:
+            self._dim_enabled = dimming
         await self.projector.signal(self._hdr_signal())
+        self._start_dimming()
         self._notify()
+
+    # ------------------------------------------------------------------ dimming (see dimming.py)
+
+    def _dimmable(self) -> bool:
+        """Whether dimming can run now: on, PQ HDR playing (HDR10 or LLDV), and a projector that's on with
+        a Light output for HDR to dim from."""
+        p = self.projector
+        return bool(self._dim_enabled and self._highlights and self._hdr_signal() and p.adcp
+                    and p.hdr is not None and p.power == "on")
+
+    def _full_peak(self) -> float:
+        """The display's peak at full Output: the preset's Display peak, or Screen peak when that's left to mpv."""
+        values = {**self.store.values(), **self.game.overrides()}
+        peak = values.get("target-peak")
+        return float(peak) if isinstance(peak, (int, float)) else float(self.screen[0])
+
+    def _start_dimming(self) -> None:
+        if self._dimmable() and not (self._dimming_task and not self._dimming_task.done()):
+            self.dimming.reset()
+            self._dim_output = self.projector.hdr
+            self._dimming_task = asyncio.create_task(self._dim(), name="dimming")
+
+    async def _stop_dimming(self) -> None:
+        """Stops dimming and gives the tone mapping back the display's full peak. The Output is left for the
+        caller: the next signal's light, or the full one."""
+        if self._dimming_task and not self._dimming_task.done():
+            self._dimming_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._dimming_task
+        self._dimming_task = None
+        self._dim_output = None
+        if self._dim_share != 1.0:
+            self._dim_share = 1.0
+            await self._apply_settings()
+
+    async def _dim(self) -> None:
+        """Follows the scene's peak: the laser up at once or down a step at a time, target-peak with it."""
+        while True:
+            await asyncio.sleep(STEP_EVERY)
+            full, current = self.projector.hdr, self._dim_output
+            if full is None or current is None or not self._dimmable():
+                continue
+            target = Dimming.next_output(current, self.dimming.wanted(full, self._full_peak()))
+            if target == current:
+                continue
+            if not await self.projector.set_output(target):
+                continue  # not reached this time; the next step tries again
+            self._dim_output = target
+            self._dim_share = Dimming.peak_share(target, full)
+            await self._apply_settings()
+            self._notify()
+
+    def _projector_status(self) -> dict[str, Any] | None:
+        status = self.projector.status()
+        if status is not None:
+            peak = self.dimming.scene_peak()
+            status["dimming"] = {"enabled": self._dim_enabled, "active": self._dim_output is not None,
+                                 "output": self._dim_output, "share": round(self._dim_share, 3),
+                                 "scene_peak": round(peak, 1) if peak is not None else None}
+        return status
 
     def _whole_frame(self) -> Placement:
         """Where the whole frame goes: as it is on a 16:9 screen, else fitted to the screen."""
@@ -1467,6 +1548,11 @@ class Processor:
                               held=event.get("held") or [])
             if self._highlights:
                 self._highlights.add_frames(event.get("frames") or [], self._percentile)
+                if self._dimming_task:
+                    full_range = bool(self._segment and self._segment.is_rgb and self.config.rgb_range == "full")
+                    for frame in event.get("frames") or []:
+                        if (found := frame_peak(frame, self._percentile, full_range)) is not None:
+                            self.dimming.add_peak(found[1])
                 self.recorder.add_frames(event.get("frames") or [])
             if self._cuts:
                 self._cuts.add_frames(event.get("frames") or [])

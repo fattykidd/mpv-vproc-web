@@ -324,6 +324,17 @@ projector is off. With a projector set, the Picture menu gains a *Light output* 
 press, until the next signal. If ADCP's *Requires Authentication* is on, put the projector's web administrator
 password in `VPROC_PROJECTOR_PASSWORD` in `.env`. The Output panel shows the projector, its power and its Output.
 
+*Dim for dark scenes* goes further in HDR10 and LLDV. A projector's black is its light times what its panels let
+through, so in a dark scene, whose brightest part is well under the screen's peak, vproc turns the laser down and
+tells the tone mapping the screen's peak is that much lower. HDR is mapped in nits, so everything in the scene looks
+as it did, and only the black gets deeper. The laser goes down gradually once a scene has stayed dark, a few steps
+of Output at a time, and back up at once when the picture brightens (a highlight that arrives first is tone-mapped
+down for a moment, never clipped). How much light each Output gives comes from a curve measured on a VPL-XW5000ES
+with a colorimeter: there Output 0 still gives about two thirds of Output 100's light, so blacks go up to a third
+deeper, no more. It dims from *Light output for HDR*, which must be set, and from the preset's Display peak as the
+screen's peak at that Output. Turn the projector's own Dynamic Control off: it would dim behind the tone mapping's
+back.
+
 **Geometry.** For a projector that can't sit square to its screen, or a screen that isn't quite flat, the Picture
 menu's last row opens a second page that moves eight points of the picture: its four corners and the middles of
 its four edges. Pick a point, then move it across and up or down, two display pixels a press (right moves it up);
@@ -439,6 +450,7 @@ The ones you're most likely to touch:
 | `VPROC_SUBTITLES` | `keep` | Subtitles in the bars: `keep` them in view by moving or shrinking the picture, or `move` them into the picture |
 | `VPROC_PROJECTOR_HOST` | – | A Sony projector's address for its light output over ADCP (`192.168.1.30`, or `host:port` if ADCP's port was changed) |
 | `VPROC_PROJECTOR_PASSWORD` | – | The projector's web administrator password, if its ADCP asks for one (`.env` only) |
+| `VPROC_LIGHT_DIMMING` | `false` | Dim the laser for dark HDR scenes, the tone mapping told how much (needs `VPROC_LIGHT_HDR`) |
 | `VPROC_LIGHT_SDR` / `VPROC_LIGHT_HDR` | – | The laser Output (0–100) set for SDR and for HDR signals; empty leaves the projector's own |
 | `VPROC_NLS` | `off` | NLS for enlarged pictures: `off`, `gentle` or `full`; the sides are squeezed in so more of the width fits |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |

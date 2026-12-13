@@ -1335,3 +1335,40 @@ def test_the_projectors_light_is_set_for_each_settled_signal(tmp_path, monkeypat
             await fake.stop()
 
     run(scenario())
+
+
+def test_a_dark_hdr_scene_dims_the_laser_and_the_tone_mappings_peak_with_it(tmp_path, monkeypatch):
+    from test_projector import FakeProjector
+
+    from vproc import dimming
+    from vproc import processor as processor_module
+
+    monkeypatch.setattr(processor_module, "VIDEO_INFO_AFTER", 0.2)
+    monkeypatch.setattr(dimming, "STEP_EVERY", 0.02)
+    monkeypatch.setattr(processor_module, "STEP_EVERY", 0.02)
+    peaks = lambda: [e["value"] for e in h.entries(event="set", name="target-peak")]  # noqa: E731
+
+    async def scenario():
+        nonlocal h
+        fake = FakeProjector(light=100)
+        port = await fake.start()
+        h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch, projector_host=f"127.0.0.1:{port}",
+                    light_sdr=40, light_hdr=100, light_dimming=True)
+        await h.processor.start()
+        try:
+            # The simulated picture is black: the laser eases down to Output 0, a step at a time.
+            await h.until(lambda: fake.light == 0, what="the laser dimmed for the dark scene")
+            steps = [c for c in fake.commands if c.startswith("light_output_val ") and "?" not in c]
+            assert len(steps) >= 100 // dimming.DOWN_STEP  # never more than a step at a time
+            await h.until(lambda: peaks() and float(peaks()[-1]) == pytest.approx(67.7), what="the peak told")
+            status = h.processor.status()["projector"]["dimming"]
+            assert status["active"] and status["output"] == 0 and status["share"] == pytest.approx(0.677)
+
+            await h.processor.set_projector(f"127.0.0.1:{port}", "", 40, 100, False)  # turned off
+            assert fake.light == 100 and float(peaks()[-1]) == 100.0  # full light, full peak
+        finally:
+            await h.processor.stop()
+            await fake.stop()
+
+    h = None
+    run(scenario())

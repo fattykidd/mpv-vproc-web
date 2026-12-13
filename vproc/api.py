@@ -497,9 +497,9 @@ def create_app(
             await processor.set_nls(config.nls)
         if "widen" in live:
             await processor.set_widen(config.widen)
-        if {"projector_host", "light_sdr", "light_hdr"} & live.keys():
+        if {"projector_host", "light_sdr", "light_hdr", "light_dimming"} & live.keys():
             await processor.set_projector(config.projector_host, config.projector_password, config.light_sdr,
-                                          config.light_hdr)
+                                          config.light_hdr, config.light_dimming)
         if "subtitles" in live:
             await processor.set_subtitles(config.subtitles)
         if {"screen_shape", "anamorphic_lens"} & live.keys():

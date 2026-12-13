@@ -10,6 +10,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Dim for dark scenes** (System settings → Projector, or `VPROC_LIGHT_DIMMING`): in HDR10 and LLDV, vproc turns
+  the laser down for a dark scene, as far as its brightest part still fits, and tells the tone mapping exactly how
+  much light is gone (target-peak), so the scene looks the same with a deeper black. Down gradually, up at once.
+  How much light each Output gives comes from a curve measured on a VPL-XW5000ES, where Output 0 still gives about
+  two thirds of the light: blacks go up to a third deeper. It dims from Light output for HDR.
+
 ## [0.7.0] - 2026-12-13
 
 ### Added

@@ -423,7 +423,9 @@ function projectorText(p) {
   if (!p.power) return "Connecting…";
   if (p.power !== "on") return `Projector ${p.power}`;
   const level = (v) => (v == null ? "its own" : v);
-  return `Light output ${p.light ?? "—"} (SDR: ${level(p.sdr)} · HDR: ${level(p.hdr)})`;
+  const dim = p.dimming?.active && p.dimming.output !== p.hdr
+    ? ` · dimmed for a dark scene, ${Math.round((1 - p.dimming.share) * 100)} % less light` : "";
+  return `Light output ${p.light ?? "—"} (SDR: ${level(p.sdr)} · HDR: ${level(p.hdr)})${dim}`;
 }
 
 function clock(seconds) {

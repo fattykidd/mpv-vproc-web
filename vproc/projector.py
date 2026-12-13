@@ -153,6 +153,20 @@ class Projector:
         self.light = value
         log.info("projector light output set to %d (%s)", value, "HDR" if self.hdr_signal else "SDR")
 
+    async def set_output(self, value: int) -> bool:
+        """Sets the Output straight away, without first asking whether the projector is on: for dimming,
+        which only runs with it on and changes it often. True if the projector took it."""
+        if not self.adcp:
+            return False
+        value = max(LIGHT_MIN, min(LIGHT_MAX, int(value)))
+        try:
+            await self.adcp.run(f"{LIGHT} {value * LIGHT_SCALE}")
+        except AdcpError as exc:
+            self._failed(exc)
+            return False
+        self.light, self.error = value, None
+        return True
+
     async def nudge(self, by: int) -> None:
         """Moves the Output by steps from where it is now (the Picture menu)."""
         if await self.refresh() and self.light is not None:
