@@ -32,6 +32,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   screen (a film's signs in the top bar onto its top), each letter with its dark outline. Text moves only when
   it would otherwise be off the screen. A subtitle too tall for the bar, its first line over the picture, is kept
   in view instead, so its lines stay in order: dlcap spots that line and leaves the frame alone. Keep, the default, works as before.
+- **Geometry** (the Picture menu's second page, or `PUT /api/geometry`): moves the picture's four corners and the
+  middles of its four edges by display pixels, with rings on screen showing all eight points, for a projector that
+  can't sit square to its screen or a screen that isn't quite flat. The picture between them follows smoothly.
+  Like Picture alignment, it belongs to the display and applies to everything shown.
 - **Where the cards go** (System settings → On-screen info, or `VPROC_OSD_CORNER`): On-screen info's video and
   audio cards can go in the top right corner, clear of a player's own information in the top left.
 

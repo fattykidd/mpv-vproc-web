@@ -4,8 +4,10 @@ Menu opens and closes it; Up and Down pick a row; Left and Right change it at on
 Back closes it. It closes by itself after a while without a key. The rows are the picture
 preset, the Simple controls (Brightness, Highlights, Shadows, Punch, Colour, Adaptation), the
 picture size and Picture alignment (moving the picture across and up or down, and growing or
-shrinking it, a couple of display pixels a press). It's drawn like On-screen info: an mpv OSD overlay in ASS, in the same
-panel style, at the left of the picture.
+shrinking it, a couple of display pixels a press). Its last row opens a second page, Geometry:
+one of eight points (see geometry.py) is picked, then moved across and up or down, with markers
+on screen showing where all eight are; Back returns to the first page. It's drawn like On-screen
+info: an mpv OSD overlay in ASS, in the same panel style, at the left of the picture.
 
 The menu reads and changes things through a Backend, so it knows nothing of mpv or presets'
 storage, and can be tested on its own. It also describes itself (describe(), GET /api/menu)
@@ -21,6 +23,8 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from .alignment import LIMIT
+from .geometry import LIMIT as GEOMETRY_LIMIT
+from .geometry import POINTS
 from .osd_info import (
     ACCENT,
     BLUE,
@@ -60,15 +64,19 @@ class Backend(Protocol):
     async def set_size(self, name: str) -> None: ...
     def alignment(self) -> dict[str, int]: ...  # x, y and size in display pixels
     async def set_alignment(self, name: str, value: int) -> None: ...
+    def geometry(self) -> dict[str, tuple[int, int]]: ...  # each point's move across and down, display pixels
+    async def set_geometry(self, point: str, x: int, y: int) -> None: ...
+    async def reset_geometry(self) -> None: ...
+    def screen_size(self) -> tuple[int, int]: ...  # the display's pixels
 
 
 @dataclass(frozen=True)
 class Row:
     label: str
     value: str
-    kind: str  # preset | control | size | align
+    kind: str  # preset | control | size | align | page | point | geometry | reset
     control: Control | None = None
-    name: str = ""  # which alignment: x, y or size
+    name: str = ""  # which alignment (x, y or size) or geometry axis (x or y), or the page a page row opens
     id: str = ""  # stable, for other remotes and apps: preset, a Simple control's name, picture_size, shift_x...
     position: int | None = None  # where a Simple control stands, 0 the recommended start
     minimum: int | None = None
@@ -93,11 +101,33 @@ class OsdMenu:
         self._area = area
         self.open = False
         self.selected = 0
+        self.page = "picture"  # or "geometry"
+        self.point = 0  # the geometry point being moved: its place in POINTS
         self._closer: asyncio.Task | None = None
 
     # ------------------------------------------------------------------ rows
 
-    def rows(self) -> list[Row]:
+    def rows(self, page: str | None = None) -> list[Row]:
+        """The rows of a page: the one showing, unless asked for another."""
+        return self._geometry_rows() if (page or self.page) == "geometry" else self._picture_rows()
+
+    def _geometry_rows(self) -> list[Row]:
+        points = self._backend.geometry()
+        name = list(POINTS)[self.point]
+        x, y = points.get(name, (0, 0))
+        moved = sum(1 for p in points.values() if p != (0, 0))
+        return [
+            Row("Back", "Picture", "page", name="picture", id="geometry_back"),
+            Row("Point", POINTS[name][0], "point", id="geometry_point",
+                options=tuple(label for label, _, _ in POINTS.values())),
+            Row("Move across", f"{abs(x)} px {'right' if x > 0 else 'left'}" if x else "as is", "geometry", name="x",
+                id="geometry_x", position=x, minimum=-GEOMETRY_LIMIT, maximum=GEOMETRY_LIMIT),
+            Row("Move up / down", f"{abs(y)} px {'down' if y > 0 else 'up'}" if y else "as is", "geometry", name="y",
+                id="geometry_y", position=-y, minimum=-GEOMETRY_LIMIT, maximum=GEOMETRY_LIMIT),
+            Row("Reset all points", f"{moved} moved" if moved else "none moved", "reset", id="geometry_reset"),
+        ]
+
+    def _picture_rows(self) -> list[Row]:
         names, active = self._backend.presets()
         values, defaults = self._backend.values(), self._backend.defaults()
         rows = [Row("Picture preset", active or "—", "preset", id="preset", options=tuple(names))]
@@ -124,6 +154,9 @@ class OsdMenu:
             Row("Grow / shrink", f"{grow:+d} px".replace("-", "−") if grow else "as is", "align", name="size",
                 id="grow", position=grow, minimum=-LIMIT, maximum=LIMIT),
         ]
+        moved = sum(1 for p in self._backend.geometry().values() if p != (0, 0))
+        rows.append(Row("Geometry", f"{moved} points moved" if moved else "as is", "page", name="geometry",
+                        id="geometry"))
         return rows
 
     # ------------------------------------------------------------------ keys
@@ -134,8 +167,11 @@ class OsdMenu:
             raise ValueError(f"unknown key {key!r}; expected one of {', '.join(KEYS)}")
         if not self.open:
             if key == "menu":
-                self.open, self.selected = True, 0
+                self.open, self.selected, self.page = True, 0, "picture"
                 await self._draw()
+            return
+        if key == "back" and self.page == "geometry":
+            await self._open_page("picture")
             return
         if key in ("menu", "ok", "back"):
             await self.close()
@@ -148,37 +184,73 @@ class OsdMenu:
         await self._draw()
 
     def describe(self) -> dict[str, Any]:
-        """The menu as data: its rows, what each holds and how it moves, for another remote or app."""
+        """The menu as data: its rows, what each holds and how it moves, for another remote or app.
+        Both pages' rows are listed, with the page each is on; rows that only turn the page are left out."""
         rows = []
-        for row in self.rows():
-            found: dict[str, Any] = {"id": row.id, "label": row.label, "value": row.value, "kind": row.kind}
-            if row.options:
-                found["options"] = list(row.options)
-            if row.minimum is not None:
-                found.update(position=row.position, minimum=row.minimum, maximum=row.maximum)
-            if row.kind == "align":
-                found["step"] = ALIGN_STEP
-                found["unit"] = "display pixels"
-            rows.append(found)
-        return {"open": self.open, "selected": self.selected if self.open else None, "rows": rows, "keys": list(KEYS)}
+        for page in ("picture", "geometry"):
+            for row in self.rows(page):
+                if row.kind == "page":
+                    continue
+                rows.append(self._describe_row(row) | {"page": page})
+        return {"open": self.open, "page": self.page if self.open else None,
+                "selected": self.selected if self.open else None, "rows": rows, "keys": list(KEYS)}
+
+    @staticmethod
+    def _describe_row(row: Row) -> dict[str, Any]:
+        found: dict[str, Any] = {"id": row.id, "label": row.label, "value": row.value, "kind": row.kind}
+        if row.options:
+            found["options"] = list(row.options)
+        if row.minimum is not None:
+            found.update(position=row.position, minimum=row.minimum, maximum=row.maximum)
+        if row.kind in ("align", "geometry"):
+            found["step"] = ALIGN_STEP
+            found["unit"] = "display pixels"
+        return found
 
     async def step(self, row_id: str, by: int) -> None:
         """Moves a row by steps (right is +), as Left and Right do in the menu, without opening it."""
-        if not any(row.id == row_id for row in self.rows()):
+        def find() -> Row | None:
+            return next((row for page in ("picture", "geometry") for row in self.rows(page)
+                         if row.id == row_id and row.kind != "page"), None)
+
+        if find() is None:
             raise KeyError(row_id)
         for _ in range(abs(by)):  # each step reads the row afresh, as a key press would
-            row = next(row for row in self.rows() if row.id == row_id)
-            await self._change(row, 1 if by > 0 else -1)
+            await self._change(find(), 1 if by > 0 else -1)
         await self.redraw()
 
     async def close(self) -> None:
         if self._closer and not self._closer.done() and self._closer is not asyncio.current_task():
             self._closer.cancel()
-        self.open = False
+        self.open, self.page = False, "picture"
         await self._send(MENU_ID, None)
 
+    async def _open_page(self, page: str) -> None:
+        """Turns to a page, on its first row going in and on the row that opened it coming back."""
+        came_from = self.page
+        self.page = page
+        rows = self.rows()
+        self.selected = next((i for i, row in enumerate(rows) if row.kind == "page" and row.name == came_from), 0)
+        if page == "geometry":
+            self.selected = 1  # the point to move
+        await self._draw()
+
     async def _change(self, row: Row, by: int) -> None:
-        if row.kind == "preset":
+        if row.kind == "page":
+            await self._open_page(row.name)
+        elif row.kind == "point":
+            self.point = (self.point + by) % len(POINTS)
+        elif row.kind == "geometry":
+            name = list(POINTS)[self.point]
+            x, y = self._backend.geometry().get(name, (0, 0))
+            if row.name == "x":
+                x = max(-GEOMETRY_LIMIT, min(GEOMETRY_LIMIT, x + by * ALIGN_STEP))
+            else:  # right moves the point up
+                y = max(-GEOMETRY_LIMIT, min(GEOMETRY_LIMIT, y - by * ALIGN_STEP))
+            await self._backend.set_geometry(name, x, y)
+        elif row.kind == "reset":
+            await self._backend.reset_geometry()
+        elif row.kind == "preset":
             names, active = self._backend.presets()
             if (name := _step(names, active, by)) is not None:
                 await self._backend.activate_preset(name)
@@ -206,7 +278,10 @@ class OsdMenu:
     async def _draw(self) -> None:
         rows = self.rows()
         self.selected = min(self.selected, len(rows) - 1)
-        await self._send(MENU_ID, menu_ass(rows, self.selected, self._area()))
+        ass = menu_ass(rows, self.selected, self._area(), "Geometry" if self.page == "geometry" else "Picture")
+        if self.page == "geometry":
+            ass += "\n" + markers_ass(self._backend.geometry(), list(POINTS)[self.point], self._backend.screen_size())
+        await self._send(MENU_ID, ass)
         if self._closer and not self._closer.done():
             self._closer.cancel()
         self._closer = asyncio.get_running_loop().create_task(self._close_later(), name="osd menu")
@@ -216,14 +291,14 @@ class OsdMenu:
         await self.close()
 
 
-def menu_ass(rows: list[Row], selected: int, area: Area = WHOLE_SCREEN) -> str:
+def menu_ass(rows: list[Row], selected: int, area: Area = WHOLE_SCREEN, title: str = "Picture") -> str:
     """The menu: a title, a row for each setting with the chosen one picked out, and a key hint."""
     left, top, _, bottom = area
     h = TITLE_HEIGHT + len(rows) * ROW_HEIGHT + FOOT_HEIGHT
     x = left * WIDTH + 40
     y = max(0.0, (top + bottom) / 2 * HEIGHT - h / 2)
     events = [_box(x, y, PANEL_WIDTH, h, PANEL, MENU_ALPHA),
-              _words(x + PAD, y + TITLE_HEIGHT / 2 + 2, 4, 20, BLUE, "Picture")]
+              _words(x + PAD, y + TITLE_HEIGHT / 2 + 2, 4, 20, BLUE, title)]
     for i, row in enumerate(rows):
         ry = y + TITLE_HEIGHT + i * ROW_HEIGHT
         middle = ry + ROW_HEIGHT / 2
@@ -236,4 +311,26 @@ def menu_ass(rows: list[Row], selected: int, area: Area = WHOLE_SCREEN) -> str:
                    _words(x + PANEL_WIDTH - PAD, middle, 6, 20, TEXT if chosen else SOFT, value, bold=chosen)]
     hint_y = y + h - FOOT_HEIGHT / 2
     events.append(_words(x + PAD, hint_y, 4, 15, DIM, "▲▼ choose   ◀▶ change   OK done"))
+    return "\n".join(events)
+
+
+MARKER = 9  # half a geometry marker's width, in canvas lines
+
+
+def markers_ass(points: dict[str, tuple[int, int]], chosen: str, screen: tuple[int, int]) -> str:
+    """A ring at each geometry point, where it's moved to now: the one being moved in purple, the
+    others soft. Kept inside the screen's edges, so a corner's ring shows whole."""
+    width, height = screen
+    events = []
+    for name, (_, u, v) in POINTS.items():
+        dx, dy = points.get(name, (0, 0))
+        x = (u + 1) / 2 * WIDTH + dx * WIDTH / max(1, width)
+        y = (v + 1) / 2 * HEIGHT + dy * HEIGHT / max(1, height)
+        x, y = min(max(x, MARKER + 3), WIDTH - MARKER - 3), min(max(y, MARKER + 3), HEIGHT - MARKER - 3)
+        colour, ring = (ACCENT, 3) if name == chosen else (SOFT, 2)
+        events.append(f"{{\\an7\\pos({x - MARKER:.0f},{y - MARKER:.0f})\\bord{ring}\\shad0\\3c{colour}\\1a&HFF&\\p1}}"
+                      f"m {MARKER} 0 b {MARKER * 1.55:.1f} 0 {MARKER * 2} {MARKER * 0.45:.1f} {MARKER * 2} {MARKER} "
+                      f"b {MARKER * 2} {MARKER * 1.55:.1f} {MARKER * 1.55:.1f} {MARKER * 2} {MARKER} {MARKER * 2} "
+                      f"b {MARKER * 0.45:.1f} {MARKER * 2} 0 {MARKER * 1.55:.1f} 0 {MARKER} "
+                      f"b 0 {MARKER * 0.45:.1f} {MARKER * 0.45:.1f} 0 {MARKER} 0{{\\p0}}")
     return "\n".join(events)

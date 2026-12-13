@@ -83,6 +83,12 @@ class AlignmentUpdate(Strict):
     size: int | None = None
 
 
+class GeometryUpdate(Strict):
+    point: str
+    x: int | None = None
+    y: int | None = None
+
+
 class OsdMessage(Strict):
     message: str = Field(min_length=1, max_length=200)
     duration_ms: int = Field(default=3000, ge=100, le=60000)
@@ -356,6 +362,22 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
         return processor.alignment.to_dict()
+
+    @app.put("/api/geometry", dependencies=api)
+    async def set_geometry(body: GeometryUpdate) -> dict[str, Any]:
+        """Moves one of geometry's eight points (tl, t, tr, r, br, b, bl, l) to x across (right +) and y
+        down (down +), in display pixels."""
+        try:
+            await processor.set_geometry(body.point, body.x, body.y)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return processor.geometry.to_dict()
+
+    @app.delete("/api/geometry", dependencies=api)
+    async def reset_geometry() -> dict[str, Any]:
+        """Puts all eight of geometry's points back."""
+        await processor.set_geometry(reset=True)
+        return processor.geometry.to_dict()
 
     @app.post("/api/menu", dependencies=api)
     async def menu_key(body: MenuKey) -> dict[str, Any]:

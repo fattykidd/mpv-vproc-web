@@ -16,6 +16,7 @@ class Backend:
         self.preset_values = {"HDR Film": {}, "SDR": {}, "Night": {"saturation": 10}}
         self.size_names, self.size = ["Off", "Small", "Medium", "Large", "Fill"], "Medium"
         self.align = {"x": 0, "y": 0, "size": 0}
+        self.points = {name: (0, 0) for name in ("tl", "t", "tr", "r", "br", "b", "bl", "l")}
         self.mpv_defaults = {"target-peak": "auto", "hdr-peak-percentile": 99.995, "target-contrast": "auto",
                              "hdr-contrast-recovery": 0.3, "saturation": 0, "hdr-peak-decay-rate": 20.0,
                              "hdr-scene-threshold-low": 1.0, "hdr-scene-threshold-high": 3.0}
@@ -49,6 +50,18 @@ class Backend:
 
     async def set_alignment(self, name, value):
         self.align[name] = value
+
+    def geometry(self):
+        return dict(self.points)
+
+    async def set_geometry(self, point, x, y):
+        self.points[point] = (x, y)
+
+    async def reset_geometry(self):
+        self.points = {name: (0, 0) for name in self.points}
+
+    def screen_size(self):
+        return 3840, 2160
 
 
 def test_position_finds_the_step_or_the_nearest():
@@ -98,8 +111,8 @@ def test_menu_keys_open_choose_change_and_close(monkeypatch):
         await menu.key("up")
         await menu.key("up")
         await menu.key("up")  # wraps round to the last row
-        assert rows[menu.selected] == "Grow / shrink"
-        for _ in range(3):
+        assert rows[menu.selected] == "Geometry"
+        for _ in range(4):
             await menu.key("up")
         assert rows[menu.selected] == "Picture size"
         await menu.key("right")
@@ -140,7 +153,7 @@ def test_menu_sits_at_the_left_of_the_picture_with_the_chosen_row_picked_out():
     assert ass.count("‹") == 1 and "‹  0  ›" in ass  # only the chosen row shows its arrows
     assert [r.label for r in rows][:2] == ["Picture preset", "Brightness"]
     assert rows[0].value == "HDR Film" and rows[7].value == "Medium"
-    assert [r.value for r in rows[8:]] == ["centred", "centred", "as is"]
+    assert [r.value for r in rows[8:]] == ["centred", "centred", "as is", "as is"]  # alignment, then geometry
     assert rows[1].value == "auto"  # Brightness left to mpv, as the web page shows it
 
 
@@ -167,4 +180,38 @@ def test_menu_describes_itself_and_moves_a_row_by_id():
         assert sent == []  # closed: nothing drawn
         with pytest.raises(KeyError):
             await menu.step("tilt", 1)
+    asyncio.run(scenario())
+
+
+def test_the_geometry_page_moves_a_point_with_markers_on_screen():
+    async def scenario():
+        backend = Backend()
+        sent = []
+
+        async def send(overlay, ass):
+            sent.append((overlay, ass))
+
+        menu = OsdMenu(backend, send)
+        await menu.key("menu")
+        await menu.key("up")  # the last row: Geometry
+        await menu.key("right")
+        assert menu.page == "geometry" and "Geometry" in sent[-1][1]
+        assert [r.label for r in menu.rows()][menu.selected] == "Point"
+        assert sent[-1][1].count("m 9 0 b ") == 8  # a ring at each point
+        await menu.key("right")  # the next point clockwise: Top
+        await menu.key("down")
+        await menu.key("right")  # across: right
+        await menu.key("down")
+        await menu.key("right")  # up / down: right moves it up
+        assert backend.points["t"] == (2, -2)
+        assert [r.value for r in menu.rows()][2:5] == ["2 px right", "2 px up", "1 moved"]
+
+        await menu.key("back")  # back to the first page, on the Geometry row
+        assert menu.open and menu.page == "picture" and menu.rows()[menu.selected].label == "Geometry"
+        assert menu.rows()[menu.selected].value == "1 points moved"
+        await menu.step("geometry_reset", 1)
+        assert backend.points["t"] == (0, 0)
+        ids = [r["id"] for r in menu.describe()["rows"]]
+        assert "geometry_x" in ids and "geometry" not in ids and "geometry_back" not in ids  # pages aren't settings
+        await menu.close()
     asyncio.run(scenario())

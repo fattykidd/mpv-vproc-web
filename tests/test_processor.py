@@ -1277,3 +1277,32 @@ def test_a_two_line_subtitle_is_kept_in_view_rather_than_moved(tmp_path, monkeyp
             await h.processor.stop()
 
     run(scenario())
+
+
+def test_geometry_loads_its_shader_with_the_first_point_moved(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch)
+    shaders = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shaders")]  # noqa: E731
+    opts = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shader-opts")]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames"), what="the picture playing")  # mpv settled
+            assert "geometry.glsl" not in str(h.processor._mpv_value("glsl-shaders", "off"))  # nothing moved
+            await h.processor.set_geometry("tr", -6, 4)
+            await h.until(lambda: shaders() and "geometry.glsl" in str(shaders()[-1]), what="the shader loaded")
+            started_with = h.processor._mpv_options(h.processor._target_values())["glsl-shaders"]
+            assert "geometry.glsl" in str(started_with)  # and a new mpv starts with it
+            await h.until(lambda: opts() and "geo_tr_x=-6" in opts()[-1] and "geo_tr_y=4" in opts()[-1],
+                          what="the point's move")
+            await h.processor.set_geometry("tr", -8)  # a second move only changes the values
+            await h.until(lambda: "geo_tr_x=-8" in opts()[-1] and "geo_tr_y=4" in opts()[-1], what="the new move")
+            assert h.processor.status()["geometry"]["moved"] == 1
+            await h.processor.set_geometry(reset=True)
+            await h.until(lambda: "geometry.glsl" not in str(shaders()[-1]), what="the shader dropped")
+            with pytest.raises(ValueError):
+                await h.processor.set_geometry("middle", 1, 1)
+        finally:
+            await h.processor.stop()
+
+    run(scenario())

@@ -242,6 +242,16 @@ def test_alignment(client):
     assert client.get("/api/status").json()["alignment"]["x"] == 4
 
 
+def test_geometry(client):
+    r = client.put("/api/geometry", json={"point": "tl", "x": 6, "y": 4})
+    assert r.status_code == 200, r.text
+    assert r.json()["points"]["tl"] == {"label": "Top left", "x": 6, "y": 4} and r.json()["moved"] == 1
+    assert client.put("/api/geometry", json={"point": "middle", "x": 1}).status_code == 400
+    assert client.put("/api/geometry", json={"point": "tl", "x": 500}).status_code == 400
+    assert client.get("/api/status").json()["geometry"]["moved"] == 1
+    assert client.delete("/api/geometry").json()["moved"] == 0
+
+
 def test_describe_and_menu_rows(client):
     described = client.get("/api/describe").json()
     assert described["name"] == "vproc" and described["menu"]["rows"][0]["id"] == "preset"

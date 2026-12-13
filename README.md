@@ -305,16 +305,26 @@ by default**: while off, nothing is announced on your network and no port is ope
 **Picture menu.** Add the *Picture menu* entity to your watching activity and open its page on the remote's
 screen: *Picture menu* at the top opens and closes the menu over the picture, the arrows choose a row and change
 it, and *OK* or *Back* closes it. The rows are the picture preset, the Simple controls (Brightness, Highlights,
-Shadows, Punch, Colour, Adaptation), the picture size and Picture alignment. A change applies at once and is
+Shadows, Punch, Colour, Adaptation), the picture size, Picture alignment and Geometry. A change applies at once and is
 saved to the active preset, as it would be in the web page. The menu closes by itself after 20 seconds without a key. The physical
 buttons keep driving your player; an activity of its own can give them to the menu instead (the entity maps
 Menu, the d-pad and Back for that).
 
-**Picture alignment.** The last three rows of the Picture menu move the picture across and up or down, and grow
+**Picture alignment.** Three rows of the Picture menu move the picture across and up or down, and grow
 or shrink it, two of the display's pixels a press, for a projector whose picture lands a little off the screen's
 frame. On *Shift up / down*, right moves the picture up. It belongs to the display, not a preset, so it applies to
 everything shown, test patterns included, and stays the same number of pixels however the picture is enlarged.
 The Output panel shows it when it isn't centred; `PUT /api/alignment` sets it directly.
+
+**Geometry.** For a projector that can't sit square to its screen, or a screen that isn't quite flat, the Picture
+menu's last row opens a second page that moves eight points of the picture: its four corners and the middles of
+its four edges. Pick a point, then move it across and up or down, two display pixels a press (right moves it up);
+rings on screen show where all eight are, the one being moved in purple, and the picture between them follows
+smoothly, so moving an edge's middle bows that edge. Back returns to the first page, and *Reset all points* puts
+them all back. Like alignment it belongs to the display, applies to everything shown, and is set in display
+pixels. Every pixel is resampled, which softens the picture very slightly, so with no point moved vproc's
+geometry shader isn't loaded at all. The Output panel shows how many points are moved; `PUT /api/geometry` and
+`DELETE /api/geometry` set and reset them directly.
 
 If the remote doesn't list the integration, check that the remote and the server are on the same network
 (mDNS doesn't cross VLANs or most guest networks) and that port 9095 isn't blocked by the server's firewall.
@@ -354,6 +364,8 @@ the menu's rows included. Off by default: nothing is announced.
 | GET | `/api/menu` | The on-screen menu's rows: id, label, value, and options or position with its range |
 | PUT | `/api/menu/rows/{id}` | `{"by": 1}`: moves a row by steps (right is +; for `shift_y`, up is +) without opening the menu |
 | PUT | `/api/alignment` | `{"x": 4, "y": -2, "size": 0}`: Picture alignment in display pixels (right, down and wider are +), each up to 200 |
+| PUT | `/api/geometry` | `{"point": "tl", "x": 6, "y": -4}`: moves one of Geometry's points (`tl`, `t`, `tr`, `r`, `br`, `b`, `bl`, `l`) in display pixels (right and down are +), up to 200 |
+| DELETE | `/api/geometry` | Puts all eight of Geometry's points back |
 | POST | `/api/menu` | `{"key": "menu"}`: the on-screen picture menu; `menu` opens and closes it, `up`, `down`, `left`, `right`, `ok`, `back` |
 | POST | `/api/osd` | `{"message": "...", "duration_ms": 3000}` |
 | POST | `/api/stats-overlay` | `{"page": null}` toggles mpv's stats overlay |

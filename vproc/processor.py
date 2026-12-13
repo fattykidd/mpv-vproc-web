@@ -22,6 +22,7 @@ from typing import Any
 from .capture import CaptureProcess
 from . import __version__
 from .alignment import Alignment
+from .geometry import Geometry
 from .announce import Announcer
 from .bars import DARK_NITS
 from .bars import LABEL as BARS_LABEL
@@ -43,7 +44,7 @@ from .recorder import PEAK_SETTINGS, Recorder
 from .highlights import HighlightWatch
 from .hyperion import HyperionWatch
 from .osd_info import OsdInfo
-from . import nls, subtitles
+from . import geometry, nls, subtitles
 from .osd_menu import OsdMenu
 from .simple import Control
 from .simple import controls as simple_controls
@@ -174,6 +175,7 @@ class Processor:
         self.inputs = InputChoice(config.data_dir / "input.json", config.device)
         self.game = GameMode(config.data_dir / "game.json")
         self.alignment = Alignment(config.data_dir / "alignment.json")
+        self.geometry = Geometry(config.data_dir / "geometry.json")
         self._nls = config.nls  # NLS: off, gentle or full (see nls.py)
         self._widen = config.widen  # narrower pictures widened: off, partly or fully (see nls.py)
         self._screen_choice = (config.screen_shape, config.anamorphic_lens)
@@ -328,6 +330,7 @@ class Processor:
                 "available": [{"name": p.name, "label": p.label, "hint": p.hint} for p in PATTERNS],
             },
             "alignment": self.alignment.to_dict(),
+            "geometry": self.geometry.to_dict(),
             "network": self.announcer.status(),
             "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES),
                      "nls": self._nls, "widen": self._widen,
@@ -1000,15 +1003,22 @@ class Processor:
         self._aligned = values
 
     def _own_shaders(self) -> list[str]:
-        """vproc's own shaders to load after the preset's."""
-        return [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else []
+        """vproc's own shaders to load after the preset's: NLS on the picture, then geometry on the
+        finished output."""
+        own = [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else []
+        return own + ([str(geometry.SHADER)] if self.geometry.active else [])
 
     async def _apply_shader_opts(self) -> None:
         """Puts vproc's shaders' values into mpv, for the picture's framing now."""
         if not self._own_shaders() or not (self._mpv and self._mpv.client.connected):
             return
         seg = self._segment
-        opts = nls.shader_opts(nls.params(self._nls, self._framing, seg.width if seg else 0))
+        values: dict[str, float] = {}
+        if nls.needs_shader(self._nls, self._widen):
+            values |= nls.params(self._nls, self._framing, seg.width if seg else 0)
+        if self.geometry.active:
+            values |= self.geometry.params()
+        opts = nls.shader_opts(values)
         if opts == self._shader_opts:
             return
         try:
@@ -1094,6 +1104,23 @@ class Processor:
             self._applied = {**self._applied, "glsl-shaders": value}
         await self._reframe_now()
         await self._apply_shader_opts()
+        self._notify()
+
+    async def set_geometry(self, point: str | None = None, x: int | None = None, y: int | None = None,
+                           reset: bool = False) -> None:
+        """Moves one of geometry's eight points (see geometry.py), or puts them all back, and applies it
+        at once: the shader is loaded with the first point moved and dropped with the last put back."""
+        was = self.geometry.active
+        if reset:
+            self.geometry.reset()
+        elif point is not None:
+            self.geometry.set(point, x, y)
+        if self.geometry.active != was:
+            await self._load_own_shaders()
+        else:
+            await self._apply_shader_opts()
+        if self.osd_menu.open:
+            await self.osd_menu.redraw()
         self._notify()
 
     async def set_alignment(self, **changes: int) -> None:
@@ -1758,3 +1785,15 @@ class _MenuBackend:
 
     async def set_alignment(self, name: str, value: int) -> None:
         await self._p.set_alignment(**{name: value})
+
+    def geometry(self) -> dict[str, tuple[int, int]]:
+        return dict(self._p.geometry.points)
+
+    async def set_geometry(self, point: str, x: int, y: int) -> None:
+        await self._p.set_geometry(point, x, y)
+
+    async def reset_geometry(self) -> None:
+        await self._p.set_geometry(reset=True)
+
+    def screen_size(self) -> tuple[int, int]:
+        return self._p._output_pixels()
