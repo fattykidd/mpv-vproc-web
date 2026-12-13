@@ -164,7 +164,7 @@ class Processor:
         self._lipsync_since = 0.0
         self._lipsync_done = False
         self.osd_info = OsdInfo(self._send_overlay, config.osd_volume, config.osd_audio, config.osd_video,
-                                area=self._picture_on_screen)
+                                area=self._picture_on_screen, corner=config.osd_corner)
         self.hyperion = HyperionWatch(config.hyperion_host, self.osd_info)
         self._video_shown: str | None = None  # the signal On-screen info last showed
         self.osd_menu = OsdMenu(_MenuBackend(self), self._send_overlay, area=self._picture_on_screen)
@@ -173,6 +173,7 @@ class Processor:
         self.game = GameMode(config.data_dir / "game.json")
         self.alignment = Alignment(config.data_dir / "alignment.json")
         self._nls = config.nls  # NLS: off, gentle or full (see nls.py)
+        self._widen = config.widen_43  # 4:3 pictures widened: off, partly or fully (see nls.py)
         self._nls_opts: str | None = None  # the shader's values mpv has now
         self.announcer = Announcer(config.port, __version__, bool(config.api_token))
         self._aligned: dict[str, float] | None = None  # the pan and zoom mpv has now
@@ -322,7 +323,7 @@ class Processor:
             "alignment": self.alignment.to_dict(),
             "network": self.announcer.status(),
             "size": {"current": self._current_size(), "chosen": self._size is not None, "options": list(SIZES),
-                     "nls": self._nls},
+                     "nls": self._nls, "widen": self._widen},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth},
             "integrations": {"uc_remote": self.remote.status()},
@@ -385,7 +386,7 @@ class Processor:
         self._notify()
         bars, label = self._bars, describe_size(self._current_size(), self._limits(), self._nls)
         framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits(),
-                                                nls.reach(self._nls)) if bars else None
+                                                nls.reach(self._nls), self._widening()) if bars else None
         if framing is None or not (self._mpv and self._mpv.client.connected):
             await self._end_preview()
             await self._reframe_now()
@@ -437,7 +438,7 @@ class Processor:
         """Reframes the picture to changed settings straight away, rather than at the next sample."""
         bars = self._bars
         framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits(),
-                                                nls.reach(self._nls)) if bars else None
+                                                nls.reach(self._nls), self._widening()) if bars else None
         await self._set_framing(framing)
 
     async def set_game_mode(self, on: bool | None = None, changes: dict[str, bool] | None = None) -> None:
@@ -717,7 +718,7 @@ class Processor:
         if name == "glsl-shaders":
             shaders = to_mpv(name, value)
             shaders = [shaders] if isinstance(shaders, str) and shaders else list(shaders or [])
-            return shaders + [str(nls.SHADER)] if self._nls != "off" else shaders
+            return shaders + [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else shaders
         if name != "target-lut":
             return to_mpv(name, value)
         if not value:
@@ -748,7 +749,7 @@ class Processor:
         """The active preset's values, with the screen's colour space over them, and game mode's
         changes over those while it's on."""
         values = {**self.store.values(), **SCREEN_TARGETS.get(self._screen_colour, {}), **self.game.overrides()}
-        if self._nls != "off":
+        if nls.needs_shader(self._nls, self._widen):
             values.setdefault("glsl-shaders", "off")  # so the NLS shader is loaded with or without another
         return values
 
@@ -974,7 +975,7 @@ class Processor:
 
     async def _apply_nls(self) -> None:
         """Puts the NLS shader's values into mpv, for the picture's framing now."""
-        if self._nls == "off" or not (self._mpv and self._mpv.client.connected):
+        if not nls.needs_shader(self._nls, self._widen) or not (self._mpv and self._mpv.client.connected):
             return
         seg = self._segment
         opts = nls.shader_opts(nls.params(self._nls, self._framing, seg.width if seg else 0))
@@ -987,13 +988,25 @@ class Processor:
             return
         self._nls_opts = opts
 
+    def _widening(self) -> tuple[float, float, float] | None:
+        return nls.WIDEN.get(self._widen)
+
     async def set_nls(self, mode: str) -> None:
         """Turns NLS off, gentle or full: loads or drops its shader, and reframes to the new limits."""
         if mode not in nls.MODES:
             raise ValueError(f"NLS must be one of {', '.join(nls.MODES)}")
-        if mode == self._nls:
+        await self._set_shaping(mode, self._widen)
+
+    async def set_widen(self, choice: str) -> None:
+        """Widens 4:3 pictures partly, fully or not at all, with the NLS shader."""
+        if choice not in nls.WIDEN_CHOICES:
+            raise ValueError(f"Widen 4:3 pictures must be one of {', '.join(nls.WIDEN_CHOICES)}")
+        await self._set_shaping(self._nls, choice)
+
+    async def _set_shaping(self, mode: str, widen: str) -> None:
+        if (mode, widen) == (self._nls, self._widen):
             return
-        self._nls, self._nls_opts = mode, None
+        self._nls, self._widen, self._nls_opts = mode, widen, None
         target = self._target_values()
         if self._mpv and self._mpv.client.connected:
             value = target.get("glsl-shaders", "off")
@@ -1016,9 +1029,10 @@ class Processor:
         """A key for the on-screen menu, from the remote: menu, up, down, left, right, ok or back."""
         await self.osd_menu.key(key)
 
-    async def set_on_screen_info(self, host: str, volume: bool, audio: bool, video: bool) -> None:
-        """Takes new On-screen info settings: what to show, and the Hyperion to follow."""
-        self.osd_info.configure(volume, audio, video)
+    async def set_on_screen_info(self, host: str, volume: bool, audio: bool, video: bool,
+                                 corner: str | None = None) -> None:
+        """Takes new On-screen info settings: what to show, where, and the Hyperion to follow."""
+        self.osd_info.configure(volume, audio, video, corner)
         if host.strip() != self.hyperion.host:
             await self.hyperion.stop()
             self.hyperion = HyperionWatch(host, self.osd_info)
@@ -1518,7 +1532,7 @@ class Processor:
             self._notify()
         if not (self._previewing and not self._previewing.done()):  # a preview holds the whole picture on screen
             await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._limits(),
-                                                        nls.reach(self._nls)))
+                                                        nls.reach(self._nls), self._widening()))
 
     async def _set_framing(self, framing: Framing | None, ease: bool = True) -> None:
         """Shows the picture framed this way (None: the whole frame), easing to it unless told not to."""

@@ -56,3 +56,31 @@ def test_with_nls_fill_keeps_a_scope_film_its_true_shape():
     assert medium_nls.crop.w == pytest.approx(medium.crop.w, abs=4)
     assert medium_nls.scale(3840, 2160)[1] > medium.scale(3840, 2160)[1]
     assert nls.shader_opts({"nls_a": 0.5, "nls_k": 0.6}) == "nls_a=0.5,nls_k=0.6"
+
+
+PILLARBOX = Box(480, 0, 2880, 2160)  # a 4:3 picture on a 16:9 frame
+
+
+@pytest.mark.parametrize("choice", ["partly", "fully"])
+def test_widening_a_4_3_picture(choice):
+    bars = BarDetector(3840, 2160)
+    assert bars.pillarboxed(PILLARBOX) and not bars.letterboxed(PILLARBOX)
+    fill, _, middle = nls.WIDEN[choice]
+    framing = bars.framing_for(PILLARBOX, None, False, None, widen=nls.WIDEN[choice])
+    sx, sy = framing.scale(3840, 2160)
+    assert sy == 1.0 and sx * 2880 == pytest.approx(3840 * fill, rel=1e-3)  # as wide as asked, no taller
+    values = nls.params("off", framing, 3840)  # widening works whatever NLS is set to
+    assert values["nls_k"] < 0  # the scale rises towards the edges
+    span = framing.crop.w / 2 / 3840
+    assert shader(values, 1.0) == pytest.approx(span, rel=1e-4)  # the picture's edges reach the screen's
+    # The middle is stretched evenly by `middle`: screen per picture there is sx * span / v.
+    assert sx * span / values["nls_v"] == pytest.approx(middle, rel=1e-3)
+    samples = [shader(values, i / 200) for i in range(201)]
+    assert all(b > a for a, b in itertools.pairwise(samples))
+
+
+def test_widening_leaves_other_shapes_alone():
+    bars = BarDetector(3840, 2160)
+    assert not bars.pillarboxed(Box(0, 276, 3840, 1608))  # scope: bars above and below
+    assert not bars.pillarboxed(Box(480, 100, 2880, 1960))  # windowboxed
+    assert bars.framing_for(Box(0, 0, 3840, 2160), None, False, None, widen=nls.WIDEN["fully"]) is None

@@ -219,11 +219,14 @@ def test_nls_applies_without_a_restart(client):
     r = client.put("/api/service-settings", json={"changes": {"NLS": "gentle"}})
     assert r.status_code == 200, r.text
     assert client.get("/api/status").json()["size"]["nls"] == "gentle"
+    assert client.put("/api/service-settings", json={"changes": {"WIDEN_43": "partly"}}).status_code == 200
+    assert client.get("/api/status").json()["size"]["widen"] == "partly"
     assert client.put("/api/service-settings", json={"changes": {"NLS": "wobbly"}}).status_code == 400
 
 
 def test_on_screen_info_applies_without_a_restart(client):
-    r = client.put("/api/service-settings", json={"changes": {"OSD_VOLUME": "false", "OSD_VIDEO": "false"}})
+    r = client.put("/api/service-settings", json={"changes": {"OSD_VOLUME": "false", "OSD_VIDEO": "false",
+                                                              "OSD_CORNER": "top-right"}})
     assert r.status_code == 200, r.text
     fields = {f["key"]: f for f in r.json()["fields"]}
     assert fields["OSD_VOLUME"]["live"] and fields["HYPERION_HOST"]["live"]

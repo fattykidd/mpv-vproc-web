@@ -48,6 +48,7 @@ as far as dlcap has seen anything lit within its rows in the last TEXT_MEMORY se
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import time
 from collections import deque
@@ -101,7 +102,8 @@ class Framing:
     crop: Box
     stretch: float = 1.0
     center: float = 0.5  # which row of the frame sits in the middle of the screen, as a fraction of its height
-    squeeze: float = 1.0
+    squeeze: float = 1.0  # below 1, the sides are stretched out instead (a 4:3 picture widened)
+    bend: tuple[float, float] | None = None  # for widening: (share of the middle kept even, its stretch)
 
     def scale(self, width: int, height: int) -> tuple[float, float]:
         """mpv's video-scale-x and -y that show this on a screen the frame's shape.
@@ -355,6 +357,22 @@ class BarDetector:
             return False
         return any(abs(self.aspect(box) - shape) <= SHAPE_TOLERANCE for shape in SHAPES)
 
+    def pillarboxed(self, box: Box) -> bool:
+        """Even bars left and right only, around a picture of about 4:3 (old TV, older films)."""
+        left, right = box.x / self.width, (self.width - box.x - box.w) / self.width
+        top, bottom = box.y / self.height, (self.height - box.y - box.h) / self.height
+        if min(left, right) < MIN_BAR or max(top, bottom) >= MIN_BAR or abs(left - right) > EVEN:
+            return False
+        return any(abs(self.aspect(box) - shape) <= SHAPE_TOLERANCE for shape in (1.33, 1.37))
+
+    def widened(self, picture: Box, widen: tuple[float, float, float]) -> Framing:
+        """A 4:3 picture stretched out sideways: `widen` is (its width on screen as a share of the
+        screen's, the share of the middle kept even, the middle's stretch)."""
+        fill, even, middle = widen
+        width = min(1.0, max(self.aspect(picture) / (self.width / self.height), fill))
+        squeeze = self.aspect(picture) / (self.width / self.height) / width
+        return Framing(picture, squeeze=round(squeeze, 4), bend=(even, middle))
+
     def letterboxed(self, box: Box) -> bool:
         """Even bars above and below only, around a picture of a usual shape."""
         left, right = box.x / self.width, (self.width - box.x - box.w) / self.width
@@ -383,7 +401,8 @@ class BarDetector:
         return Framing(Box(x, picture.y, keep, picture.h), round(stretch, 3), squeeze=round(squeeze, 4))
 
     def framing_for(self, picture: Box | None, current: Framing | None, fill_windowbox: bool,
-                    enlarge: Enlarge | None, reach: float = 1.0) -> Framing | None:
+                    enlarge: Enlarge | None, reach: float = 1.0,
+                    widen: tuple[float, float, float] | None = None) -> Framing | None:
         """How to show the picture now, or None to show the whole frame as it is.
 
         A windowboxed picture is cropped to fill the screen (with fill_windowbox), and then, like a
@@ -398,6 +417,8 @@ class BarDetector:
                 target = self.enlarged(picture, enlarge, reach)
             elif boxed:
                 target = Framing(picture)
+            elif widen is not None and self.pillarboxed(picture):
+                target = self.widened(picture, widen)
         if target is not None:
             target = self._keeping_subtitles(target, picture)
         if target is None or current is None:
@@ -426,13 +447,13 @@ class BarDetector:
             middle = framing.crop.x + framing.crop.w / 2
             x = int(min(max(0, round((middle - keep / 2) / 2) * 2), self.width - keep))
             framing = Framing(Box(x, framing.crop.y, keep, framing.crop.h), round(stretch, 3),
-                              squeeze=round(squeeze, 4))
+                              squeeze=round(squeeze, 4), bend=framing.bend)
             zoom_y = framing.scale(self.width, self.height)[1]
 
         half = self.height / zoom_y / 2  # half the rows on screen
         center = min(max(self.height / 2, bottom - half), top + half)
         center = min(max(center, half), self.height - half)
-        return Framing(framing.crop, framing.stretch, round(center / self.height, 4), framing.squeeze)
+        return dataclasses.replace(framing, center=round(center / self.height, 4))
 
 
 def preview_overlay(framing: Framing, width: int, height: int, label: str) -> str:

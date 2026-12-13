@@ -115,6 +115,7 @@ class Config:
     letterbox_cut: float = 8.0
     letterbox_stretch: float = 5.0
     nls: str = "off"  # non-linear stretch for enlarged pictures: off, gentle or full (see nls.py)
+    widen_43: str = "off"  # 4:3 pictures widened with the same shader: off, partly or fully
 
     # Output (mpv). Vulkan direct display by default; OpenGL over DRM/GBM is the alternative.
     mpv_bin: str = "mpv"
@@ -150,6 +151,7 @@ class Config:
     osd_volume: bool = True
     osd_audio: bool = True
     osd_video: bool = True
+    osd_corner: str = "top-left"  # where On-screen info's cards go: top-left or top-right
     ddc_device: Path = Path("/dev/vproc-ddc")  # display's DDC bus, for the HDMI link watch
     mpv_log_level: str = "warn"
     mpv_extra_args: tuple[str, ...] = ()
@@ -218,8 +220,12 @@ class Config:
             kw["announce"] = _bool(v, "VPROC_ANNOUNCE")
         if (v := get("NLS")) is not None:
             kw["nls"] = v.strip().lower()
+        if (v := get("WIDEN_43")) is not None:
+            kw["widen_43"] = v.strip().lower()
         if (v := get("HYPERION_HOST")) is not None:
             kw["hyperion_host"] = v.strip()
+        if (v := get("OSD_CORNER")) is not None:
+            kw["osd_corner"] = v.strip().lower()
         for key, attr in {"OSD_VOLUME": "osd_volume", "OSD_AUDIO": "osd_audio", "OSD_VIDEO": "osd_video"}.items():
             if (v := get(key)) is not None:
                 kw[attr] = _bool(v, f"VPROC_{key}")
@@ -276,6 +282,10 @@ class Config:
             raise ConfigError("VPROC_LETTERBOX_CUT must be between 0 and 25 (percent)")
         if self.nls not in ("off", "gentle", "full"):
             raise ConfigError(f"VPROC_NLS must be off, gentle or full, not {self.nls!r}")
+        if self.osd_corner not in ("top-left", "top-right"):
+            raise ConfigError(f"VPROC_OSD_CORNER must be top-left or top-right, not {self.osd_corner!r}")
+        if self.widen_43 not in ("off", "partly", "fully"):
+            raise ConfigError(f"VPROC_WIDEN_43 must be off, partly or fully, not {self.widen_43!r}")
         if not 0 <= self.letterbox_stretch <= 15:
             raise ConfigError("VPROC_LETTERBOX_STRETCH must be between 0 and 15 (percent)")
         if not 10 <= self.screen_contrast <= 1_000_000:

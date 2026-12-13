@@ -917,7 +917,7 @@ def test_a_picture_size_lasts_until_the_signal_changes(tmp_path, monkeypatch):
         await h.processor.start()
         try:
             await h.until(lambda: scale(h) == (1.0714, 1.125), what="the settings' size (Medium)")
-            assert size() == {"current": "Medium", "chosen": False, "options": list(bars.SIZES), "nls": "off"}
+            assert size() == {"current": "Medium", "chosen": False, "options": list(bars.SIZES), "nls": "off", "widen": "off"}
 
             await h.processor.set_size("Off")
             await h.until(lambda: scale(h) == (1.0, 1.0), what="the picture as it is")
@@ -1156,6 +1156,30 @@ def test_nls_loads_its_shader_and_squeezes_the_sides_of_an_enlarged_picture(tmp_
             assert "nls.glsl" in str(shaders()[-1])
             with pytest.raises(ValueError):
                 await h.processor.set_nls("wobbly")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_a_4_3_picture_is_widened(tmp_path, monkeypatch):
+    from vproc import bars
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    monkeypatch.setenv("FAKE_MPV_BARS", "480,0,2880,2160")  # 4:3 between bars left and right
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, widen_43="fully")
+    opts = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shader-opts")]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: scale(h) == (1.3333, 1.0), what="the picture widened to the screen's width")
+            await h.until(lambda: opts() and "nls_k=-" in opts()[-1], what="the edges stretched out")
+            assert h.processor.status()["size"]["widen"] == "fully"
+            await h.processor.set_widen("off")
+            await h.until(lambda: scale(h) == (1.0, 1.0), what="the whole frame again")
+            with pytest.raises(ValueError):
+                await h.processor.set_widen("wide")
         finally:
             await h.processor.stop()
 

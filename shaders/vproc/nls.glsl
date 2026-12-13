@@ -9,7 +9,7 @@
 // the picture at nls_v * f(x) from the middle: f(x) = x while x < nls_a, untouched, and after
 // that a - ln(1 - k (x - a)) / k, as the scale falls by nls_k per unit of x. At the edge
 // f(1) is the squeeze, so the span's ends show the picture's own ends of it: nothing jumps.
-// nls_k = 0 changes nothing. Rows are never touched, so the picture keeps its true shape
+// nls_k = 0 changes nothing; below 0 the scale rises instead, widening a 4:3 picture. Rows are never touched, so the picture keeps its true shape
 // top to bottom, and the bars and subtitles in them are left as they are.
 
 //!PARAM nls_cx
@@ -34,10 +34,10 @@
 1.0
 
 //!PARAM nls_k
-//!DESC How fast the scale falls after that, per unit of x (0: no squeeze)
+//!DESC How fast the scale falls after that, per unit of x (0: none; below 0 it rises, widening)
 //!TYPE float
-//!MINIMUM 0.0
-//!MAXIMUM 2.0
+//!MINIMUM -50.0
+//!MAXIMUM 50.0
 0.0
 
 //!HOOK MAIN
@@ -45,7 +45,7 @@
 //!DESC vproc NLS
 vec4 hook() {
     vec2 pos = HOOKED_pos;
-    if (nls_k > 0.0) {
+    if (abs(nls_k) > 1e-6) {
         float shown = nls_a - log(1.0 - nls_k * (1.0 - nls_a)) / nls_k;
         float span = nls_v * shown;
         float d = pos.x - nls_cx;

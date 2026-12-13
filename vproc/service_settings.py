@@ -94,6 +94,11 @@ FIELDS: tuple[Field, ...] = (
           "of its width fits: the picture is then enlarged evenly, keeping its true shape, and stretched only if "
           "that isn't enough. Gentle squeezes the outer 40 % of each side to at most 80 %; Full the outer half to "
           "at most 70 %. The bars and subtitles in them are left as they are.", kind="choice", choices=("off", "gentle", "full"), live=True),
+    Field("WIDEN_43", "widen_43", "Widen 4:3 pictures", "Display",
+          "Stretches a 4:3 picture (old TV, older films) out sideways, a little in the middle and more towards the "
+          "edges, so people in the middle keep close to their true shape. Partly: the middle 8 % wider, filling "
+          "90 % of the width; Fully: the middle 15 % wider, filling it all.", kind="choice",
+          choices=("off", "partly", "fully"), live=True),
     Field("SWAPCHAIN_DEPTH", "swapchain_depth", "Render-ahead (frames)", "Display",
           "Frames the graphics card may prepare ahead of the display. Fewer means less delay; raise it if "
           "Dropped frames appear.", kind="number"),
@@ -130,6 +135,9 @@ FIELDS: tuple[Field, ...] = (
     Field("OSD_VIDEO", "osd_video", "Show a new video signal", "On-screen info",
           "For a few seconds when the signal changes: its resolution, frame rate, HDR format and colours.",
           kind="toggle", live=True),
+    Field("OSD_CORNER", "osd_corner", "Where the cards go", "On-screen info",
+          "The top corner the video and audio cards show in. Top right keeps them clear of a player's own "
+          "information in the top left.", kind="choice", choices=("top-left", "top-right"), live=True),
     Field("HYPERION_HOST", "hyperion_host", "Hyperion address", "On-screen info",
           "An AudioControl Hyperion's IP address or host name, to show its volume and audio format when they "
           "change. vproc only listens; it changes nothing on the Hyperion. Empty: none.",

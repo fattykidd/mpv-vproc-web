@@ -91,3 +91,14 @@ def test_osd_goes_in_a_black_bar_that_fits_it_else_inside_the_picture():
     # A picture moved off centre takes the bar with it.
     left_x = int(re.findall(r"\\pos\((\d+),", volume_ass(50, -32.0, False, (0.0, 0.0, 0.5, 1.0)))[0])
     assert left_x == 320 - 260
+
+
+def test_cards_can_go_in_the_top_right_corner():
+    cards = [("Video", "2160p23.976 · HDR10 · BT.2020"), ("Audio", "PCM · 48 kHz")]
+    lefts = [int(x) for x in re.findall(r"\\pos\((\d+),\d+\)\\bord0\\shad0\\1c&H241A16&", card_ass(cards, corner="top-right"))]
+    widths = [int(w) for w in re.findall(r"m 0 0 l (\d+) 0", card_ass(cards, corner="top-right"))]
+    assert [x + w for x, w in zip(lefts, widths)] == [1280 - 40] * 2  # right edges lined up, 40 in from the edge
+    # Inside a picture moved off centre, they follow its right edge.
+    moved = card_ass(cards[:1], (0.0, 0.0, 0.8, 1.0), "top-right")
+    x = int(re.findall(r"\\pos\((\d+),", moved)[0])
+    assert x + int(re.findall(r"m 0 0 l (\d+) 0", moved)[0]) == round(0.8 * 1280) - 40

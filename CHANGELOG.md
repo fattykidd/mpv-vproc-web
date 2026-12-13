@@ -17,6 +17,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   enough: on Fill, a 2.39:1 film fills a 16:9 screen with no stretch at all. Gentle squeezes the outer 40 % of
   each side to at most 80 %; Full the outer half to at most 70 %. Rows are never touched, so the bars and
   subtitles in them stay as they are. Changes apply live.
+- **Widen 4:3 pictures** (System settings → Display, or `VPROC_WIDEN_43`): the NLS shader stretches a 4:3 picture
+  out sideways, a little and evenly in the middle and more towards the edges. Partly fills 90 % of the width with
+  the middle 8 % wider; Fully fills it all with the middle 15 % wider. Changes apply live.
+- **Where the cards go** (System settings → On-screen info, or `VPROC_OSD_CORNER`): On-screen info's video and
+  audio cards can go in the top right corner, clear of a player's own information in the top left.
 
 ## [0.6.0] - 2026-12-12
 

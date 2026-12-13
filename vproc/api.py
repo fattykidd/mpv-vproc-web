@@ -468,11 +468,13 @@ def create_app(
             processor.screen = (config.screen_peak, config.screen_contrast)
         if "screen_colour" in live:
             await processor.set_screen_colour(config.screen_colour)
-        if {"hyperion_host", "osd_volume", "osd_audio", "osd_video"} & live.keys():
+        if {"hyperion_host", "osd_volume", "osd_audio", "osd_video", "osd_corner"} & live.keys():
             await processor.set_on_screen_info(config.hyperion_host, config.osd_volume, config.osd_audio,
-                                               config.osd_video)
+                                               config.osd_video, config.osd_corner)
         if "nls" in live:
             await processor.set_nls(config.nls)
+        if "widen_43" in live:
+            await processor.set_widen(config.widen_43)
         if "announce" in live:
             await processor.announcer.set(config.announce)
         if any(attr.startswith("lipsync_") for attr in live):

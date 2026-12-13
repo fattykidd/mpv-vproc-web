@@ -113,6 +113,12 @@ of its width; *Full* the outer half to at most 70 %. On *Fill*, a 2.39:1 film fi
 stretch at all; at the other sizes, the picture is bigger for the same cut. Rows are never touched, so the bars
 and subtitles in them stay as they are.
 
+**Widening 4:3 pictures.** *Widen 4:3 pictures* (System settings → Display) stretches a 4:3 picture (old TV,
+older films) out sideways with the same shader, a little and evenly in the middle and more towards the edges, so
+people in the middle keep close to their true shape. *Partly* makes the middle 8 % wider and fills 90 % of the
+width; *Fully* makes it 15 % wider and fills it all, with the outermost edges stretched about 1.75 times. It
+works whatever NLS is set to, and leaves other shapes alone.
+
 **Subtitles in the bars.** Some players put subtitles in the black bars, where enlarging would push them off the
 screen. vproc finds them (the capture program reports, a few times a second, which rows of the frame are lit
 right across and which only in scattered strokes, as text is) and keeps them in view. With text in one bar only,
@@ -230,7 +236,8 @@ info** (`VPROC_HYPERION_HOST`), it also shows the Hyperion's volume as a bar at 
 changes, in dB, and a new audio format and mode as a card ("Dolby TrueHD Atmos · 48 kHz · 24-bit · Dolby
 Surround"). vproc only listens to the Hyperion, as its own web page does, so a change made from anywhere (the
 remote, the app or the front panel) shows. Each can be switched off; the Output panel says whether vproc is
-hearing the Hyperion. On a scope film the volume bar and a lone card sit in the black bars, off the picture;
+hearing the Hyperion. *Where the cards go* puts the cards in the top right instead, clear of a player's own
+information in the top left. On a scope film the volume bar and a lone card sit in the black bars, off the picture;
 where a bar is too thin to hold them, they sit just inside the picture's edge, wherever it is on screen.
 
 ## Unfolded Circle Remote
@@ -360,6 +367,7 @@ The ones you're most likely to touch:
 | `VPROC_LIPSYNC_METHOD` | `POST` | HTTP method for those URLs: `POST`, `PUT` or `GET` |
 | `VPROC_ANNOUNCE` | `false` | Announce vproc on the local network (mDNS, `_vproc._tcp`) so remotes and apps find it by name |
 | `VPROC_OSD_VIDEO` | `true` | On-screen info: show a new video signal for a few seconds |
+| `VPROC_OSD_CORNER` | `top-left` | On-screen info: which top corner the video and audio cards go in, `top-left` or `top-right` |
 | `VPROC_HYPERION_HOST` | – | An AudioControl Hyperion's IP address or host name, for On-screen info's volume and audio format |
 | `VPROC_OSD_VOLUME` | `true` | On-screen info: show the Hyperion's volume while it changes |
 | `VPROC_OSD_AUDIO` | `true` | On-screen info: show a new audio format or mode for a few seconds |
@@ -373,6 +381,7 @@ The ones you're most likely to touch:
 | `VPROC_ENLARGE_LETTERBOX` | `false` | Make a letterboxed picture bigger by cutting a little off its sides and stretching it a little taller |
 | `VPROC_LETTERBOX_CUT` | `8` | The most of the picture's width enlarging may cut off, in percent (0–25) |
 | `VPROC_LETTERBOX_STRETCH` | `5` | The most enlarging may stretch the picture taller, in percent (0–15) |
+| `VPROC_WIDEN_43` | `off` | Widen 4:3 pictures: `off`, `partly` (90 % of the width) or `fully`, a little in the middle and more towards the edges |
 | `VPROC_NLS` | `off` | NLS for enlarged pictures: `off`, `gentle` or `full`; the sides are squeezed in so more of the width fits |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |
 | `VPROC_VULKAN_DISPLAY` | `0` | Which display, if the GPU has several connected |

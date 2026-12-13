@@ -1,7 +1,7 @@
 """On-screen info: a few seconds of what just changed, drawn over the picture.
 
 Volume shows as a bar at the bottom while it changes. A new video signal and a new audio
-format show as a card in the top left corner, one under the other when both change
+format show as a card in the top left corner (or the top right, CORNERS), one under the other when both change
 together (as they do when the source changes). Where a black bar is tall enough to hold
 them, as under and over a scope film, they sit in the middle of it, off the picture;
 otherwise they sit just inside the picture's edge, wherever it is on screen. Each is an
@@ -43,6 +43,7 @@ Area = tuple[float, float, float, float]  # the picture on screen: left, top, ri
 WHOLE_SCREEN: Area = (0.0, 0.0, 1.0, 1.0)
 BAR_ROOM = 16  # canvas lines a black bar needs beyond what it holds, so nothing touches the picture
 CARD_HEIGHT, CARD_GAP = 64, 10
+CORNERS = ("top-left", "top-right")  # where the cards go
 
 
 def _text(value: str) -> str:
@@ -87,17 +88,18 @@ def volume_ass(percent: int, db: float, muted: bool, area: Area = WHOLE_SCREEN) 
     return "\n".join(events)
 
 
-def card_ass(entries: list[tuple[str, str]], area: Area = WHOLE_SCREEN) -> str:
-    """Cards in the top left corner, one under the other: each a small title over a line. In the
-    top black bar if they all fit there, else just inside the picture."""
+def card_ass(entries: list[tuple[str, str]], area: Area = WHOLE_SCREEN, corner: str = "top-left") -> str:
+    """Cards in a top corner, one under the other: each a small title over a line. In the top black
+    bar if they all fit there, else just inside the picture. In the right corner they line up on
+    their right edges; their words stay left-aligned inside them."""
     pad, gap = 16, CARD_GAP
     stack = len(entries) * (CARD_HEIGHT + gap) - gap
     bar = area[1] * HEIGHT
-    x = area[0] * WIDTH + 40
     y = (bar - stack) / 2 if bar >= stack + BAR_ROOM else bar + 28
     events = []
     for title, line in entries:
         w = max(_width(line, 21), _width(title, 16)) + 2 * pad
+        x = area[2] * WIDTH - 40 - w if corner == "top-right" else area[0] * WIDTH + 40
         h = CARD_HEIGHT
         events += [
             _box(x, y, w, h, PANEL, CARD_ALPHA),
@@ -118,16 +120,18 @@ class OsdInfo:
     """Keeps the volume bar and the info cards on screen for their few seconds."""
 
     def __init__(self, send: Send, volume: bool = True, audio: bool = True, video: bool = True,
-                 area: Callable[[], Area] = lambda: WHOLE_SCREEN):
+                 area: Callable[[], Area] = lambda: WHOLE_SCREEN, corner: str = "top-left"):
         self._send = send
+        self.corner = corner
         self._area = area  # where the picture is on screen right now
         self.show_volume, self.show_audio, self.show_video = volume, audio, video
         self._cards: dict[str, tuple[str, str, float]] = {}  # kind -> (title, line, until)
         self._volume_task: asyncio.Task | None = None
         self._card_task: asyncio.Task | None = None
 
-    def configure(self, volume: bool, audio: bool, video: bool) -> None:
+    def configure(self, volume: bool, audio: bool, video: bool, corner: str | None = None) -> None:
         self.show_volume, self.show_audio, self.show_video = volume, audio, video
+        self.corner = corner or self.corner
 
     # ------------------------------------------------------------------ what changed
 
@@ -178,6 +182,6 @@ class OsdInfo:
             if not self._cards:
                 break
             entries = [(title, line) for title, line, _ in self._cards.values()]
-            await self._send(CARD_ID, card_ass(entries, self._area()))
+            await self._send(CARD_ID, card_ass(entries, self._area(), self.corner))
             await asyncio.sleep(min(until for _, _, until in self._cards.values()) - now)
         await self._send(CARD_ID, None)
