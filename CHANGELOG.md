@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-13
+
 ### Added
 - **Dim for dark scenes** (System settings → Projector, or `VPROC_LIGHT_DIMMING`): in HDR10 and LLDV, vproc turns
   the laser down for a dark scene, as far as its brightest part still fits, and tells the tone mapping exactly how
@@ -375,7 +377,8 @@ The first public release.
 - A hardware-free simulation (`compose.sim.yml`) for trying it without a capture card.
 - Container images built and published on GitHub.
 
-[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.4.0...v0.5.0
