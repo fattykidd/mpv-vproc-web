@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from vproc.config import Config
-from vproc.processor import Processor
+from vproc.processor import WHOLE_FRAME, Processor
 from vproc.settings import PresetStore
 
 DLCAP_BIN = os.environ.get("DLCAP_BIN")
@@ -1371,4 +1371,64 @@ def test_a_dark_hdr_scene_dims_the_laser_and_the_tone_mappings_peak_with_it(tmp_
             await fake.stop()
 
     h = None
+    run(scenario())
+
+
+def test_game_mode_shows_the_picture_as_it_comes_without_vprocs_shaders(tmp_path, monkeypatch):
+    from vproc import bars
+
+    monkeypatch.setattr(bars, "WINDOW", 0.6)
+    monkeypatch.setenv("FAKE_MPV_BARS", "0,120,3840,1920")  # 2:1 letterboxed: Fill would enlarge it
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, enlarge_letterbox=True, nls="full")
+    shaders = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shaders")]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: abs(scale(h)[1] - 1.125) < 0.001, what="the picture enlarged")
+            await h.processor.set_game_mode(on=True)
+            whole = lambda: h.processor._framing is None and h.processor._placement == WHOLE_FRAME  # noqa: E731
+            await h.until(whole, what="the whole frame, as it comes")  # a restarted mpv starts there
+            await asyncio.sleep(0.5)
+            assert whole()  # and stays there as the bars are sampled
+            assert shaders() and "nls.glsl" not in str(shaders()[-1])  # NLS dropped
+            assert "nls.glsl" not in str(h.processor._mpv_value("glsl-shaders", "off"))  # and not restarted with
+
+            await h.processor.set_game_mode(changes={"as_it_comes": False})  # enlarged again, still no NLS
+            await h.until(lambda: h.processor._framing is not None, what="enlarged again")
+            assert h.processor._framing.squeeze == 1.0  # with no NLS squeeze
+            assert "nls.glsl" not in str(shaders()[-1])
+
+            await h.processor.set_game_mode(on=False)
+            await h.until(lambda: "nls.glsl" in str(shaders()[-1]), what="NLS back with game mode off")
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_game_mode_leaves_the_laser_alone(tmp_path, monkeypatch):
+    from test_projector import FakeProjector
+
+    from vproc import processor as processor_module
+
+    monkeypatch.setattr(processor_module, "VIDEO_INFO_AFTER", 0.2)
+    monkeypatch.setattr(processor_module, "STEP_EVERY", 0.02)
+
+    async def scenario():
+        fake = FakeProjector(light=100)
+        port = await fake.start()
+        h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch, projector_host=f"127.0.0.1:{port}",
+                    light_hdr=100, light_dimming=True)
+        await h.processor.start()
+        try:
+            await h.until(lambda: fake.light < 100, what="dimming for the dark picture")
+            await h.processor.set_game_mode(on=True)
+            await h.until(lambda: fake.light == 100, what="back to the HDR light")
+            await asyncio.sleep(0.2)
+            assert fake.light == 100 and not h.processor.status()["projector"]["dimming"]["active"]
+        finally:
+            await h.processor.stop()
+            await fake.stop()
+
     run(scenario())

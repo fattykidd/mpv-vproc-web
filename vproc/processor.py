@@ -35,7 +35,7 @@ from .settings import LIBPLACEBO_OPTIONS, OPTIONS, PresetStore, Value, libplaceb
 from .displays import DisplayMode, find_mode, probe_vulkan_modes
 from .ddc import DdcBus, is_real_device, link_locked
 from .diagnostics import GRAB_KINDS, grab_path, prune_grabs
-from .game import GameMode
+from .game import AS_IT_COMES, LASER_ALONE, NO_OWN_SHADERS, GameMode
 from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
 from .luts import LutStore
@@ -412,8 +412,7 @@ class Processor:
         self._size = name
         self._notify()
         bars, label = self._bars, describe_size(self._current_size(), self._limits(), self._nls)
-        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits(),
-                                                nls.reach(self._nls), self._widening()) if bars else None
+        framing = self._framing_for(None)
         if framing is None or not (self._mpv and self._mpv.client.connected):
             await self._end_preview()
             await self._reframe_now()
@@ -464,16 +463,18 @@ class Processor:
 
     async def _reframe_now(self) -> None:
         """Reframes the picture to changed settings straight away, rather than at the next sample."""
-        bars = self._bars
-        framing = bars.framing_for(self._picture, None, self._fill_windowbox, self._limits(),
-                                                nls.reach(self._nls), self._widening()) if bars else None
+        framing = self._framing_for(None)
         await self._set_framing(framing)
 
     async def set_game_mode(self, on: bool | None = None, changes: dict[str, bool] | None = None) -> None:
         """Turns game mode on or off, or changes what it does, and applies it straight away."""
         was_on = self.game.on
         self.game.update(on, changes)
+        await self._stop_dimming()
         await self._apply_settings()
+        await self._load_own_shaders()  # vproc's shaders and the framing, with game mode's changes
+        await self.projector.signal(self._hdr_signal())  # back to the signal's light, if it was dimmed
+        self._start_dimming()
         message = ("Game mode on" if self.game.on else "Game mode off") if self.game.on != was_on else None
         if self._mpv and self.game.swapchain_depth(self.config.swapchain_depth) != self._swapchain_depth:
             self._message_after_restart = message  # shown once the new output is up
@@ -983,7 +984,8 @@ class Processor:
         """Whether dimming can run now: on, PQ HDR playing (HDR10 or LLDV), and a projector that's on with
         a Light output for HDR to dim from."""
         p = self.projector
-        return bool(self._dim_enabled and self._highlights and self._hdr_signal() and p.adcp
+        return bool(self._dim_enabled and not self.game.skips(LASER_ALONE) and self._highlights
+                    and self._hdr_signal() and p.adcp
                     and p.hdr is not None and p.power == "on")
 
     def _full_peak(self) -> float:
@@ -1103,9 +1105,24 @@ class Processor:
             return
         self._aligned = values
 
+    def _framing_for(self, previous: Framing | None) -> Framing | None:
+        """How to frame the picture now (see BarDetector.framing_for), with game mode's changes: the
+        picture as it comes has no enlarging, filling or widening, and with vproc's shaders off NLS
+        doesn't widen what fits either."""
+        bars = self._bars
+        if not bars:
+            return None
+        if self.game.skips(AS_IT_COMES):
+            return bars.framing_for(self._picture, previous, False, None)
+        shaping = not self.game.skips(NO_OWN_SHADERS)
+        return bars.framing_for(self._picture, previous, self._fill_windowbox, self._limits(),
+                                nls.reach(self._nls) if shaping else 1.0, self._widening() if shaping else None)
+
     def _own_shaders(self) -> list[str]:
         """vproc's own shaders to load after the preset's: NLS on the picture, then geometry on the
-        finished output."""
+        finished output. None while game mode skips them."""
+        if self.game.skips(NO_OWN_SHADERS):
+            return []
         own = [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else []
         return own + ([str(geometry.SHADER)] if self.geometry.active else [])
 
@@ -1743,8 +1760,7 @@ class Processor:
             self._picture = picture
             self._notify()
         if not (self._previewing and not self._previewing.done()):  # a preview holds the whole picture on screen
-            await self._set_framing(bars.framing_for(picture, self._framing, self._fill_windowbox, self._limits(),
-                                                        nls.reach(self._nls), self._widening()))
+            await self._set_framing(self._framing_for(self._framing))
         await self._move_subtitles()
 
     async def _set_framing(self, framing: Framing | None, ease: bool = True) -> None:

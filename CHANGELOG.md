@@ -10,6 +10,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Game mode goes nearly to passthrough.** New choices under *What game mode changes*: *Picture as it comes*
+  (the whole frame, no enlarging, filling, widening or subtitle moving), *vproc's shaders off* (no NLS, widening
+  or 8-point geometry) and *Laser left alone* (no dimming for dark scenes), all on by default, plus *Fastest
+  scaling* (bilinear everywhere) and *Fixed tone mapping* (no per-frame peak measuring), off by default. Switching
+  game mode now reapplies the framing, shaders and projector light straight away.
+
 ## [0.7.1] - 2026-12-13
 
 ### Added

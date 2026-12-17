@@ -192,6 +192,13 @@ overriding are marked *game mode*. Render-ahead is fixed when the output starts,
 the output, about a second of black. A console's own "game" flag doesn't reach the capture card, so vproc can't
 switch by itself.
 
+By default game mode also shows the picture as it comes (no enlarging, filling, widening or subtitle moving), turns
+off vproc's own shaders (NLS, widening, 8-point geometry) and leaves the laser alone (no dimming), so nothing is
+added on top of capture, mpv and the graphics card. Two more choices start off: *Fastest scaling* (bilinear
+everywhere, softer) and *Fixed tone mapping* (HDR from the game's metadata instead of measuring each frame, which
+many games get wrong). That's as close to passthrough as vproc gets; the capture and output delay itself stays, so
+for none at all, send the console around vproc, for example from a second output of your HDMI splitter.
+
 **Simple controls.** The **Simple** tab has six sliders: *Brightness*, *Highlights*, *Shadows*, *Punch*,
 *Colour* and *Adaptation*. Each moves one or more of the detailed settings under the other tabs (hover over a
 name to see exactly which), so Simple and the detailed settings always agree. 0 is the recommended starting
