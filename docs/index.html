@@ -6,7 +6,8 @@
   <meta name="color-scheme" content="dark">
   <title>vproc · an open-source HDR video processor</title>
   <meta name="description" content="A headless HDR video processor built from a DeckLink capture card, mpv and libplacebo:
-    tone mapping you can see, plain picture controls, game mode, calibration LUTs and lip sync. Open source, MIT.">
+    tone mapping you can see, highlights that keep their detail, scope screens and NLS, laser dimming for Sony
+    projectors, plain picture controls, game mode and lip sync. Open source, MIT.">
   <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <meta name="theme-color" content="#0b0c11">
   <meta property="og:title" content="vproc · an open-source HDR video processor">
@@ -144,20 +145,34 @@
           <div class="feature"><h3>Dynamic tone mapping</h3><p>HDR10, HLG and player-led Dolby Vision are measured
             frame by frame and mapped to your screen's real brightness, with the HDR metadata read straight from
             the HDMI signal.</p></div>
+          <div class="feature"><h3>Highlights that keep their detail</h3><p>With a few frames of look-ahead, vproc
+            sees a highlight coming that the tone curve hasn't caught up to, and brings down just that highlight, not
+            the rest of the picture, so lamps and explosions don't clip.</p></div>
+          <div class="feature"><h3>Deeper blacks on Sony projectors</h3><p>Sets the laser's light output for SDR and
+            HDR, and turns it down for dark HDR scenes while telling the tone mapping exactly how much light is gone,
+            so the picture looks the same with up to a third deeper black.</p></div>
           <div class="feature"><h3>Six simple controls</h3><p>Brightness, Highlights, Shadows, Punch, Colour and
             Adaptation. Hover over any of them to see exactly which detailed settings it moves.</p></div>
-          <div class="feature"><h3>Live view</h3><p>See the scene peak and average the tone mapping is working
-            with, against your display's peak, and the effect of every adjustment as you make it.</p></div>
+          <div class="feature"><h3>Live view and Recorder</h3><p>See the scene peak and average the tone mapping is
+            working with, how often highlights clip, and record a stretch of film to replay it with other settings
+            on the same frames.</p></div>
+          <div class="feature"><h3>Any screen shape</h3><p>16:9 or scope screens, with or without an anamorphic lens.
+            vproc finds each picture's shape and fills the screen within limits you set, with NLS to squeeze in the
+            sides, and moves subtitles from the black bars onto the picture.</p></div>
+          <div class="feature"><h3>Geometry and alignment</h3><p>Move the picture's eight edge points against a grid
+            to correct keystone and bowed edges, and nudge its size and position, from the remote's on-screen
+            menu.</p></div>
+          <div class="feature"><h3>On-screen info</h3><p>A quiet card for a new video signal or audio format, and the
+            volume from an AudioControl Hyperion while it changes, drawn in the black bars when there are some.</p></div>
           <div class="feature"><h3>Matched refresh rate</h3><p>The display follows the source: 23.976 Hz for
             films, 50 Hz for European TV. Frames are counted end to end, so you know when one is dropped.</p></div>
-          <div class="feature"><h3>Game mode</h3><p>One switch, from the web page or a remote activity: one frame
-            of render-ahead, lighter processing and quick adaptation, laid over your preset without changing it.</p></div>
-          <div class="feature"><h3>Lip sync, automatically</h3><p>vproc works out its own delay for each signal and
-            tells your audio processor to match it, so lips stay in sync at every frame rate.</p></div>
+          <div class="feature"><h3>Game mode</h3><p>One switch, from the web page or a remote activity: as close to
+            passthrough as a processor gets, with no reframing, shaders, look-ahead or dimming, laid over your preset
+            without changing it.</p></div>
+          <div class="feature"><h3>Lip sync, measured</h3><p>vproc measures its own delay for each signal and tells
+            your audio processor to match it, so lips stay in sync at every frame rate and setting.</p></div>
           <div class="feature"><h3>Calibration built in</h3><p>Test patterns for black level, white level, gamma and
             colour, and a calibration 3D LUT per preset, uploaded from the web page.</p></div>
-          <div class="feature"><h3>Black bars</h3><p>Finds the picture's real shape, and fills the screen with a
-            windowboxed picture, carefully: it waits for proof before cropping anything.</p></div>
           <div class="feature"><h3>Open and documented</h3><p>MIT licensed, built on mpv, libplacebo and FFmpeg,
             with a step-by-step install guide and every setting explained in plain language.</p></div>
         </div>
@@ -198,8 +213,9 @@
             alt="The Game mode panel, listing the changes it makes"></figure>
           <div>
             <h3>Games without the wait</h3>
-            <p>Game mode trims the delay for play, then puts your film settings back exactly when you're done. Put
-              it in your remote's game activity and forget about it.</p>
+            <p>Game mode trims the delay for play, down to what capture and the graphics card take, then puts your film
+              settings back exactly when you're done. Choose what it leaves out; put it in your remote's game
+              activity and forget about it.</p>
           </div>
         </div>
       </div>
@@ -230,7 +246,8 @@
           <li><b>Download two files and run the helper</b><span><code>compose.yml</code> and your settings file;
             <code>setup-env.sh</code> finds your graphics card, display and capture card and fills the settings in.</span></li>
           <li><b>Start it</b><span><code>docker compose pull &amp;&amp; docker compose up -d</code>, then open the web page
-            on port 8000 and follow the setup.</span></li>
+            on port 8000 and follow the setup. Your screen's shape, the projector and the Hyperion are in System
+            settings.</span></li>
         </ol>
         <p class="note">The <a href="https://github.com/fattykidd/mpv-vproc-web/blob/main/docs/INSTALL.md">install
           guide</a> walks through every step from a fresh Linux install, and

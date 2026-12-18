@@ -610,10 +610,11 @@ check LLDV peak first), or `no` never to.
 
 ### Lip sync (optional)
 
-vproc delays the picture slightly, by about one to two frames: roughly 60–100 ms at 24 fps and 35–55 ms at 60 fps.
-Audio that is in sync at one frame rate can be out at another. If your AV processor can set its audio delay over
-HTTP, vproc can keep it matched: a few seconds after each new signal starts, it sends its own delay plus a fixed
-offset you choose, and sends again only when the delay changes.
+vproc delays the picture a little: a few frames, more with Render-ahead or Look-ahead raised, and different at
+each frame rate. The web page's **Output** panel shows it as **Measured**. Audio that is in sync at one frame rate
+can be out at another. If your AV processor can set its audio delay over HTTP, vproc can keep it matched: a few
+seconds after each new signal starts, it sends its measured delay plus a fixed offset you choose, and sends again
+only when the delay changes.
 
 For an AudioControl Hyperion, with sources on inputs 1 and 2 going through vproc, add to `.env`:
 
@@ -622,13 +623,48 @@ VPROC_LIPSYNC_URLS=http://hyperion.local:8080/api/atlas/input/1/lipsync/{delay_m
 VPROC_LIPSYNC_OFFSET=0
 ```
 
-and run `docker compose up -d`. The web page's **Output** panel then shows the **Audio delay** it set.
+and run `docker compose up -d`, or set the same under **System settings → Lip sync**, where they take effect as
+soon as they're saved. The web page's **Output** panel then shows the **Audio delay** it set.
 
 **Finding the offset.** vproc only knows its own delay; your display adds its own processing on top. Play an A/V
 sync test video (search for "audio video sync test 23.976"; they show a flash with a beep), and raise or lower
 `VPROC_LIPSYNC_OFFSET` (in ms) until flash and beep line up, then check with a 59.94 test too. The offset stays the
 same whatever the frame rate; vproc takes care of the part that changes. This replaces any lip-sync value you set
 by hand on those inputs.
+
+### Your screen's shape (optional)
+
+For a 16:9 screen there's nothing to do. For a scope screen (2.35:1 to 2.40:1), or an anamorphic lens left in
+place, set **Screen shape** and **Anamorphic lens** under **System settings → Display**. vproc then finds each
+picture's shape and sizes it for the screen by itself. The same page has the rest of the picture-shape settings:
+filling windowboxed pictures, enlarging letterboxed ones (with **NLS** to squeeze in the sides), widening 4:3, and
+what happens to subtitles in the black bars. The [README](../README.md) explains each one.
+
+### Sony projector light (optional)
+
+vproc can set a Sony projector's laser **Output** for SDR and for HDR, and turn it down for dark HDR scenes for a
+deeper black. It works with the VPL-XW series and other projectors that speak Sony's ADCP:
+
+1. In the projector's web page, turn on **Start ADCP Service**. If **Requires Authentication** is on, add the
+   projector's web administrator password to `.env` as `VPROC_PROJECTOR_PASSWORD=...` and run
+   `docker compose up -d` (the password is never shown or saved in the web page).
+2. Under **System settings → Projector**, enter the projector's IP address and the **Light output** you want for
+   SDR and for HDR. The **Output** panel then shows the projector and its Output.
+3. For deeper blacks in dark HDR scenes, turn on **Dim for dark scenes**, and turn the projector's own **Dynamic
+   Control** off, so only vproc dims. **Dimming strength** sets how far and fast; start at *Normal*.
+
+### On-screen info with a Hyperion (optional)
+
+vproc shows a short card on screen when a new video signal starts. With an AudioControl Hyperion, it can also
+show the volume while it changes and each new audio format: enter the Hyperion's IP address under **System
+settings → On-screen info**. vproc only listens to it, so the volume shows however it's changed.
+
+### Highlights (optional)
+
+When a bright highlight appears in a scene without a cut, the tone mapping can take a moment to catch up, and the
+highlight clips. To guard against that, set **Look-ahead** to `2` and turn on **Guard highlights** under **System
+settings → Input**. Look-ahead adds up to two frames of delay (up to 83 ms at 24 fps); with lip sync set up, the
+audio delay follows by itself. Game mode never uses either.
 
 ---
 
@@ -637,8 +673,9 @@ by hand on those inputs.
 1. On the web page, under **Integrations**, switch **Unfolded Circle Remote** on. It shows `On · port 9095`.
 2. In the remote's web configurator, open **Integrations → Add new**. **mpv-vproc-web** appears in the list of
    discovered integrations. Select it, finish the setup (there's nothing to fill in), and choose the entities you
-   want: the picture preset and capture input selectors, the input and output displays, the auto-preset switch and
-   the buttons.
+   want: the picture preset, picture size, capture input and test pattern selectors, the Game mode and auto-preset
+   switches, the input and output displays, the lip-sync buttons and the **Picture menu**, which puts vproc's
+   on-screen menu (alignment, geometry, light output and more) on the remote's arrow keys.
 
 If it doesn't appear, check step 7's firewall settings, and that the remote and the server are on the same
 network (not separated by a VLAN or a guest network).

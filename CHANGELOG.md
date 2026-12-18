@@ -28,6 +28,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   step with mpv's own readings, sees them coming; it needs a Look-ahead of 2 or more. *Highlights over the curve*
   says how often it stepped in. Off by default, and never in game mode.
 
+### Changed
+- **Documentation brought up to date** with 0.6.0 to 0.8.0: the project website's features, the install guide's
+  optional setup (screen shape, Sony projector light, on-screen info with a Hyperion, the highlight guard), the
+  picture settings guide, the configuration table and the roadmap.
+
 ### Fixed
 - **Dim for dark scenes** now tells mpv the lower peak in whole nits. mpv refused the fractions it was sent
   ("mpv rejected target-peak … error accessing property"), so while the laser was dimmed the tone mapping still
