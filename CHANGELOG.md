@@ -17,6 +17,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   scaling* (bilinear everywhere) and *Fixed tone mapping* (no per-frame peak measuring), off by default. Switching
   game mode now reapplies the framing, shaders and projector light straight away.
 
+### Fixed
+- **Dim for dark scenes** now tells mpv the lower peak in whole nits. mpv refused the fractions it was sent
+  ("mpv rejected target-peak … error accessing property"), so while the laser was dimmed the tone mapping still
+  assumed full light and the picture came out a little darker than it should have.
+
 ## [0.7.1] - 2026-12-13
 
 ### Added

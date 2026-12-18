@@ -779,7 +779,8 @@ class Processor:
         changes over those while it's on."""
         values = {**self.store.values(), **SCREEN_TARGETS.get(self._screen_colour, {}), **self.game.overrides()}
         if self._dim_share < 1.0:  # the laser is dimmed: the display's peak is that much lower
-            values["target-peak"] = round(self._full_peak() * self._dim_share, 1)
+            # In whole nits: mpv's target-peak only takes those, and refuses 97.3 or even 97.0.
+            values["target-peak"] = max(10, round(self._full_peak() * self._dim_share))
         if self._own_shaders():
             values.setdefault("glsl-shaders", "off")  # so vproc's shaders are loaded with or without another
         return values

@@ -173,6 +173,8 @@ class FakeMpv:
                 return "success", self.props[prop]
             return "property unavailable", None
         if name == "set_property":
+            if args[0] == "target-peak" and isinstance(args[1], float):
+                return "error accessing property", None  # like mpv: whole nits, sent as an integer
             self.props[args[0]] = args[1]
             record(event="set", name=args[0], value=args[1])
             return "success", None
