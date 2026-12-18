@@ -32,7 +32,7 @@ WORKDIR /src
 # FFmpeg only decodes the raw capture formats here (v210/r210/uyvy/bgra) and
 # provides bwdif for interlaced input; autodetection stays off so the build
 # doesn't silently pick up libraries the runtime image lacks.
-RUN git clone --depth 1 --branch "n${FFMPEG_VERSION}" https://git.ffmpeg.org/ffmpeg.git ffmpeg \
+RUN git clone --depth 1 --branch "n${FFMPEG_VERSION}" https://github.com/FFmpeg/FFmpeg.git ffmpeg \
     && cd ffmpeg \
     && ./configure \
         --prefix="${PREFIX}" \
