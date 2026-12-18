@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   or 8-point geometry) and *Laser left alone* (no dimming for dark scenes), all on by default, plus *Fastest
   scaling* (bilinear everywhere) and *Fixed tone mapping* (no per-frame peak measuring), off by default. Switching
   game mode now reapplies the framing, shaders and projector light straight away.
+- **Peak lead** on the status page: dlcap now reports each frame's peak the moment the frame goes into mpv's FIFO,
+  and vproc measures how long before mpv shows that frame the report arrives. That gap is the time there is to act
+  on a highlight before it's on screen, the first step towards keeping tone mapping from clipping one.
 
 ### Fixed
 - **Dim for dark scenes** now tells mpv the lower peak in whole nits. mpv refused the fractions it was sent

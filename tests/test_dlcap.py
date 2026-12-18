@@ -291,6 +291,19 @@ def test_reports_where_frames_are_lit(run):
     assert all(f["change"] == 0 and f["cut"] is False for f in frames)
 
 
+def test_reports_each_frame_as_it_is_written(run):
+    d = run("1080p60:yuv10:sdr:100000", interval_ms=17, extra_env={"MOCK_PICTURE": "letterbox"})
+    seg = d.wait_for("segment")
+    threading.Thread(target=read_frames, args=(seg["path"], seg["frame_bytes"], 60), daemon=True).start()
+    first = d.wait_for("frame", segment=seg["segment"])
+    rows = d.wait_for("rows", segment=seg["segment"])
+    # Each frame on its own, straight away and stamped with dlcap's clock, the same report the next
+    # rows event gathers.
+    assert first["frame"]["n"] == 0 and first["frame"]["top"][0] == 940
+    assert isinstance(first["at"], float) and abs(first["at"] - time.monotonic()) < 5
+    assert first["frame"] in rows["frames"]
+
+
 def test_edid_offers_hlg_by_default(run):
     d = run("1080p60:yuv10:sdr:5")
     log = d.wait_for("log", level="info")

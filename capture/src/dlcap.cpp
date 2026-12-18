@@ -13,7 +13,8 @@
  *
  * Protocol (one JSON object per line):
  *   stdout  events   hello, devices, device, signal, segment, colorimetry,
- *                    reader_gone, stats, rows (with each frame's peak), log, error, exit
+ *                    reader_gone, stats, frame (each frame's peak, as it's written), rows (with
+ *                    the frames' peaks since the last), log, error, exit
  *   stdin   commands {"cmd":"new_segment"} {"cmd":"stats"} {"cmd":"quit"}
  *                    {"cmd":"subtitles","bottom":[from,to,up],"top":[from,to,down]}
  *                    (rows of the bars to move into the picture; see subs.hpp)
@@ -870,8 +871,7 @@ private:
         const rows::Peak peak = rows::peak(data, width, height, f->GetRowBytes(), layout, row_step);
         std::string top = "[";
         for (size_t i = 0; i < peak.top.size(); ++i) top += (i ? "," : "") + std::to_string(peak.top[i]);
-        if (!peaks_.empty()) peaks_ += ',';
-        peaks_ += Json()
+        const std::string measured = Json()
                       .integer("n", static_cast<int64_t>(stats_.segment_written))  // its number in the segment, from 0
                       .integer("samples", peak.samples)
                       .raw("top", top + "]")
@@ -882,6 +882,15 @@ private:
                       .integer("avg", std::lround(shot.level.average * 10000))
                       .integer("lit", std::lround(shot.level.lit * 1000))
                       .text();
+        if (!peaks_.empty()) peaks_ += ',';
+        peaks_ += measured;
+        // And straight away on its own, stamped with when it went into the FIFO, so vproc has it
+        // while mpv still holds the frame: how far ahead is what tone mapping fixes can use.
+        emit(Json()
+                 .str("event", "frame")
+                 .integer("segment", static_cast<int64_t>(generation))
+                 .num("at", std::chrono::duration<double>(now.time_since_epoch()).count())
+                 .raw("frame", measured));
 
         if (now < next_rows_) return;
         next_rows_ = now + ROWS_INTERVAL;

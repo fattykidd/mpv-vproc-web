@@ -44,6 +44,9 @@ const STATUS_TIPS = {
   "Measured": "vproc's delay as measured while it plays: the frames mpv has read but not yet shown, on top of "
     + "the estimate above. More than a frame or so waiting means frames are queuing, and the picture is late "
     + "by that much.",
+  "Peak lead": "How long before mpv shows a frame vproc has that frame's peak, as measured: the time it has to act "
+    + "on a coming highlight. The lowest reading is the one that counts; dlcap → vproc is the part spent getting "
+    + "the measurement to vproc.",
   "Latency": "vproc's own delay from the capture card to the display, averaged over half a minute. "
     + "The display's own processing comes on top.",
   "Audio delay": "The delay last sent to the AV processor: vproc's latency plus your lip-sync offset.",
@@ -223,6 +226,7 @@ function renderStatus(s) {
     o.latency_ms != null && ["Latency", `≈ ${o.latency_ms} ms (vproc only)`],
     o.pipeline && ["Measured", `${o.pipeline.latency_ms} ms · ${fmt(o.pipeline.waiting_frames, 1)} frames waiting in mpv`,
       o.pipeline.waiting_frames >= 2],
+    o.pipeline?.peak_lead && ["Peak lead", peakLeadText(o.pipeline.peak_lead)],
     s.lipsync?.enabled && ["Audio delay", s.lipsync.error ? "Failed (see problems)"
       : s.lipsync.delay_ms != null ? `${s.lipsync.delay_ms} ms` : "Waiting for a signal", Boolean(s.lipsync.error)],
     s.alignment && (s.alignment.x || s.alignment.y || s.alignment.size) && ["Alignment", alignmentText(s.alignment)],
@@ -583,6 +587,11 @@ function renderGame(game) {
     row.classList.toggle("game-override", value !== undefined);
     row.title = value !== undefined ? `Game mode is using ${value === false ? "off" : value} for this` : "";
   }
+}
+
+function peakLeadText(lead) {
+  const transit = lead.transit_ms != null ? ` · dlcap → vproc ${fmt(lead.transit_ms, 1)} ms` : "";
+  return `${lead.lead_ms} ms ahead of the picture (lowest ${lead.lowest_ms} ms)${transit}`;
 }
 
 function pictureText(p, size) {

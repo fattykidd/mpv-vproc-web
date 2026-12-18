@@ -982,6 +982,11 @@ def test_frames_waiting_in_mpv_are_measured(tmp_path, monkeypatch):
             # The measured delay is the estimate plus those frames, 16.7 ms each at 60 fps.
             estimate = h.processor.status()["output"]["latency_ms"]
             assert measured["latency_ms"] == pytest.approx(estimate + 1000 / 60 * measured["waiting_frames"], abs=2)
+            # Each frame's peak came from dlcap as it was written, so it was here those six frames,
+            # about 100 ms, before mpv showed the frame (less half a frame for when mpv was asked).
+            lead = measured["peak_lead"]
+            assert 50 <= lead["lowest_ms"] <= lead["lead_ms"] <= 150 and lead["readings"] >= 1
+            assert 0 <= lead["transit_ms"] < 50  # dlcap to vproc
         finally:
             await h.processor.stop()
 

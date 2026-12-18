@@ -42,6 +42,7 @@ from .luts import LutStore
 from .cuts import CutCount
 from .recorder import PEAK_SETTINGS, Recorder
 from .highlights import HighlightWatch
+from .lead import PeakLead
 from .hyperion import HyperionWatch
 from .osd_info import OsdInfo
 from .projector import Projector
@@ -158,6 +159,7 @@ class Processor:
         self._queue_avg = QueueAverage()
         # Frames mpv has read from the FIFO but not yet shown: a few recent measurements.
         self._waiting: deque[float] = deque(maxlen=WAITING_READINGS)
+        self._lead = PeakLead()  # how far ahead of mpv each frame's peak arrives
         self._stall_since: float | None = None
         self._last_stall_restart = 0.0
         self._output_since = 0.0
@@ -905,6 +907,7 @@ class Processor:
             self._loaded_at = time.monotonic()
             self._queue_avg.reset()
             self._waiting.clear()
+            self._lead.reset(seg.id)
             self._loaded_entry = (result or {}).get("playlist_entry_id")
             self._forget_picture()
             if not seg.is_rgb:
@@ -1433,10 +1436,12 @@ class Processor:
             return
         if not isinstance(position, (int, float)) or self._loaded_segment != segment.id:
             return
+        now = time.monotonic()
         fps = segment.fps_num / segment.fps_den
         shown = math.floor(position * fps + 0.5) + 1
-        waiting = written + (time.monotonic() - at) * fps - shown
+        waiting = written + (now - at) * fps - shown
         self._waiting.append(max(0.0, waiting))
+        self._lead.shown(segment.id, shown - 1, now, 1 / fps)
 
     def _pipeline_status(self) -> dict[str, Any] | None:
         """vproc's measured delay, frame by frame: the estimate plus the frames waiting in mpv."""
@@ -1450,6 +1455,7 @@ class Processor:
             "capture_queue": self._capture_stats.get("queue", 0),
             "render_ahead": self._swapchain_depth,
             "latency_ms": round(estimate + waiting * frame_ms),
+            "peak_lead": self._lead.to_dict(),
         }
 
     def _playback_settled(self) -> bool:
@@ -1560,6 +1566,8 @@ class Processor:
                 asyncio.create_task(self._measure_waiting(self._capture_stats), name="measure waiting")
             self._track_lipsync()
             self._notify()
+        elif name == "frame":
+            self._lead.add(event.get("segment"), event.get("frame"), event.get("at"), time.monotonic())
         elif name == "rows":
             if event.get("segment") != self._loaded_segment:
                 return
