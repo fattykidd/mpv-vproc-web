@@ -17,6 +17,13 @@ and run forward again from there over the frames since.
 
 A frame would clip when its own peak is more than MARGIN above the curve's peak for it and above
 the display's peak, as the highlight check counts it.
+
+The roll-off is for brief highlights: a flash, a glint, a lamp swinging into view. Since mpv measures
+the frame after it, a run of rolled-off frames also keeps mpv's curve where it was, which is the
+point for a flash but wrong for a scene that has really got brighter: there the curve should rise.
+So a run lasts at most MAX_RUN seconds. Past that the guard steps back, mpv sees the scene as it is
+and the curve catches up as it always did, and the guard waits for frames to fit under it again
+before it steps in once more.
 """
 
 from __future__ import annotations
@@ -35,6 +42,7 @@ HIGHLIGHT_SHADER = SHADER_DIR / "vproc" / "highlights.glsl"
 
 KEPT = 48  # frames of model history kept for re-anchoring: 2 s at 24 fps
 KNEE = 0.5  # the roll-off starts at this share of its target's light: the rest is left alone
+MAX_RUN = 0.5  # seconds a run of rolled-off frames may last before the curve is left to catch up
 IDENTITY = {"hl_knee": 1.0, "hl_top": 1.0, "hl_peak": 1.0}  # the shader's values that change nothing
 
 
@@ -63,8 +71,11 @@ class Decision:
 
 
 class HighlightGuard:
-    def __init__(self, full_range: bool = False) -> None:
+    def __init__(self, full_range: bool = False, fps: float = 24.0) -> None:
         self.full_range = full_range
+        self.most = max(1, round(fps * MAX_RUN))  # frames a run may last
+        self._run = 0  # frames rolled off in the run now
+        self._waiting = False  # stepped back from a long run, until frames fit again
         self.decay = 20.0
         self.low, self.high = 1.0, 3.0
         self.percentile = 100.0
@@ -116,7 +127,12 @@ class HighlightGuard:
         step = Step(n, peak, average, lit)
         self._step(before, step)
         decision = None
-        if before is not None and self._clips(step):
+        clips = before is not None and self._clips(step)
+        if clips and not self._waiting and self._run >= self.most:
+            # A scene that has really got brighter: mpv sees it as it is from here, so its curve rises.
+            self.on, self._waiting, self._run = False, True, 0
+            decision = Decision(n, dict(IDENTITY))
+        elif clips and not self._waiting:
             # Land the frame's peak on the curve it would have had without it (or the display's peak,
             # if that's higher), rolling off from half that light.
             top = max(pq_to_nits(before.smooth_max), self.display_peak)
@@ -124,12 +140,15 @@ class HighlightGuard:
                       "hl_peak": round(peak, 5)}
             if not self.on:
                 self.on, self.times = True, self.times + 1
+            self._run += 1
             decision = Decision(n, values)
             step = Step(n, values["hl_top"], average, lit)  # mpv measures the frame rolled off
             self._step(before, step)
-        elif self.on:
-            self.on = False
-            decision = Decision(n, dict(IDENTITY))
+        elif not clips:
+            self._waiting, self._run = False, 0
+            if self.on:
+                self.on = False
+                decision = Decision(n, dict(IDENTITY))
         self._steps.append(step)
         return decision
 
@@ -147,7 +166,7 @@ class HighlightGuard:
             self._step(steps[i - 1], steps[i])
 
     def reset(self) -> None:
-        self.on = False
+        self.on, self._waiting, self._run = False, False, 0
         self._steps.clear()
 
     def curve(self) -> float | None:

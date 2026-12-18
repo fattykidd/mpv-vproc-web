@@ -82,3 +82,17 @@ def test_reset_forgets_everything_but_the_count():
     g.add(frame(20, 900))
     g.reset()
     assert not g.on and g.curve() is None and g.times == 1
+
+
+def test_a_scene_that_stays_bright_gets_half_a_second_then_the_curve_catches_up():
+    g = guard()
+    for n in range(40):
+        g.add(frame(n, 300))
+    rolled = [g.add(frame(n, 900)) for n in range(40, 52)]
+    assert all(d and d.on for d in rolled) and g.times == 1  # 12 frames: half a second at 24 fps
+    back = g.add(frame(52, 900))
+    assert back.values == IDENTITY and not g.on  # mpv sees the scene as it is from here
+    later = [g.add(frame(n, 900)) for n in range(53, 200)]
+    assert not any(later) and g.curve() == pytest.approx(900, rel=0.05)  # its curve rose; no second run
+    flash = g.add(frame(200, 2500))  # once frames fit again, a new highlight is guarded as before
+    assert flash and flash.on and g.times == 2

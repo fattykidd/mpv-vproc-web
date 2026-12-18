@@ -240,9 +240,11 @@ second. When a frame is coming that the smoothed curve won't have caught up to (
 the display's peak), vproc's highlight shader rolls off just that frame's brightest part, from half the curve's
 light up, so its peak lands on the curve's peak instead of past it. Everything below that is left exactly as it
 is, so a lamp or an explosion keeps its detail without the rest of the picture dimming, and since mpv measures the
-frame after the roll-off, its curve doesn't jump either. It needs a Look-ahead of 2 or more to act in time;
-*Highlights over the curve* still counts mpv's real curve, so it shows how well it works, and says how often the
-guard stepped in. Never in game mode.
+frame after the roll-off, its curve doesn't jump either. That's right for a brief highlight, a flash or a glint,
+but a scene that has really got brighter should raise the curve, so a run lasts at most half a second: after
+that mpv sees the scene as it is and the curve catches up as usual. It needs a Look-ahead of 2 or more to act in
+time. *Highlights over the curve* checks rolled-off frames at the peak the guard gave them, so it counts only real
+clipping, and says how often the guard stepped in. Never in game mode.
 
 **Cuts between shots** counts the cuts the capture program finds by comparing each frame, as it arrives, with the
 one before, on a 32 × 18 grid that leaves out the black bars: a cut is a sudden change of at least 3.5 %, and at

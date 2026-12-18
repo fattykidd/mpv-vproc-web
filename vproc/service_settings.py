@@ -140,7 +140,8 @@ FIELDS: tuple[Field, ...] = (
     Field("HIGHLIGHT_GUARD", "highlight_guard", "Guard highlights", "Input",
           "In HDR10, when a frame is coming that's brighter than the tone curve will have caught up to, only its "
           "brightest part is rolled off to the curve's peak, so those highlights keep their detail instead of "
-          "clipping; the rest of the picture, and the curve, stay as they are. Needs Look-ahead 2 or more to see "
+          "clipping; the rest of the picture, and the curve, stay as they are. For brief highlights: after half a "
+          "second the curve is left to catch up with a scene that has got brighter. Needs Look-ahead 2 or more to see "
           "them coming in time; Highlights over the curve shows how often frames still clip. Never in game mode.",
           kind="toggle", live=True),
     Field("EDID_HLG", "edid_hlg", "Offer HLG to sources", "Input",

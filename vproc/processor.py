@@ -544,6 +544,8 @@ class Processor:
         half = segment.fps_den / segment.fps_num / 2 if segment and segment.fps_num else 0.0
         if decision.on:
             at = arrived + (lead["lowest_ms"] / 1000 - half - GUARD_EARLY if lead else 0.0)
+            if self._highlights:
+                self._highlights.mark_rolled(decision.n, pq_to_nits(decision.values["hl_top"]))
         else:
             at = arrived + (lead["lead_ms"] / 1000 + half if lead else 0.0)
         self._queue_guard(at, decision.values)
@@ -1031,7 +1033,7 @@ class Processor:
                 self._highlights = HighlightWatch(seg.fps_num / seg.fps_den,
                                                   full_range=seg.is_rgb and self.config.rgb_range == "full")
                 self._drop_guard()
-                self._guard = HighlightGuard(full_range=self._highlights.full_range)
+                self._guard = HighlightGuard(full_range=self._highlights.full_range, fps=seg.fps_num / seg.fps_den)
             await self._set_overlay(None)
             asyncio.create_task(self._show_video_info(seg.id), name="video info")
             log.info("playing segment %d: %s", seg.id, describe(seg, self._colorimetry))

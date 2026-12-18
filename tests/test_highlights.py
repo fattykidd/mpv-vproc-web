@@ -43,7 +43,7 @@ def test_levels_read_back_as_nits():
 
 def test_frames_the_curve_covers_dont_count():
     w = watch_with([800] * 10, [800] * 10)
-    assert w.status() == {"checked": 10, "clipped": 0, "episodes": 0, "longest": 0, "recent": [],
+    assert w.status() == {"checked": 10, "clipped": 0, "episodes": 0, "longest": 0, "rolled": 0, "recent": [],
                           "frame_peak": pytest.approx(800, rel=0.02)}
 
 
@@ -100,3 +100,15 @@ def test_nothing_clips_below_the_displays_own_peak():
     assert w.clipped == 0
     w.add_curve(1, 20, display_peak=100)
     assert w.clipped == 1
+
+
+def test_a_frame_the_guard_rolled_off_is_checked_at_the_peak_it_was_given():
+    from vproc.highlights import HighlightWatch, level_nits
+
+    watch = HighlightWatch(24.0)
+    bright = next(level for level in range(64, 941) if level_nits(level) >= 900)
+    watch.add_frames([{"n": n, "samples": 100, "top": [bright] * 64} for n in range(3)], 100.0)
+    watch.mark_rolled(1, 300.0)  # brought down to the 300-nit curve it met
+    watch.add_curve(2, 300.0)
+    assert (watch.checked, watch.clipped, watch.rolled) == (3, 2, 1)  # frames 0 and 2 clipped; 1 didn't
+    assert watch.status()["rolled"] == 1

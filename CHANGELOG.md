@@ -24,9 +24,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   delay and the latency estimate include. Off in game mode. A change starts a new segment, a moment's black.
 - **Guard highlights** (System settings → Input, or `VPROC_HIGHLIGHT_GUARD`): in HDR10, when a frame is coming that
   the tone curve won't have caught up to, a shader rolls off only its brightest part to the curve's peak, so the
-  highlight keeps its detail and the rest of the picture is left as it is. A model of the peak detection, kept in
-  step with mpv's own readings, sees them coming; it needs a Look-ahead of 2 or more. *Highlights over the curve*
-  says how often it stepped in. Off by default, and never in game mode.
+  highlight keeps its detail and the rest of the picture is left as it is. It's for brief highlights: a run lasts
+  at most half a second, so a scene that has really got brighter still raises the curve. A model of the peak
+  detection, kept in step with mpv's own readings, sees them coming; it needs a Look-ahead of 2 or more.
+  *Highlights over the curve* counts rolled-off frames at the peak they were given and says how often the guard
+  stepped in. Off by default, and never in game mode.
 
 ### Changed
 - **Documentation brought up to date** with 0.6.0 to 0.8.0: the project website's features, the install guide's

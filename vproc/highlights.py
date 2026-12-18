@@ -88,6 +88,8 @@ class HighlightWatch:
         self.recent: deque[Episode] = deque(maxlen=RECENT)
         self._run: Episode | None = None
         self._latest: deque[tuple[int, float]] = deque()  # recently checked frames, for frame_peak
+        self._rolled: dict[int, float] = {}  # frames the highlight guard rolled off: the peak it gave them
+        self.rolled = 0  # checked frames the guard rolled off
 
     def nits(self, level: int) -> float:
         """A sample level (0-1023, as dlcap reports it) in nits, on the PQ scale."""
@@ -99,6 +101,13 @@ class HighlightWatch:
         for frame in frames:
             if (found := frame_peak(frame, percentile, self.full_range)) is not None:
                 self._frames.append(found)
+
+    def mark_rolled(self, n: int, peak: float) -> None:
+        """The highlight guard rolled frame n off so that its peak is `peak` nits: that's the peak mpv
+        tone-maps, so it's the one checked."""
+        self._rolled[n] = peak
+        if len(self._rolled) > FRAMES_KEPT:
+            del self._rolled[next(iter(self._rolled))]
 
     def add_curve(self, shown: int, curve_peak: float, display_peak: float = 0.0) -> list[Episode]:
         """mpv is showing frame number shown, tone-mapped for a peak of curve_peak nits on a display
@@ -114,6 +123,9 @@ class HighlightWatch:
             if n < oldest:
                 continue
             self._latest.append((n, peak))
+            if (rolled := self._rolled.pop(n, None)) is not None:
+                self.rolled += 1
+                peak = min(peak, rolled)
             if (done := self._check(n, peak, max(curve_peak, display_peak))) is not None:
                 ended.append(done)
         while self._latest and self._latest[0][0] < shown - self.fps * SHOWN_PEAK:
@@ -144,6 +156,7 @@ class HighlightWatch:
             "clipped": self.clipped,
             "episodes": self.episodes,
             "longest": self.longest,
+            "rolled": self.rolled,
             "frame_peak": round(max(p for _, p in self._latest), 1) if self._latest else None,
             "recent": [e.to_dict(self.fps) for e in reversed(self.recent)],
         }

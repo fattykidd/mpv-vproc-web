@@ -412,7 +412,8 @@ function renderClips(target, h, guard) {
   }
   if (guard?.watching) {
     text += ` The guard stepped in ${guard.times.toLocaleString()} time${guard.times === 1 ? "" : "s"}`
-      + `${guard.on ? " and is in now" : ""}.`;
+      + `${h.rolled ? `, rolling off ${frames(h.rolled)} (counted at the peak it gave them)` : ""}`
+      + `${guard.on ? ", and is in now" : ""}.`;
   }
   target.textContent = text;
 }
