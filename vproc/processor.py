@@ -1505,10 +1505,15 @@ class Processor:
         return clock.to_dict() if clock else None
 
     def _track_lipsync(self) -> None:
-        """Collects latency readings for the playing signal; once settled, sends the delay once."""
+        """Collects latency readings for the playing signal; once settled, sends the delay once.
+
+        Each reading is the measured delay where there is one: the estimate leaves out the frames
+        mpv holds before showing them, which are as much a part of the delay as the others.
+        """
         if not self.lipsync.enabled:
             return
-        latency = self._processing_latency_ms()
+        measured = self._pipeline_status()
+        latency = measured["latency_ms"] if measured else self._processing_latency_ms()
         if latency is None:
             return
         if self._loaded_segment != self._lipsync_segment:

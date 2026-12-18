@@ -567,6 +567,35 @@ def test_sends_the_settled_delay_once_per_signal(tmp_path, monkeypatch):
         avp.close()
 
 
+def test_the_delay_sent_counts_the_frames_waiting_in_mpv(tmp_path, monkeypatch):
+    import vproc.processor as processor_module
+    from test_lipsync import FakeProcessor
+
+    monkeypatch.setattr(processor_module, "LIPSYNC_SETTLE", 0.5)
+    monkeypatch.setattr(processor_module, "STARTUP_GRACE", 0.5)
+    monkeypatch.setenv("FAKE_MPV_WAITING", "3")  # mpv shows each frame three frames after reading it
+    avp = FakeProcessor()
+    try:
+        h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch,
+                    lipsync_urls=(avp.url("/api/atlas/input/1/lipsync/{delay_ms}"),), lipsync_offset=20)
+        monkeypatch.setenv("MOCK_FRAME_INTERVAL_MS", "17")  # the signal's own rate, for the measurement
+
+        async def scenario():
+            await h.processor.start()
+            try:
+                await h.until(lambda: avp.requests, timeout=25, what="the lip-sync request")
+                delay = int(avp.requests[0][1].rsplit("/", 1)[1])
+                estimate = h.processor.status()["output"]["latency_ms"]
+                # About three frames of 16.7 ms more than the estimate alone, to the nearest 5 ms.
+                assert estimate + 20 + 2 * 1000 / 60 - 5 <= delay <= estimate + 20 + 4 * 1000 / 60 + 5
+            finally:
+                await h.processor.stop()
+
+        run(scenario())
+    finally:
+        avp.close()
+
+
 def test_game_mode_lays_over_the_preset_and_restarts_for_render_ahead(tmp_path, monkeypatch):
     h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
     starts = lambda: h.entries(event="start")  # noqa: E731

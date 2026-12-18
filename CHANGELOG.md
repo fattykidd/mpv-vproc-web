@@ -27,6 +27,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Dim for dark scenes** now tells mpv the lower peak in whole nits. mpv refused the fractions it was sent
   ("mpv rejected target-peak … error accessing property"), so while the laser was dimmed the tone mapping still
   assumed full light and the picture came out a little darker than it should have.
+- **Lip sync** now sends the measured delay (the Output panel's *Measured*) rather than the estimate, which left out
+  the frames mpv holds before showing them. With nothing held for look-ahead that was a frame, so the sound ran
+  about 40 ms ahead of the picture at 24p.
 
 ## [0.7.1] - 2026-12-13
 
