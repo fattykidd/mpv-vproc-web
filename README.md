@@ -227,6 +227,13 @@ measurement is the thin amber line on the graph and the *Frame peak* figure: whe
 the curve was behind. A frame only counts when it's also brighter than the display's own peak, since a curve set
 for a dimmer scene has nothing to compress below that.
 
+**Peak lead** (in the Output panel) is how long before mpv shows a frame vproc already has that frame's peak: the
+time there is to act on a highlight before it's on screen. Without help it's about a frame. **Look-ahead**
+(System settings → Input, or `VPROC_LOOKAHEAD`: 0, 1, 2 or 4 frames) has the capture program hold that many
+frames back after measuring them, adding a frame of lead and a frame of delay for each; the lip-sync delay follows.
+Game mode never uses it. The held frames stay in the capture card's own memory, so if *Missed by card* starts to
+count with a longer look-ahead, the card has run short and a shorter one is the fix.
+
 **Cuts between shots** counts the cuts the capture program finds by comparing each frame, as it arrives, with the
 one before, on a 32 × 18 grid that leaves out the black bars: a cut is a sudden change of at least 3.5 %, and at
 least twice the change the frame before had, so fast motion and fades don't count. That's low enough for a cut

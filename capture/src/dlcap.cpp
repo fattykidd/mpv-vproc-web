@@ -16,6 +16,8 @@
  *                    reader_gone, stats, frame (each frame's peak, as it's written), rows (with
  *                    the frames' peaks since the last), log, error, exit
  *   stdin   commands {"cmd":"new_segment"} {"cmd":"stats"} {"cmd":"quit"}
+ *                    {"cmd":"hold","frames":N} (frames held back after measuring, from the
+ *                    next segment on: look-ahead for tone mapping; 0 to MAX_HOLD)
  *                    {"cmd":"subtitles","bottom":[from,to,up],"top":[from,to,down]}
  *                    (rows of the bars to move into the picture; see subs.hpp)
  *
@@ -395,6 +397,7 @@ struct Options {
     std::string device = "0";
     std::string fifo_dir = "/run/vproc";
     size_t queue_depth = 2;
+    int hold = 0;  // frames held back after measuring (see Capture::set_hold)
     int pipe_size = 1 << 20;
     bool list_only = false;
     std::string hdmi_dynamic_range = "sdr,pq,hlg";
@@ -512,7 +515,9 @@ private:
 class Capture final : public IDeckLinkInputCallback {
 public:
     Capture(IDeckLinkInput* input, Options options)
-        : input_(input), options_(std::move(options)), queue_(options_.queue_depth) {}
+        : input_(input), options_(std::move(options)), queue_(options_.queue_depth) {
+        set_hold(options_.hold);
+    }
 
     ~Capture() { stop(); }
 
@@ -572,6 +577,11 @@ public:
         moves_ = std::move(moves);
     }
 
+    // Frames to hold back between measuring a frame and writing it, so its peak is reported
+    // that much sooner than mpv shows it. Taken up when the next segment starts, so a segment
+    // never gains or loses frames mid-stream.
+    void set_hold(int frames) { hold_requested_ = static_cast<size_t>(std::clamp(frames, 0, MAX_HOLD)); }
+
     void request_new_segment() {
         std::lock_guard<std::mutex> lock(state_mutex_);
         begin_new_segment_locked();
@@ -611,6 +621,7 @@ public:
                  .integer("dropped_no_reader", static_cast<int64_t>(stats_.dropped_no_reader))
                  .integer("missed", static_cast<int64_t>(stats_.missed))
                  .integer("queue", static_cast<int64_t>(queue_.size()))
+                 .integer("held", static_cast<int64_t>(hold_.load()))  // frames held back for look-ahead
                  .num("queue_avg", samples ? static_cast<double>(waiting) / static_cast<double>(samples) : NAN)
                  .num("source_fps", source_fps)
                  .num("source_span", source_span));
@@ -824,7 +835,7 @@ private:
                 return WriteResult::ReaderGone;  // EPIPE or another hard error
             }
         }
-        report_rows(f, bytes.data(), frame.generation(), frame.shot());  // the card's frame, as it came
+        report_rows(f, bytes.data(), frame.generation());  // the card's frame, as it came
         return WriteResult::Ok;
     }
 
@@ -858,13 +869,17 @@ private:
         return shot;
     }
 
-    // Measures the frame just written (see rows.hpp): every frame's peak and how much it changed
-    // from the last, and a few times a second where it's lit, band by band, reported with the
-    // frames gathered since. Runs after the frame is in the FIFO, so it never delays the picture.
-    void report_rows(IDeckLinkVideoInputFrame* f, const uint8_t* data, uint64_t generation,
-                     const rows::CutDetector::Result& shot) {
+    // Measures a frame as the writer takes it from the queue (see rows.hpp): its peak and how
+    // much it changed from the last, reported straight away and gathered for the next rows
+    // report. `n` is its number in the segment: the frames before it are written first, in order.
+    void measure_frame(const FrameRef& frame, uint64_t n) {
+        IDeckLinkVideoInputFrame* f = frame.get();
         rows::Layout layout;
         if (!layout_of(f, layout)) return;
+        FrameBytes bytes(f);
+        if (!bytes.data()) return;
+        const uint8_t* data = bytes.data();
+        const rows::CutDetector::Result& shot = frame.shot();
         const int width = static_cast<int>(f->GetWidth()), height = static_cast<int>(f->GetHeight());
         const auto now = std::chrono::steady_clock::now();
         const int row_step = std::max(1, height / PEAK_ROWS);
@@ -872,7 +887,7 @@ private:
         std::string top = "[";
         for (size_t i = 0; i < peak.top.size(); ++i) top += (i ? "," : "") + std::to_string(peak.top[i]);
         const std::string measured = Json()
-                      .integer("n", static_cast<int64_t>(stats_.segment_written))  // its number in the segment, from 0
+                      .integer("n", static_cast<int64_t>(n))  // its number in the segment, from 0
                       .integer("samples", peak.samples)
                       .raw("top", top + "]")
                       .integer("change", std::lround(shot.change * 1000))  // from the frame before, per thousand
@@ -884,14 +899,22 @@ private:
                       .text();
         if (!peaks_.empty()) peaks_ += ',';
         peaks_ += measured;
-        // And straight away on its own, stamped with when it went into the FIFO, so vproc has it
-        // while mpv still holds the frame: how far ahead is what tone mapping fixes can use.
+        // And straight away on its own, stamped with when it was measured, so vproc has it while
+        // the frame is still held here and in mpv: how far ahead is what tone mapping fixes can use.
         emit(Json()
                  .str("event", "frame")
-                 .integer("segment", static_cast<int64_t>(generation))
+                 .integer("segment", static_cast<int64_t>(frame.generation()))
                  .num("at", std::chrono::duration<double>(now.time_since_epoch()).count())
                  .raw("frame", measured));
+    }
 
+    // A few times a second, where the frame just written is lit, band by band, reported with the
+    // frames measured since. Runs after the frame is in the FIFO, so it never delays the picture.
+    void report_rows(IDeckLinkVideoInputFrame* f, const uint8_t* data, uint64_t generation) {
+        rows::Layout layout;
+        if (!layout_of(f, layout)) return;
+        const int width = static_cast<int>(f->GetWidth()), height = static_cast<int>(f->GetHeight());
+        const auto now = std::chrono::steady_clock::now();
         if (now < next_rows_) return;
         next_rows_ = now + ROWS_INTERVAL;
         const std::vector<rows::Band> bands = rows::analyse(data, width, height, f->GetRowBytes(), layout, ROW_BANDS);
@@ -917,6 +940,9 @@ private:
         int fd = -1;
         uint64_t fd_generation = 0;
         uint64_t abandoned_generation = 0;
+        // Frames measured but not yet written (the look-ahead), and the segment they're counted in.
+        std::deque<FrameRef> held;
+        uint64_t measured_generation = 0, measured = 0;
 
         auto close_fd = [&] {
             if (fd >= 0) ::close(fd);
@@ -927,8 +953,12 @@ private:
             std::optional<FrameRef> item = queue_.pop(100ms);
             const uint64_t active = active_generation_.load();
 
-            // The segment ended: closing our end gives the reader a clean EOF.
+            // The segment ended: closing our end gives the reader a clean EOF, and what it held goes.
             if (fd >= 0 && fd_generation != active) close_fd();
+            if (!held.empty() && held.front().generation() != active) {
+                stats_.dropped_stale += held.size();
+                held.clear();
+            }
             if (!item) continue;
 
             FrameRef frame = std::move(*item);
@@ -940,6 +970,17 @@ private:
                 ++stats_.dropped_no_reader;
                 continue;
             }
+            if (frame.generation() != measured_generation) {  // a new segment: the hold asked for starts now
+                measured_generation = frame.generation();
+                measured = 0;
+                hold_ = hold_requested_.load();
+            }
+            measure_frame(frame, measured++);
+            held.push_back(std::move(frame));
+            if (held.size() <= hold_) continue;  // still filling the look-ahead
+            frame = std::move(held.front());
+            held.pop_front();
+
             if (fd < 0) {
                 fd = open_writer(frame.generation());
                 if (fd < 0) {
@@ -966,6 +1007,8 @@ private:
                 // a new segment when it wants to read again.
                 emit(Json().str("event", "reader_gone").integer("segment", static_cast<int64_t>(fd_generation)));
                 abandoned_generation = fd_generation;
+                stats_.dropped_no_reader += held.size();
+                held.clear();
                 close_fd();
                 break;
             }
@@ -976,6 +1019,7 @@ private:
     static constexpr auto ROWS_INTERVAL = 200ms;  // how often the lit bands are reported
     static constexpr int ROW_BANDS = 216;          // bands per frame: 5 rows each at 1080 lines
     static constexpr int PEAK_ROWS = 540;          // rows read per frame for its peak: every 2nd at 1080 lines
+    static constexpr int MAX_HOLD = 8;             // most frames held back for look-ahead
 
     rows::CutDetector cuts_;      // the callback thread's: finds the cuts between shots
     uint64_t cut_generation_ = 0;  // the segment cuts_ is following
@@ -988,6 +1032,8 @@ private:
     std::atomic<bool> stopping_{false};
     bool started_ = false;
     std::chrono::steady_clock::time_point next_rows_{};  // the writer thread's alone
+    std::atomic<size_t> hold_requested_{0};  // look-ahead asked for, from the next segment
+    std::atomic<size_t> hold_{0};            // look-ahead of the segment being written
     std::string peaks_;  // frames' peaks since the last report, as JSON objects (the writer thread's alone)
     std::vector<uint8_t> moved_rows_;  // the rows subtitles were moved in (the writer thread's alone)
     std::vector<subs::Span> spans_;    // the frame being written, in runs (the writer thread's alone)
@@ -1120,6 +1166,19 @@ std::vector<int> numbers_of(const std::string& line, const std::string& key) {
     return out;
 }
 
+// The whole number after "key" in a one-line JSON object, or 0: "frames":2.
+int number_of(const std::string& line, const std::string& key) {
+    const size_t at = line.find("\"" + key + "\"");
+    if (at == std::string::npos) return 0;
+    const size_t colon = line.find(':', at);
+    if (colon == std::string::npos) return 0;
+    try {
+        return std::stoi(line.substr(colon + 1));
+    } catch (const std::exception&) {
+        return 0;
+    }
+}
+
 // The moves in a "subtitles" command: the bottom band moved up, the top band moved down.
 std::vector<subs::Move> moves_of(const std::string& line) {
     std::vector<subs::Move> moves;
@@ -1162,6 +1221,7 @@ void run_command_loop(Capture& capture) {
                 pending.erase(0, newline + 1);
                 if (cmd == "new_segment") capture.request_new_segment();
                 else if (cmd == "subtitles") capture.set_subtitle_moves(moves_of(line));
+                else if (cmd == "hold") capture.set_hold(number_of(line, "frames"));
                 else if (cmd == "stats") capture.emit_stats();
                 else if (cmd == "quit") g_quit = true;
                 else if (!cmd.empty()) log_event("warning", "unknown command: " + cmd);
@@ -1212,11 +1272,13 @@ bool parse_dynamic_ranges(const std::string& list, int64_t* ranges, std::string*
 
 void usage() {
     std::fprintf(stderr,
-                 "usage: dlcap [--device SPEC] [--fifo-dir DIR] [--queue-depth N]\n"
+                 "usage: dlcap [--device SPEC] [--fifo-dir DIR] [--queue-depth N] [--hold N]\n"
                  "             [--hdmi-dynamic-range LIST] [--list]\n"
                  "  --device SPEC       index (0), persistent id (id:1234) or part of the name\n"
                  "  --fifo-dir DIR      where segment FIFOs are created (default /run/vproc)\n"
                  "  --queue-depth N     frames buffered for a slow reader (default 2)\n"
+                 "  --hold N            frames held back after they're measured, so their peaks\n"
+                 "                      are reported that much ahead of the picture (0-8, default 0)\n"
                  "  --hdmi-dynamic-range LIST\n"
                  "                      what the card's HDMI EDID offers: any of sdr,pq,hlg\n"
                  "                      (default sdr,pq,hlg), or 'default' to leave the EDID alone\n"
@@ -1228,17 +1290,19 @@ bool parse_options(int argc, char** argv, Options* opts) {
         {"device", required_argument, nullptr, 'd'},
         {"fifo-dir", required_argument, nullptr, 'f'},
         {"queue-depth", required_argument, nullptr, 'q'},
+        {"hold", required_argument, nullptr, 'k'},
         {"hdmi-dynamic-range", required_argument, nullptr, 'r'},
         {"list", no_argument, nullptr, 'l'},
         {"help", no_argument, nullptr, 'h'},
         {nullptr, 0, nullptr, 0},
     };
     int c;
-    while ((c = getopt_long(argc, argv, "d:f:q:r:lh", long_options, nullptr)) != -1) {
+    while ((c = getopt_long(argc, argv, "d:f:q:k:r:lh", long_options, nullptr)) != -1) {
         switch (c) {
         case 'd': opts->device = optarg; break;
         case 'f': opts->fifo_dir = optarg; break;
         case 'q': opts->queue_depth = std::strtoul(optarg, nullptr, 10); break;
+        case 'k': opts->hold = std::atoi(optarg); break;
         case 'r': opts->hdmi_dynamic_range = optarg; break;
         case 'l': opts->list_only = true; break;
         default: return false;

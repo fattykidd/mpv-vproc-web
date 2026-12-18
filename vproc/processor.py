@@ -160,6 +160,8 @@ class Processor:
         # Frames mpv has read from the FIFO but not yet shown: a few recent measurements.
         self._waiting: deque[float] = deque(maxlen=WAITING_READINGS)
         self._lead = PeakLead()  # how far ahead of mpv each frame's peak arrives
+        self._lookahead = config.lookahead  # frames dlcap holds back after measuring, outside game mode
+        self._hold_sent = 0  # the look-ahead dlcap was last given
         self._stall_since: float | None = None
         self._last_stall_restart = 0.0
         self._output_since = 0.0
@@ -478,12 +480,36 @@ class Processor:
         await self.projector.signal(self._hdr_signal())  # back to the signal's light, if it was dimmed
         self._start_dimming()
         message = ("Game mode on" if self.game.on else "Game mode off") if self.game.on != was_on else None
-        if self._mpv and self.game.swapchain_depth(self.config.swapchain_depth) != self._swapchain_depth:
+        restart = bool(self._mpv and self.game.swapchain_depth(self.config.swapchain_depth) != self._swapchain_depth)
+        await self._apply_hold(new_segment=not restart)  # no look-ahead in game mode; a restart starts a segment
+        if restart:
             self._message_after_restart = message  # shown once the new output is up
             await self.restart_output()  # render-ahead is fixed when mpv starts
         elif message:
             with contextlib.suppress(MpvError):
                 await self.show_message(message, 2000)
+
+    async def set_lookahead(self, frames: int) -> None:
+        """Changes how many frames dlcap holds back after measuring them (see config.lookahead)."""
+        self._lookahead = frames
+        await self._apply_hold()
+
+    def _hold(self) -> int:
+        """The look-ahead for now: none in game mode, where every frame of delay counts."""
+        return 0 if self.game.on else self._lookahead
+
+    async def _apply_hold(self, new_segment: bool = True) -> None:
+        """Gives dlcap a changed look-ahead. It takes it up with a new segment, so one is asked for
+        while a signal plays (unless the output is about to restart, which asks for one itself): a
+        moment's black, and the lip-sync delay follows the new latency."""
+        hold = self._hold()
+        if hold == self._hold_sent or not (self._capture and self._capture.running):
+            return
+        self._hold_sent = hold
+        log.info("look-ahead: %d frame%s", hold, "" if hold == 1 else "s")
+        await self._capture.send("hold", frames=hold)
+        if new_segment and self._signal:
+            await self._capture.send("new_segment")
 
     async def show_pattern(self, name: str | None) -> None:
         """Shows a test pattern in place of the source, or (None) goes back to the source."""
@@ -1318,7 +1344,9 @@ class Processor:
                 self.config.queue_depth,
                 self._on_capture_event,
                 edid_hlg=self.config.edid_hlg,
+                hold=self._hold(),
             )
+            self._hold_sent = self._hold()
             try:
                 await self._capture.start()
             except OSError as exc:
@@ -1395,7 +1423,7 @@ class Processor:
         """vproc's own delay from the capture card to the display, estimated.
 
         One source frame to arrive whole before the card hands it over, the frames
-        waiting in dlcap's queue, then mpv rendering and presenting at the next
+        waiting in dlcap's queue and any it holds back for look-ahead, then mpv rendering and presenting at the next
         display refresh. When the display runs no faster than the source, the GPU's
         render-ahead queue never drains, so its frames count too. It can't include
         the source's or the display's own processing; measuring the whole chain
@@ -1410,6 +1438,7 @@ class Processor:
         queued = self._queue_avg.value()
         if queued is None:
             queued = self._capture_stats.get("queue", 0)
+        queued += self._capture_stats.get("held", 0)  # held back for look-ahead
         latency = frame_ms * (1 + queued) + refresh_ms
         if display_fps and display_fps <= segment.output_rate * (1 + RATE_MATCH):
             latency += refresh_ms * self._swapchain_depth
@@ -1453,6 +1482,7 @@ class Processor:
         return {
             "waiting_frames": round(waiting, 1),
             "capture_queue": self._capture_stats.get("queue", 0),
+            "held": self._capture_stats.get("held", 0),
             "render_ahead": self._swapchain_depth,
             "latency_ms": round(estimate + waiting * frame_ms),
             "peak_lead": self._lead.to_dict(),

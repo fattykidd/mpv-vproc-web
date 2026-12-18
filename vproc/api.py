@@ -500,6 +500,8 @@ def create_app(
         if {"projector_host", "light_sdr", "light_hdr", "light_dimming", "dimming_strength"} & live.keys():
             await processor.set_projector(config.projector_host, config.projector_password, config.light_sdr,
                                           config.light_hdr, config.light_dimming, config.dimming_strength)
+        if "lookahead" in live:
+            await processor.set_lookahead(config.lookahead)
         if "subtitles" in live:
             await processor.set_subtitles(config.subtitles)
         if {"screen_shape", "anamorphic_lens"} & live.keys():

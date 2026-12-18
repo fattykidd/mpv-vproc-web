@@ -993,6 +993,44 @@ def test_frames_waiting_in_mpv_are_measured(tmp_path, monkeypatch):
     run(scenario())
 
 
+def test_look_ahead_holds_frames_back_outside_game_mode(tmp_path, monkeypatch):
+    from vproc import processor
+
+    monkeypatch.setattr(processor, "STARTUP_GRACE", 0.5)
+    monkeypatch.setenv("FAKE_MPV_WAITING", "1")  # mpv shows each frame a frame after reading it
+    h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch, lookahead=4)
+    monkeypatch.setenv("MOCK_FRAME_INTERVAL_MS", "17")
+    pipeline = lambda: h.processor.status()["output"]["pipeline"]  # noqa: E731
+    segment = lambda: h.processor.status()["signal"]["segment"]["id"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: (pipeline() or {}).get("peak_lead"), what="a lead", timeout=15)
+            held = pipeline()
+            # Four frames held after measuring, a frame in mpv: about 5 frames, less half a frame.
+            # (The mock card runs a little under 60 fps with the sanitizers, so frames come nearer 20 ms.)
+            assert held["held"] == 4 and 60 <= held["peak_lead"]["lowest_ms"] <= 140
+            estimate = h.processor.status()["output"]["latency_ms"]
+
+            first = segment()
+            await h.processor.set_game_mode(on=True)  # none in game mode: a new segment without it
+            await h.until(lambda: segment() != first and (pipeline() or {}).get("peak_lead"), what="game mode's lead",
+                          timeout=15)
+            await h.until(lambda: pipeline()["held"] == 0, what="nothing held")
+            assert pipeline()["peak_lead"]["lowest_ms"] < 40
+            assert h.processor.status()["output"]["latency_ms"] <= estimate - 4 * 1000 / 60 + 2
+
+            await h.processor.set_game_mode(on=False)
+            await h.processor.set_lookahead(1)
+            await h.until(lambda: (pipeline() or {}).get("held") == 1, what="one frame held", timeout=15)
+            assert not h.entries(event="misaligned")  # every new segment read from its first frame
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_a_tone_curve_change_waits_while_sdr_plays(tmp_path, monkeypatch):
     # Only HDR is tone-mapped, so changing a libplacebo-only setting during SDR doesn't restart mpv.
     h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch)

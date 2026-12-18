@@ -19,12 +19,13 @@ class CaptureProcess:
     """One running dlcap. Events arrive in order on `on_event`."""
 
     def __init__(self, dlcap_bin: str, device: str, fifo_dir: Path, queue_depth: int, on_event: EventHandler,
-                 edid_hlg: bool = True):
+                 edid_hlg: bool = True, hold: int = 0):
         self.args = [
             dlcap_bin,
             "--device", device,
             "--fifo-dir", str(fifo_dir),
             "--queue-depth", str(queue_depth),
+            "--hold", str(hold),
             "--hdmi-dynamic-range", "sdr,pq,hlg" if edid_hlg else "default",
         ]
         self.fifo_dir = fifo_dir

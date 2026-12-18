@@ -131,6 +131,11 @@ FIELDS: tuple[Field, ...] = (
     Field("QUEUE_DEPTH", "queue_depth", "Capture buffer (frames)", "Input",
           "Frames held between capture and display. 2 keeps latency low; more can help an overloaded system.",
           kind="number"),
+    Field("LOOKAHEAD", "lookahead", "Look-ahead (frames)", "Input",
+          "Frames held back after their brightest part is measured, so vproc knows each frame's peak that much "
+          "before it's shown (the Output panel's Peak lead). Each frame adds a frame of delay, which the lip-sync "
+          "delay follows. Never used in game mode. Changing it restarts the picture for a moment.",
+          kind="choice", choices=("0", "1", "2", "4"), live=True),
     Field("EDID_HLG", "edid_hlg", "Offer HLG to sources", "Input",
           "Have the capture card tell sources it accepts HLG, so HLG arrives as HLG. Off leaves the card's EDID as it is.",
           kind="toggle"),

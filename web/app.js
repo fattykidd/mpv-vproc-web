@@ -46,7 +46,7 @@ const STATUS_TIPS = {
     + "by that much.",
   "Peak lead": "How long before mpv shows a frame vproc has that frame's peak, as measured: the time it has to act "
     + "on a coming highlight. The lowest reading is the one that counts; dlcap → vproc is the part spent getting "
-    + "the measurement to vproc.",
+    + "the measurement to vproc. Look-ahead (System settings → Input) adds a frame's time for each frame it holds.",
   "Latency": "vproc's own delay from the capture card to the display, averaged over half a minute. "
     + "The display's own processing comes on top.",
   "Audio delay": "The delay last sent to the AV processor: vproc's latency plus your lip-sync offset.",
@@ -224,7 +224,8 @@ function renderStatus(s) {
     ["Target", target.primaries ? `${target.primaries} · ${target.gamma}${target["max-luma"] ? ` · ${fmt(target["max-luma"], 0)} nits` : ""}` : null],
     ["Dropped", String(drops), drops > 0],
     o.latency_ms != null && ["Latency", `≈ ${o.latency_ms} ms (vproc only)`],
-    o.pipeline && ["Measured", `${o.pipeline.latency_ms} ms · ${fmt(o.pipeline.waiting_frames, 1)} frames waiting in mpv`,
+    o.pipeline && ["Measured", `${o.pipeline.latency_ms} ms · ${fmt(o.pipeline.waiting_frames, 1)} frames waiting in mpv`
+      + (o.pipeline.held ? ` · ${o.pipeline.held} held for look-ahead` : ""),
       o.pipeline.waiting_frames >= 2],
     o.pipeline?.peak_lead && ["Peak lead", peakLeadText(o.pipeline.peak_lead)],
     s.lipsync?.enabled && ["Audio delay", s.lipsync.error ? "Failed (see problems)"

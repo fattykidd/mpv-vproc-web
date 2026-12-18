@@ -39,6 +39,7 @@ def test_saved_values_win_over_env_and_reset_goes_back(tmp_path):
     {"LIPSYNC_URLS": "http://hyperion/lipsync"},     # no {delay_ms}
     {"RGB_RANGE": "medium"},
     {"LOG_LEVEL": "loud"},
+    {"LOOKAHEAD": "3"},                                # 0, 1, 2 or 4 frames
     {"API_TOKEN": "x"},                                # not changeable here
 ])
 def test_invalid_changes_are_refused_and_nothing_is_saved(tmp_path, changes):

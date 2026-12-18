@@ -304,6 +304,27 @@ def test_reports_each_frame_as_it_is_written(run):
     assert first["frame"] in rows["frames"]
 
 
+def test_holds_frames_back_after_measuring_them(run):
+    d = run("1080p60:yuv10:sdr:100000", interval_ms=17)
+    first = d.wait_for("segment")
+    d.proc.stdin.write(json.dumps({"cmd": "hold", "frames": 3}) + "\n")
+    d.send("new_segment")  # the hold starts with the next segment
+    seg = d.wait_for("segment")
+    assert seg["segment"] > first["segment"]
+    read = read_frames(seg["path"], seg["frame_bytes"], 20)
+    time.sleep(0.5)  # the writer is now stuck on the 21st frame, which nobody reads
+    measured = []
+    while not d.events.empty():
+        event = d.events.get()
+        if event["event"] == "frame" and event["segment"] == seg["segment"]:
+            measured.append(event["frame"]["n"])
+    # Every frame is still written, in order; three more than were written have been measured.
+    assert len(read) == 20 and [n for _, n, _ in read] == list(range(read[0][1], read[0][1] + 20))
+    assert max(measured) == 20 + 3
+    d.send("stats")
+    assert d.wait_for("stats")["held"] == 3
+
+
 def test_edid_offers_hlg_by_default(run):
     d = run("1080p60:yuv10:sdr:5")
     log = d.wait_for("log", level="info")

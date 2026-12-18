@@ -82,6 +82,8 @@ def _refresh_map(value: str, name: str) -> dict[float, float]:
     return result
 
 
+LOOKAHEADS = (0, 1, 2, 4)  # the look-ahead frames offered
+
 @dataclass(frozen=True)
 class Config:
     # Web/API
@@ -98,6 +100,9 @@ class Config:
     dlcap_bin: str = "dlcap"
     device: str = "0"
     queue_depth: int = 2
+    # Frames dlcap holds back after measuring them, so each frame's peak reaches vproc that much
+    # before mpv shows it (look-ahead for tone mapping). Each one adds a frame of delay; never in game mode.
+    lookahead: int = 0
     # Frames mpv may render ahead of the display. Each one adds a frame of delay (42 ms at 24 Hz);
     # fewer leave the GPU less slack. 1 is fine when rendering takes well under a frame.
     swapchain_depth: int = 2
@@ -208,7 +213,8 @@ class Config:
         # VPROC_DRM_MODE is the older name for VPROC_DISPLAY_MODE.
         if (v := get("DISPLAY_MODE") or get("DRM_MODE")) is not None:
             kw["display_mode"] = v.strip()
-        integers = {"PORT": "port", "QUEUE_DEPTH": "queue_depth", "SWAPCHAIN_DEPTH": "swapchain_depth",
+        integers = {"PORT": "port", "QUEUE_DEPTH": "queue_depth", "LOOKAHEAD": "lookahead",
+                    "SWAPCHAIN_DEPTH": "swapchain_depth",
                     "SCREEN_CONTRAST": "screen_contrast", "VULKAN_DISPLAY": "vulkan_display", "UC_PORT": "uc_port"}
         for key, attr in integers.items():
             if (v := get(key)) is not None:
@@ -302,6 +308,8 @@ class Config:
             raise ConfigError(f"VPROC_LIPSYNC_OFFSET must be between {OFFSET_MIN} and {OFFSET_MAX} (ms)")
         if not 1 <= self.queue_depth <= 16:
             raise ConfigError("VPROC_QUEUE_DEPTH must be between 1 and 16")
+        if self.lookahead not in LOOKAHEADS:
+            raise ConfigError(f"VPROC_LOOKAHEAD must be one of {', '.join(map(str, LOOKAHEADS))} (frames)")
         if not 1 <= self.swapchain_depth <= 8:
             raise ConfigError("VPROC_SWAPCHAIN_DEPTH must be between 1 and 8")
         if not 10 <= self.screen_peak <= 10000:
