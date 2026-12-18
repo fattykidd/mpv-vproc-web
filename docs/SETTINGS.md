@@ -74,6 +74,10 @@ How to find it:
   brightest, least accurate mode, often twice the real-world value.
 - **Not sure?** 100 for a projector, 200 for a typical TV in SDR mode.
 
+With **Dim for dark scenes** on (System settings → Projector), vproc turns a Sony projector's laser down for
+dark HDR scenes and lowers this value by the same amount while it does, so the picture looks the same with a
+deeper black. Set it to your display's peak at the light output you use for HDR; vproc does the rest.
+
 ### Display primaries — `target-prim`
 
 The colour range (gamut) your display is set to. It has to match the display's picture mode, otherwise colours
@@ -188,7 +192,11 @@ if you notice a specific problem.
   highlights.
 - **Peak decay rate** (`hdr-peak-decay-rate`): how quickly the measured brightness follows changes. Higher values
   are steadier but slower to react, a bit like your eyes adjusting to a dark room. If you notice the picture
-  "pumping" brighter and darker, raise it.
+  "pumping" brighter and darker, raise it. The other side of a high value: when a scene brightens without a cut,
+  the brightest frames can arrive before the measurement has caught up, and their highlights clip. *Highlights
+  over the curve* under Live view counts how often. Rather than lowering this value (and bringing the pumping
+  back), turn on **Guard highlights** with a **Look-ahead** of 2 frames (System settings → Input): vproc then sees
+  those frames coming and brings down only their highlights, leaving the rest of the picture as it is.
 - **Scene threshold low / high** (`hdr-scene-threshold-low` / `-high`): how big a jump in brightness counts as a
   scene cut. Between the two values, adaptation speeds up; above the high one, it jumps instantly. This avoids
   slow fades at real scene changes.
@@ -342,11 +350,14 @@ unchanged. They're best left at 0: it's better to calibrate the display itself a
 
 ## Geometry
 
-For special screen setups; most people never touch these.
+For special screen setups; most people never touch these. For a scope screen or an anamorphic lens, set
+**Screen shape** and **Anamorphic lens** in System settings → Display instead: vproc then sizes and places every
+picture for them by itself, from the shape it finds. To correct keystone or bowed edges, use **Geometry** on the
+Picture menu's second page (eight points you move against a grid). The settings below are for what those don't
+cover.
 
 - **Aspect override** (`video-aspect-override`): forces a picture shape. Useful for sources that are flagged
-  wrongly, or for screens with an anamorphic lens that needs a stretched image. `no` uses the shape the source
-  says it has.
+  wrongly. `no` uses the shape the source says it has.
 - **Zoom** (`video-zoom`): enlarges or shrinks the picture. It's on a "power of two" scale: 0 is normal size,
   1 doubles it, −1 halves it, and 0.1 is about 7% bigger.
 - **Vertical shift** (`video-pan-y`): moves the picture up or down, for example to centre a zoomed widescreen film
@@ -364,6 +375,10 @@ For special screen setups; most people never touch these.
 - The web page's **Output** panel shows **Dropped** frames. A rising number means the settings are too heavy:
   lighten the scalers, contrast recovery or dithering.
 - **Visualize curve** (Tone mapping) shows what the tone mapping is doing, live.
+- **Live view** graphs the tone mapping's measurement over the last minute. Under it, **Highlights over the
+  curve** counts frames whose highlights went past the curve and clipped, a good check after changing the
+  Peak detection settings, and the **Recorder** replays a recorded stretch of film with other settings so you
+  can compare them on the same frames.
 - To compare two setups, make a copy with **New**, change one setting, and switch between the two presets while
   watching the same scene.
 
