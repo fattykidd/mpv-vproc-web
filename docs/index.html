@@ -57,6 +57,7 @@
     figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
     figure.shot figcaption { color: var(--muted); font-size: 14px; margin-top: 10px; }
     .hero-shot { margin-top: 8px; }
+    figure.shot img + img { margin-top: 12px; }
 
     section { padding: 56px 0; border-top: 1px solid var(--line); }
     section h2 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.01em; }
@@ -129,10 +130,13 @@
 
     <div class="wrap hero-shot">
       <figure class="shot">
-        <img src="assets/status-live-view.png" width="1058" height="595"
-          alt="The web page: input signal, output and capture status, and Live view graphing the measured scene peak and average against the display peak">
-        <figcaption>A 4K HDR10 film playing. Live view graphs what the tone mapping measures, scene by scene, against
-          your display's peak and the film's brightest pixel.</figcaption>
+        <img src="assets/status-live-view-1.png" width="1065" height="537"
+          alt="The status panels: a 4K HDR10 input signal, the output with its measured delay, peak lead, audio delay, projector light and Hyperion, and the capture card's frame counts">
+        <img src="assets/status-live-view-2.png" width="1065" height="474"
+          alt="Live view graphing each scene's peak and average and each frame's peak against the display and source peaks, with a count of highlights over the curve and cuts between shots, and the Recorder below">
+        <figcaption>A 4K HDR10 film playing. The status panels show the signal, vproc's measured delay and the
+          audio delay it sent, and the projector's light; Live view graphs what the tone mapping measures, scene by
+          scene and frame by frame, against your display's peak and the film's brightest pixel.</figcaption>
       </figure>
     </div>
 
@@ -209,7 +213,7 @@
         </div>
 
         <div class="split">
-          <figure class="shot"><img src="assets/game-mode.png" width="720" height="468"
+          <figure class="shot"><img src="assets/game-mode.png" width="1065" height="786"
             alt="The Game mode panel, listing the changes it makes"></figure>
           <div>
             <h3>Games without the wait</h3>
