@@ -22,6 +22,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Look-ahead** (System settings → Input, or `VPROC_LOOKAHEAD`: 0, 1, 2 or 4 frames): the capture program holds
   frames back after measuring them, for a frame more Peak lead each, at a frame of delay each, which the lip-sync
   delay and the latency estimate include. Off in game mode. A change starts a new segment, a moment's black.
+- **Guard highlights** (System settings → Input, or `VPROC_HIGHLIGHT_GUARD`): in HDR10, when a frame is coming that
+  the tone curve won't have caught up to, Peak decay rate goes to 0 for those frames so the curve meets it, then
+  back to the preset's. A model of the peak detection, kept in step with mpv's own readings, sees them coming;
+  it needs a Look-ahead of 2 or more. *Highlights over the curve* says how often it stepped in. Off by default,
+  and never in game mode.
 
 ### Fixed
 - **Dim for dark scenes** now tells mpv the lower peak in whole nits. mpv refused the fractions it was sent

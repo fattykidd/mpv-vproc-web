@@ -234,6 +234,15 @@ frames back after measuring them, adding a frame of lead and a frame of delay fo
 Game mode never uses it. The held frames stay in the capture card's own memory, so if *Missed by card* starts to
 count with a longer look-ahead, the card has run short and a shorter one is the fix.
 
+**Guard highlights** (System settings → Input, or `VPROC_HIGHLIGHT_GUARD`) uses that lead. In HDR10, each frame's
+peak goes through a model of the tone mapping's peak detection, kept in step with what mpv reports 20 times a
+second. When a frame is coming that the smoothed curve won't have caught up to (more than 10 % over it, and over
+the display's peak), the Peak decay rate goes to 0 a frame before it, so the curve follows each frame's own peak
+and meets the bright one where it is. Once frames fit under the curve the preset's rate would give them, the rate
+goes back, and the curve eases down from there as after any bright scene. It needs a Look-ahead of 2 or more to
+act in time; *Highlights over the curve* still counts mpv's real curve, so it shows how well it works, and says how
+often the guard stepped in. Never in game mode.
+
 **Cuts between shots** counts the cuts the capture program finds by comparing each frame, as it arrives, with the
 one before, on a 32 × 18 grid that leaves out the black bars: a cut is a sudden change of at least 3.5 %, and at
 least twice the change the frame before had, so fast motion and fades don't count. That's low enough for a cut

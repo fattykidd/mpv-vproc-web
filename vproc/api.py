@@ -502,6 +502,8 @@ def create_app(
                                           config.light_hdr, config.light_dimming, config.dimming_strength)
         if "lookahead" in live:
             await processor.set_lookahead(config.lookahead)
+        if "highlight_guard" in live:
+            await processor.set_highlight_guard(config.highlight_guard)
         if "subtitles" in live:
             await processor.set_subtitles(config.subtitles)
         if {"screen_shape", "anamorphic_lens"} & live.keys():

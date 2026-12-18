@@ -310,7 +310,7 @@ function renderLive(s) {
   curve.textContent = preset["tone-mapping-visualize"] ? "Hide curve on screen" : "Show curve on screen";
 
   drawLive($("#live-graph"), state.live, now, displayPeak, sourcePeak);
-  renderClips($("#live-clips"), o.highlights);
+  renderClips($("#live-clips"), o.highlights, o.guard);
   renderCuts($("#live-cuts"), o.cuts);
   renderRecorder(o.recorder, Boolean(o.highlights));
 }
@@ -395,7 +395,7 @@ function bindRecorder() {
   }));
 }
 
-function renderClips(target, h) {
+function renderClips(target, h, guard) {
   target.hidden = !h || !h.checked;
   if (target.hidden) return;
   const frames = (n) => `${n.toLocaleString()} frame${n === 1 ? "" : "s"}`;
@@ -409,6 +409,10 @@ function renderClips(target, h) {
       text += ` Last: ${clock(last.at)} into this signal, ${frames(last.frames)}, a ${last.frame_peak.toLocaleString()}-nit frame `
         + `on a ${last.curve_peak.toLocaleString()}-nit curve.`;
     }
+  }
+  if (guard?.watching) {
+    text += ` The guard stepped in ${guard.times.toLocaleString()} time${guard.times === 1 ? "" : "s"}`
+      + `${guard.on ? " and is in now" : ""}.`;
   }
   target.textContent = text;
 }

@@ -41,6 +41,7 @@ from .lipsync import LipSync
 from .luts import LutStore
 from .cuts import CutCount
 from .recorder import PEAK_SETTINGS, Recorder
+from .guard import HighlightGuard
 from .highlights import HighlightWatch
 from .lead import PeakLead
 from .hyperion import HyperionWatch
@@ -114,6 +115,7 @@ VIDEO_INFO_AFTER = 3.0  # seconds after a new signal starts before On-screen inf
 # Lip sync: how long a new signal plays before its delay counts as settled, and how many
 # latency readings (one per capture stats event, every 2 s) are averaged into the delay.
 LIPSYNC_SETTLE = 10.0
+GUARD_EARLY = 0.005  # seconds of slack on top of the guard's frame early (for mpv to take the change)
 LIPSYNC_READINGS = 5
 # dlcap exit codes that mean "fix the setup", not "try again right away".
 SETUP_ERRORS = {2: "Desktop Video driver not available", 3: "capture device not found", 4: "device can't capture"}
@@ -162,6 +164,10 @@ class Processor:
         self._lead = PeakLead()  # how far ahead of mpv each frame's peak arrives
         self._lookahead = config.lookahead  # frames dlcap holds back after measuring, outside game mode
         self._hold_sent = 0  # the look-ahead dlcap was last given
+        self._guard_enabled = config.highlight_guard  # let the curve jump to frames that would clip (guard.py)
+        self._guard: HighlightGuard | None = None  # for the playing PQ segment
+        self._guard_queue: asyncio.Queue[tuple[float, float]] = asyncio.Queue()  # (when, decay rate) for mpv
+        self._guard_last_at = 0.0
         self._stall_since: float | None = None
         self._last_stall_restart = 0.0
         self._output_since = 0.0
@@ -259,6 +265,7 @@ class Processor:
             asyncio.create_task(self._broadcast(), name="broadcast"),
             asyncio.create_task(self._sample_picture(), name="picture"),
             asyncio.create_task(self._watch_highlights(), name="highlights"),
+            asyncio.create_task(self._run_guard(), name="highlight guard"),
         ]
         if self._ddc:
             self._tasks.append(asyncio.create_task(self._watch_hdmi_link(), name="hdmi-link"))
@@ -324,6 +331,7 @@ class Processor:
                 "scene": self._scene,
                 "picture": self._picture_status(),
                 "highlights": self._highlights.status() if self._highlights else None,
+                "guard": self._guard_status(),
                 "recorder": self.recorder.status(),
                 "cuts": self._cuts.status() if self._cuts else None,
             },
@@ -488,6 +496,88 @@ class Processor:
         elif message:
             with contextlib.suppress(MpvError):
                 await self.show_message(message, 2000)
+
+    async def set_highlight_guard(self, enabled: bool) -> None:
+        """Turns the highlight guard on or off (see guard.py)."""
+        self._guard_enabled = enabled
+        if not enabled and self._guard and self._guard.on:
+            self._release_guard()
+        self._notify()
+
+    def _guarding(self) -> bool:
+        """Whether the guard watches the frames now: asked for, not in game mode, and with a curve that
+        follows the picture with some smoothing to step around."""
+        if not (self._guard_enabled and self._guard and not self.game.on):
+            return False
+        values = self._target_values()
+        return str(values.get("hdr-compute-peak", "auto")) in ("yes", "auto") and self._base_decay() > 0
+
+    def _base_decay(self) -> float:
+        """The decay rate the preset (and game mode) give mpv: what the guard steps away from."""
+        decay = self._target_values().get("hdr-peak-decay-rate", PEAK_SETTINGS["hdr-peak-decay-rate"])
+        return float(decay) if isinstance(decay, (int, float)) else PEAK_SETTINGS["hdr-peak-decay-rate"]
+
+    def _guard_frame(self, frame: Any, arrived: float) -> None:
+        """Runs a frame dlcap just measured through the guard, and times any change for when mpv
+        gets to that frame: on a frame early, since a frame too many is harmless and one too few
+        clips; off when the frame is shown."""
+        guard = self._guard
+        if guard is None or not isinstance(frame, dict):
+            return
+        if not self._guarding():
+            if guard.on:
+                self._release_guard()
+            return
+        values = self._target_values()
+        target = self._props.get("video-target-params") or {}
+        display = target.get("max-luma") if isinstance(target, dict) else None
+        guard.configure(self._base_decay(),
+                        float(values.get("hdr-scene-threshold-low", PEAK_SETTINGS["hdr-scene-threshold-low"])),
+                        float(values.get("hdr-scene-threshold-high", PEAK_SETTINGS["hdr-scene-threshold-high"])),
+                        self._percentile, float(display) if isinstance(display, (int, float)) else 0.0)
+        decision = guard.add(frame)
+        if decision is None:
+            return
+        lead, segment = self._lead.to_dict(), self._segment
+        frame_s = segment.fps_den / segment.fps_num if segment and segment.fps_num else 0.0
+        if decision.on:
+            at = arrived + (lead["lowest_ms"] / 1000 - frame_s - GUARD_EARLY if lead else 0.0)
+            self._queue_guard(at, 0.0)
+            self._notify()
+        else:
+            self._queue_guard(arrived + (lead["lead_ms"] / 1000 if lead else 0.0), self._base_decay())
+
+    def _queue_guard(self, at: float, decay: float) -> None:
+        at = max(at, self._guard_last_at)  # in the order decided
+        self._guard_last_at = at
+        self._guard_queue.put_nowait((at, decay))
+
+    def _release_guard(self) -> None:
+        """The preset's decay rate back now."""
+        if self._guard:
+            self._guard.on = False
+        self._queue_guard(time.monotonic(), self._base_decay())
+
+    def _drop_guard(self) -> None:
+        if self._guard and self._guard.on:
+            self._release_guard()
+        self._guard = None
+
+    async def _run_guard(self) -> None:
+        """Gives mpv the guard's decay rates, each at its time."""
+        while True:
+            at, decay = await self._guard_queue.get()
+            if (wait := at - time.monotonic()) > 0:
+                await asyncio.sleep(wait)
+            mpv = self._mpv
+            if mpv and mpv.client.connected:
+                with contextlib.suppress(MpvError):
+                    await mpv.client.set("hdr-peak-decay-rate", decay)
+
+    def _guard_status(self) -> dict[str, Any]:
+        guard = self._guard
+        return {"enabled": self._guard_enabled, "watching": self._guarding(),
+                "on": bool(guard and guard.on), "times": guard.times if guard else 0}
 
     async def set_lookahead(self, frames: int) -> None:
         """Changes how many frames dlcap holds back after measuring them (see config.lookahead)."""
@@ -944,6 +1034,8 @@ class Processor:
             if self._colorimetry and self._colorimetry.transfer == "pq" and seg.fps_num:
                 self._highlights = HighlightWatch(seg.fps_num / seg.fps_den,
                                                   full_range=seg.is_rgb and self.config.rgb_range == "full")
+                self._drop_guard()
+                self._guard = HighlightGuard(full_range=self._highlights.full_range)
             await self._set_overlay(None)
             asyncio.create_task(self._show_video_info(seg.id), name="video info")
             log.info("playing segment %d: %s", seg.id, describe(seg, self._colorimetry))
@@ -1602,7 +1694,10 @@ class Processor:
             self._track_lipsync()
             self._notify()
         elif name == "frame":
-            self._lead.add(event.get("segment"), event.get("frame"), event.get("at"), time.monotonic())
+            arrived = time.monotonic()
+            self._lead.add(event.get("segment"), event.get("frame"), event.get("at"), arrived)
+            if event.get("segment") == self._loaded_segment:
+                self._guard_frame(event.get("frame"), arrived)
         elif name == "rows":
             if event.get("segment") != self._loaded_segment:
                 return
@@ -1667,6 +1762,7 @@ class Processor:
                     "EDID's Dolby Vision block, or Recognise LLDV to yes.", self.config.lldv_peak)
         self._lldv_ruled_out = seg.id
         self._highlights = None
+        self._drop_guard()
         await self._use_colorimetry(self._interpret(signalled))
 
     async def _on_colorimetry(self, event: dict[str, Any]) -> None:
@@ -1785,6 +1881,10 @@ class Processor:
                         display = target.get("max-luma") if isinstance(target, dict) else None
                         display = float(display) if isinstance(display, (int, float)) else 0.0
                         self.recorder.add_curve(shown, pq_to_nits(peak))
+                        if self._guard:
+                            average = params.get("avg-pq-y")
+                            self._guard.anchor(shown, pq_to_nits(peak),
+                                               float(average) if isinstance(average, (int, float)) else None)
                         for episode in watch.add_curve(shown, pq_to_nits(peak), display):
                             log.info("highlights clipped for %d frame%s at %s into the signal: "
                                      "frame peak %.0f nits, curve %.0f nits", episode.frames, "" if episode.frames == 1 else "s",
@@ -1869,6 +1969,7 @@ class Processor:
         self._bars = None
         self._picture = None
         self._highlights = None
+        self._drop_guard()
         self.recorder.stop("the signal changed")
         self._cuts = None
         if self._moves_sent not in (None, subtitles.NONE):  # the new signal's text is found afresh

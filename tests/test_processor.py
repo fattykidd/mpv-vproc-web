@@ -1,10 +1,11 @@
-import dataclasses
 """The whole service against dlcap (on the simulated card) and a fake mpv."""
 
 import asyncio
+import dataclasses
 import json
 import os
 import signal
+import time
 from pathlib import Path
 
 import pytest
@@ -1054,6 +1055,40 @@ def test_look_ahead_holds_frames_back_outside_game_mode(tmp_path, monkeypatch):
             await h.processor.set_lookahead(1)
             await h.until(lambda: (pipeline() or {}).get("held") == 1, what="one frame held", timeout=15)
             assert not h.entries(event="misaligned")  # every new segment read from its first frame
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_the_guard_turns_the_decay_rate_to_0_for_a_coming_clip_and_back(tmp_path, monkeypatch):
+    from test_guard import frame
+
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch, highlight_guard=True)
+    decays = lambda: [e["value"] for e in h.entries(event="set", name="hdr-peak-decay-rate")]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.processor.status()["output"]["guard"]["watching"], what="the guard watching")
+            base = h.processor._base_decay()
+            assert base > 0
+            # A steady scene, then a flash far over its curve: all handed over at once, as dlcap would
+            # in a burst, so nothing else gets between them.
+            for n in range(1_000_000, 1_000_030):
+                h.processor._guard_frame(frame(n, 300), time.monotonic())
+            h.processor._guard_frame(frame(1_000_030, 950), time.monotonic())
+            assert h.processor.status()["output"]["guard"] == {"enabled": True, "watching": True, "on": True,
+                                                                "times": 1}
+            await h.until(lambda: 0.0 in decays(), what="the decay rate at 0")
+            # The camera's own frames carry on from there: they fit, so the preset's rate comes back.
+            await h.until(lambda: decays()[decays().index(0.0) + 1:] == [base], what="the preset's rate back")
+
+            await h.processor.set_game_mode(on=True)  # never in game mode
+            assert not h.processor.status()["output"]["guard"]["watching"]
+            await h.processor.set_game_mode(on=False)
+            await h.processor.set_highlight_guard(False)
+            assert h.processor.status()["output"]["guard"]["enabled"] is False
         finally:
             await h.processor.stop()
 
