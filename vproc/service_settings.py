@@ -2,8 +2,9 @@
 
 The .env file stays the starting point. A value saved in the UI is kept in
 /data/service.json and takes over from .env when vproc (re)starts; resetting it
-returns to the .env value. Most settings take effect when vproc restarts; the
-ones marked live (lip sync) take effect as soon as they are saved. Settings
+returns to the .env value. Settings marked live (the screen and picture shape,
+look-ahead and the highlight guard, lip sync, on-screen info, the projector,
+announcing) take effect as soon as they are saved; the rest when vproc restarts. Settings
 Docker needs before the container starts
 (group ids, device paths, ports, the image version) can only live in .env, and
 the UI lists them as such.

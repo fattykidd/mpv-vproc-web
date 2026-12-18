@@ -436,11 +436,13 @@ reaches mpv.
 ## Configuration
 
 All settings are environment variables in `.env`; `.env.example` documents each one. Most of vproc's own
-settings (display, input, lip sync, logging) can also be changed in the web page under **System settings**: a
-value set there is saved in vproc's data volume and used instead of `.env`, **Reset** goes back to `.env`, and
-**Apply** restarts vproc inside the container in a few seconds. The lip-sync settings need no **Apply**: saving one
-sends the new audio delay straight away. Settings Docker needs before the container starts
-(group ids, device paths, ports, the image version, the API token) can only be set in `.env`.
+settings (display, input, lip sync, on-screen info, projector, network, logging) can also be changed in the web
+page under **System settings**: a value set there is saved in vproc's data volume and used instead of `.env`, and
+**Reset** goes back to `.env`. Most take effect as soon as they're saved: the screen and the picture's shape, Look-ahead
+and Guard highlights, lip sync, on-screen info, the projector and announcing. The rest (output size and refresh
+rates, render-ahead, the display number, the capture card's input settings, logging and extra mpv options) need
+**Apply**, which restarts vproc inside the container in a few seconds. Settings Docker needs before the container
+starts (group ids, device paths, ports, the image version, the API token) can only be set in `.env`.
 
 The ones you're most likely to touch:
 
@@ -479,6 +481,8 @@ The ones you're most likely to touch:
 | `VPROC_PROJECTOR_PASSWORD` | – | The projector's web administrator password, if its ADCP asks for one (`.env` only) |
 | `VPROC_LIGHT_DIMMING` | `false` | Dim the laser for dark HDR scenes, the tone mapping told how much (needs `VPROC_LIGHT_HDR`) |
 | `VPROC_DIMMING_STRENGTH` | `normal` | How far and fast it dims: `gentle`, `normal` or `strong` |
+| `VPROC_LOOKAHEAD` | `0` | Frames held back after each frame's peak is measured, so vproc knows it that much before it's shown: `0`, `1`, `2` or `4`. Each adds a frame of delay, which lip sync follows; never in game mode |
+| `VPROC_HIGHLIGHT_GUARD` | `false` | In HDR10, roll off only the highlights of a coming frame that the tone curve hasn't caught up to, so they keep their detail (needs `VPROC_LOOKAHEAD` of `2` or more) |
 | `VPROC_LIGHT_SDR` / `VPROC_LIGHT_HDR` | – | The laser Output (0–100) set for SDR and for HDR signals; empty leaves the projector's own |
 | `VPROC_NLS` | `off` | NLS for enlarged pictures: `off`, `gentle` or `full`; the sides are squeezed in so more of the width fits |
 | `VPROC_SWAPCHAIN_DEPTH` | `2` | Frames the graphics card may render ahead of the display. Each is a frame of delay once the display runs at the source's rate (42 ms for films); `1` is fine when *Dropped* stays at 0 |

@@ -5,11 +5,18 @@ direction, not a promise. What has already shipped is in `CHANGELOG.md`.
 
 ## Next: picture quality
 
-- **Highlight protection for dimming projectors**: projectors that dim their light source in dark scenes can
-  crush highlights that the tone mapping placed for full brightness. vproc would leave headroom for them.
+Dimming a Sony projector's laser for dark scenes, with the tone mapping told how much light is gone, arrived in
+0.7.1. Look-ahead (holding a few frames so each frame's peak is known before it's shown) and Guard highlights
+(rolling off only the highlights of a frame the tone curve hasn't caught up to) are in the next release.
+
+- **Laser up ahead of a bright frame**: with Dim for dark scenes on, use the look-ahead to start bringing the
+  laser back up before a bright frame reaches the screen, rather than once it's there.
+- **Tuning the highlight guard**: where its roll-off starts, and whether a large bright area wants different
+  handling from a small hot spot, from what it does on real films.
 - **Subtitle-aware peak detection**: bright subtitles burned in by the player raise the measured peak and dim
   the film around them. vproc would leave the subtitle area out of the measurement.
-- **Tone-curve controls**: expose the tone curve's shape parameters, each with an explanation.
+- **Tone-curve controls**: Knee adaptation arrived in 0.5.0; expose the tone curve's other shape parameters,
+  each with an explanation.
 
 ## Calibration
 
@@ -40,21 +47,20 @@ reading); these close the remaining gap on the display side.
 ## Picture shape
 
 vproc finds the picture's shape and fills the screen with windowboxed pictures (0.3.0), and enlarges letterboxed
-ones within limits you set, keeping subtitles in the bars in view (0.4.0 and next release). Still to come:
+ones within limits you set (0.4.0). Scope screens and anamorphic lenses, NLS, widening narrower pictures, and
+moving subtitles from the bars onto the picture arrived in 0.7.0. Still to come:
 
-- **Scope screens**: presets for 2.35:1 and 2.40:1 screens (zoom, shift and masking), switched automatically from
-  the detected shape, and lens memory for projectors that have it.
+- **Lens memory**: for projectors that have it, switch the projector's lens memory (zoom, shift and focus) from
+  the detected shape, for a scope screen without an anamorphic lens.
 
 ## Geometry correction
 
 Small corrections done on the graphics card, for setups the projector's own adjustments can't fully fix.
+8-point geometry correction arrived in 0.7.0.
 
-- **8-point geometry correction**: move the picture's four corners and the middle of each edge, to correct
-  keystone (a trapezoid picture from a tilted projector) and bowed edges (pincushion or barrel, as on curved
-  screens), lined up against a grid pattern. Digital correction softens fine detail slightly, so it's for what
-  physical alignment and lens shift leave over.
 - **Colour fringe correction**: shift the red and blue images by fractions of a pixel to cancel a projector's
-  convergence error, for cleaner edges on text and fine detail.
+  convergence error, for cleaner edges on text and fine detail. For projectors without their own panel
+  alignment; those that have it do this better in the projector.
 
 ## Automation
 
