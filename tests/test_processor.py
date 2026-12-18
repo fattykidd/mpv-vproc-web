@@ -1061,18 +1061,19 @@ def test_look_ahead_holds_frames_back_outside_game_mode(tmp_path, monkeypatch):
     run(scenario())
 
 
-def test_the_guard_turns_the_decay_rate_to_0_for_a_coming_clip_and_back(tmp_path, monkeypatch):
+def test_the_guard_rolls_off_a_coming_highlight_and_then_nothing(tmp_path, monkeypatch):
     from test_guard import frame
 
     h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch, highlight_guard=True)
-    decays = lambda: [e["value"] for e in h.entries(event="set", name="hdr-peak-decay-rate")]  # noqa: E731
+    opts = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shader-opts")]  # noqa: E731
+    shaders = lambda: [e["value"] for e in h.entries(event="set", name="glsl-shaders")]  # noqa: E731
+    rolled = lambda o: "hl_top=1," not in o + ","  # noqa: E731
 
     async def scenario():
         await h.processor.start()
         try:
             await h.until(lambda: h.processor.status()["output"]["guard"]["watching"], what="the guard watching")
-            base = h.processor._base_decay()
-            assert base > 0
+            assert "highlights.glsl" in str(h.processor._mpv_value("glsl-shaders", "off"))  # loaded with mpv
             # A steady scene, then a flash far over its curve: all handed over at once, as dlcap would
             # in a burst, so nothing else gets between them.
             for n in range(1_000_000, 1_000_030):
@@ -1080,14 +1081,19 @@ def test_the_guard_turns_the_decay_rate_to_0_for_a_coming_clip_and_back(tmp_path
             h.processor._guard_frame(frame(1_000_030, 950), time.monotonic())
             assert h.processor.status()["output"]["guard"] == {"enabled": True, "watching": True, "on": True,
                                                                 "times": 1}
-            await h.until(lambda: 0.0 in decays(), what="the decay rate at 0")
-            # The camera's own frames carry on from there: they fit, so the preset's rate comes back.
-            await h.until(lambda: decays()[decays().index(0.0) + 1:] == [base], what="the preset's rate back")
+            await h.until(lambda: any(rolled(o) for o in opts()), what="the roll-off")
+            first = next(o for o in opts() if rolled(o))
+            assert "hl_knee=" in first and "hl_peak=" in first
+            # The card's own frames carry on from there: they fit, so the shader changes nothing again.
+            await h.until(lambda: not rolled(opts()[-1]), what="the roll-off undone")
+            assert h.processor.status()["output"]["guard"]["on"] is False
 
             await h.processor.set_game_mode(on=True)  # never in game mode
             assert not h.processor.status()["output"]["guard"]["watching"]
+            assert "highlights.glsl" not in str(shaders()[-1])
             await h.processor.set_game_mode(on=False)
-            await h.processor.set_highlight_guard(False)
+            await h.processor.set_highlight_guard(False)  # and dropped when turned off
+            assert "highlights.glsl" not in str(shaders()[-1])
             assert h.processor.status()["output"]["guard"]["enabled"] is False
         finally:
             await h.processor.stop()

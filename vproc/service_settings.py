@@ -137,10 +137,11 @@ FIELDS: tuple[Field, ...] = (
           "delay follows. Never used in game mode. Changing it restarts the picture for a moment.",
           kind="choice", choices=("0", "1", "2", "4"), live=True),
     Field("HIGHLIGHT_GUARD", "highlight_guard", "Guard highlights", "Input",
-          "In HDR10, when a frame is coming that's brighter than the tone curve will have caught up to, the curve "
-          "follows each frame's own peak for those frames (Peak decay rate 0) so the highlights don't clip, then "
-          "goes back to the preset's rate. Needs Look-ahead 2 or more to see them coming in time; Highlights over "
-          "the curve shows how often frames still clip. Never in game mode.", kind="toggle", live=True),
+          "In HDR10, when a frame is coming that's brighter than the tone curve will have caught up to, only its "
+          "brightest part is rolled off to the curve's peak, so those highlights keep their detail instead of "
+          "clipping; the rest of the picture, and the curve, stay as they are. Needs Look-ahead 2 or more to see "
+          "them coming in time; Highlights over the curve shows how often frames still clip. Never in game mode.",
+          kind="toggle", live=True),
     Field("EDID_HLG", "edid_hlg", "Offer HLG to sources", "Input",
           "Have the capture card tell sources it accepts HLG, so HLG arrives as HLG. Off leaves the card's EDID as it is.",
           kind="toggle"),

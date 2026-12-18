@@ -1,8 +1,9 @@
-"""The highlight guard: seeing a frame coming that would clip, and stepping back once it fits."""
+"""The highlight guard: seeing a frame coming that would clip, and rolling off only its highlights."""
 
 import pytest
 
-from vproc.guard import HighlightGuard
+from vproc.guard import IDENTITY, KNEE, HighlightGuard
+from vproc.live import pq_to_nits
 from vproc.recorder import _nits_to_pq
 
 
@@ -18,25 +19,41 @@ def guard(**kw) -> HighlightGuard:
     return g
 
 
-def test_a_frame_brighter_than_the_curve_turns_it_on_and_it_steps_back_once_frames_fit():
+def test_a_frame_over_the_curve_is_rolled_off_to_it_and_the_curve_stays():
     g = guard()
-    decisions = [g.add(frame(n, 300)) for n in range(40)]
-    assert not any(decisions) and g.curve() == pytest.approx(300, rel=0.02)
-    on = g.add(frame(40, 900))  # a flash in the same shot: the average hardly moves
-    assert on and on.on and on.n == 40 and g.on and g.times == 1
-    assert g.curve() == pytest.approx(900, rel=0.02)  # the curve meets it
-    assert g.add(frame(41, 1300)) is None  # still on while frames keep climbing past the margin
-    off = g.add(frame(42, 320))  # under what the preset's curve would be from here
-    assert off and not off.on and off.n == 42 and not g.on
-    assert 1100 < g.curve() < 1300  # easing down from the flash, as after any bright scene
+    assert not any(g.add(frame(n, 300)) for n in range(40))
+    curve = g.curve()
+    assert curve == pytest.approx(300, rel=0.02)
+
+    flash = g.add(frame(40, 900))  # a flash in the same shot: the average hardly moves
+    assert flash.on and flash.n == 40 and g.on and g.times == 1
+    top, knee, peak = (pq_to_nits(flash.values[k]) for k in ("hl_top", "hl_knee", "hl_peak"))
+    assert top == pytest.approx(curve, rel=0.02)  # its peak lands on the curve it was going to meet
+    assert knee == pytest.approx(curve * KNEE, rel=0.02)  # and nothing under half that light is touched
+    assert peak == pytest.approx(900, rel=0.02)
+    assert g.curve() == pytest.approx(curve, rel=0.02)  # mpv measures it rolled off: no jump
+
+    again = g.add(frame(41, 1300))  # each frame gets its own roll-off, in the same run
+    assert again.on and pq_to_nits(again.values["hl_peak"]) == pytest.approx(1300, rel=0.02) and g.times == 1
+    back = g.add(frame(42, 310))
+    assert back.values == IDENTITY and not g.on
+    assert g.add(frame(43, 300)) is None  # nothing to change while frames fit
 
 
-def test_frames_under_the_display_peak_never_count():
+def test_frames_under_the_display_peak_never_count_and_the_roll_off_lands_on_the_display():
     g = guard(display=500.0)
     for n in range(30):
         g.add(frame(n, 50))
     assert g.add(frame(30, 400)) is None  # far over the curve, but under what the display shows anyway
-    assert g.add(frame(31, 700)).on
+    flash = g.add(frame(31, 700))
+    assert pq_to_nits(flash.values["hl_top"]) == pytest.approx(500, rel=0.02)
+
+
+def test_a_cut_to_a_bright_shot_is_left_to_the_curve():
+    g = guard()
+    for n in range(30):
+        g.add(frame(n, 100, avg=0.1))
+    assert g.add(frame(30, 900, avg=0.5)) is None  # the average jumps: the curve resets by itself
 
 
 def test_the_first_frame_and_a_gap_start_the_model_afresh():
@@ -51,8 +68,7 @@ def test_mpvs_own_curve_corrects_the_model():
     g = guard()
     for n in range(30):
         g.add(frame(n, 300))
-    # mpv measured more than dlcap's samples do: its curve was at 400 for frame 28.
-    g.anchor(28, 400)
+    g.anchor(28, 400)  # mpv measured more than dlcap's samples do: its curve was at 400 for frame 28
     assert g.curve() == pytest.approx(400, rel=0.03)
     assert g.add(frame(30, 420)) is None  # within the margin of mpv's real curve
     g.anchor(999, 50)  # a frame it no longer holds: nothing changes

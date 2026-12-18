@@ -103,8 +103,8 @@ class Config:
     # Frames dlcap holds back after measuring them, so each frame's peak reaches vproc that much
     # before mpv shows it (look-ahead for tone mapping). Each one adds a frame of delay; never in game mode.
     lookahead: int = 0
-    # Let the tone curve jump to a coming frame that would clip, by turning the peak decay rate to 0
-    # for those frames (guard.py). Needs look-ahead to see them coming in time.
+    # Roll off only the brightest part of a coming frame that would clip, down to the tone curve's
+    # peak (guard.py). Needs look-ahead to see them coming in time.
     highlight_guard: bool = False
     # Frames mpv may render ahead of the display. Each one adds a frame of delay (42 ms at 24 Hz);
     # fewer leave the GPU less slack. 1 is fine when rendering takes well under a frame.

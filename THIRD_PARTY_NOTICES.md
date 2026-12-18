@@ -45,27 +45,22 @@ These and their dependencies are installed from PyPI at the versions in `require
 carry their own license text, which is kept intact wherever they appear. The rest of the SDK (samples,
 documentation, tools) is not used or distributed.
 
-The Desktop Video driver and `libDeckLinkAPI.so` are **not** part of this project or its image. Install them
-from Blackmagic Design's website; the container uses the copy installed on your computer.
+The Desktop Video driver and `libDeckLinkAPI.so` are **not** part of this project or its image. Install them from Blackmagic Design's website; the container uses the copy installed on your computer.
 
-Blackmagic Design and DeckLink are trademarks of Blackmagic Design Pty. Ltd. This project is compatible with
-Blackmagic Design DeckLink capture cards. It is not affiliated with or endorsed by Blackmagic Design.
+Blackmagic Design and DeckLink are trademarks of Blackmagic Design Pty. Ltd. This project is compatible with Blackmagic Design DeckLink capture cards. It is not affiliated with or endorsed by Blackmagic Design.
 
 ## Unfolded Circle
 
-Unfolded Circle, Remote Two and Remote 3 are trademarks of Unfolded Circle ApS. The remote integration
-follows the [Unfolded Circle Integration API](https://github.com/unfoldedcircle/core-api). This project is
-not affiliated with or endorsed by Unfolded Circle.
+Unfolded Circle, Remote Two and Remote 3 are trademarks of Unfolded Circle ApS. The remote integration follows the [Unfolded Circle Integration API](https://github.com/unfoldedcircle/core-api). This project is not affiliated with or endorsed by Unfolded Circle.
 
 ## Acknowledgements
 
-Some of vproc's approaches were worked out with the help of these open-source projects. No code from them is
-included unless listed above.
+Some of vproc's approaches were worked out with the help of these open-source projects. No code from them is included unless listed above.
 
-- [blackmagic-io](https://github.com/nick-shaw/blackmagic-io) (MIT): setting the capture card's HDMI EDID to
-  offer HLG.
+- [blackmagic-io](https://github.com/nick-shaw/blackmagic-io) (MIT): setting the capture card's HDMI EDID to offer HLG.
 - [VideoProcessor](https://github.com/billslack2/videoprocessor) and
   [Unplugged](https://github.com/spedagadi/unplugged-mpc-hc): ideas on capture timing and clock drift.
+- [ClipGuard Media Player](https://github.com/peterbiancardi-fenceman/ClipGuard-Media-Player) (GPL v3): the idea of looking a few frames ahead and bringing down only the highlights that would clip, rather than the whole picture.
 
 ## NVIDIA
 

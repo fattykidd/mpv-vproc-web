@@ -41,7 +41,7 @@ from .lipsync import LipSync
 from .luts import LutStore
 from .cuts import CutCount
 from .recorder import PEAK_SETTINGS, Recorder
-from .guard import HighlightGuard
+from .guard import HIGHLIGHT_SHADER, IDENTITY, HighlightGuard
 from .highlights import HighlightWatch
 from .lead import PeakLead
 from .hyperion import HyperionWatch
@@ -115,7 +115,8 @@ VIDEO_INFO_AFTER = 3.0  # seconds after a new signal starts before On-screen inf
 # Lip sync: how long a new signal plays before its delay counts as settled, and how many
 # latency readings (one per capture stats event, every 2 s) are averaged into the delay.
 LIPSYNC_SETTLE = 10.0
-GUARD_EARLY = 0.005  # seconds of slack on top of the guard's frame early (for mpv to take the change)
+HIGHLIGHT_SHADER_PATH = str(HIGHLIGHT_SHADER)
+GUARD_EARLY = 0.005  # seconds of slack on top of the guard's half frame early (for mpv to take the change)
 LIPSYNC_READINGS = 5
 # dlcap exit codes that mean "fix the setup", not "try again right away".
 SETUP_ERRORS = {2: "Desktop Video driver not available", 3: "capture device not found", 4: "device can't capture"}
@@ -166,7 +167,8 @@ class Processor:
         self._hold_sent = 0  # the look-ahead dlcap was last given
         self._guard_enabled = config.highlight_guard  # let the curve jump to frames that would clip (guard.py)
         self._guard: HighlightGuard | None = None  # for the playing PQ segment
-        self._guard_queue: asyncio.Queue[tuple[float, float]] = asyncio.Queue()  # (when, decay rate) for mpv
+        self._guard_queue: asyncio.Queue[tuple[float, dict[str, float]]] = asyncio.Queue()  # (when, roll-off)
+        self._roll_off = dict(IDENTITY)  # the highlight shader's values now
         self._guard_last_at = 0.0
         self._stall_since: float | None = None
         self._last_stall_restart = 0.0
@@ -498,81 +500,75 @@ class Processor:
                 await self.show_message(message, 2000)
 
     async def set_highlight_guard(self, enabled: bool) -> None:
-        """Turns the highlight guard on or off (see guard.py)."""
+        """Turns the highlight guard on or off (see guard.py): loads or drops its shader."""
+        if enabled == self._guard_enabled:
+            return
         self._guard_enabled = enabled
-        if not enabled and self._guard and self._guard.on:
-            self._release_guard()
-        self._notify()
+        if self._guard:
+            self._guard.on = False
+        self._roll_off = dict(IDENTITY)
+        await self._load_own_shaders()
 
     def _guarding(self) -> bool:
-        """Whether the guard watches the frames now: asked for, not in game mode, and with a curve that
-        follows the picture with some smoothing to step around."""
-        if not (self._guard_enabled and self._guard and not self.game.on):
+        """Whether the guard watches the frames now: asked for, its shader loaded (not in game mode),
+        and an HDR10 curve that follows the picture."""
+        if not (self._guard_enabled and self._guard and HIGHLIGHT_SHADER_PATH in self._own_shaders()):
             return False
-        values = self._target_values()
-        return str(values.get("hdr-compute-peak", "auto")) in ("yes", "auto") and self._base_decay() > 0
-
-    def _base_decay(self) -> float:
-        """The decay rate the preset (and game mode) give mpv: what the guard steps away from."""
-        decay = self._target_values().get("hdr-peak-decay-rate", PEAK_SETTINGS["hdr-peak-decay-rate"])
-        return float(decay) if isinstance(decay, (int, float)) else PEAK_SETTINGS["hdr-peak-decay-rate"]
+        return str(self._target_values().get("hdr-compute-peak", "auto")) in ("yes", "auto")
 
     def _guard_frame(self, frame: Any, arrived: float) -> None:
-        """Runs a frame dlcap just measured through the guard, and times any change for when mpv
-        gets to that frame: on a frame early, since a frame too many is harmless and one too few
-        clips; off when the frame is shown."""
+        """Runs a frame dlcap just measured through the guard, and times its roll-off for when mpv
+        gets to that frame: a little early, since rolling off the frame before too is harmless and
+        missing this one clips it, and back to nothing a little late, for the same reason."""
         guard = self._guard
         if guard is None or not isinstance(frame, dict):
             return
         if not self._guarding():
             if guard.on:
-                self._release_guard()
+                guard.on = False
+                self._queue_guard(time.monotonic(), dict(IDENTITY))
             return
         values = self._target_values()
         target = self._props.get("video-target-params") or {}
         display = target.get("max-luma") if isinstance(target, dict) else None
-        guard.configure(self._base_decay(),
+        decay = values.get("hdr-peak-decay-rate", PEAK_SETTINGS["hdr-peak-decay-rate"])
+        guard.configure(float(decay) if isinstance(decay, (int, float)) else PEAK_SETTINGS["hdr-peak-decay-rate"],
                         float(values.get("hdr-scene-threshold-low", PEAK_SETTINGS["hdr-scene-threshold-low"])),
                         float(values.get("hdr-scene-threshold-high", PEAK_SETTINGS["hdr-scene-threshold-high"])),
                         self._percentile, float(display) if isinstance(display, (int, float)) else 0.0)
+        was_on = guard.on
         decision = guard.add(frame)
         if decision is None:
             return
         lead, segment = self._lead.to_dict(), self._segment
-        frame_s = segment.fps_den / segment.fps_num if segment and segment.fps_num else 0.0
+        half = segment.fps_den / segment.fps_num / 2 if segment and segment.fps_num else 0.0
         if decision.on:
-            at = arrived + (lead["lowest_ms"] / 1000 - frame_s - GUARD_EARLY if lead else 0.0)
-            self._queue_guard(at, 0.0)
-            self._notify()
+            at = arrived + (lead["lowest_ms"] / 1000 - half - GUARD_EARLY if lead else 0.0)
         else:
-            self._queue_guard(arrived + (lead["lead_ms"] / 1000 if lead else 0.0), self._base_decay())
+            at = arrived + (lead["lead_ms"] / 1000 + half if lead else 0.0)
+        self._queue_guard(at, decision.values)
+        if decision.on != was_on:
+            self._notify()
 
-    def _queue_guard(self, at: float, decay: float) -> None:
+    def _queue_guard(self, at: float, values: dict[str, float]) -> None:
         at = max(at, self._guard_last_at)  # in the order decided
         self._guard_last_at = at
-        self._guard_queue.put_nowait((at, decay))
-
-    def _release_guard(self) -> None:
-        """The preset's decay rate back now."""
-        if self._guard:
-            self._guard.on = False
-        self._queue_guard(time.monotonic(), self._base_decay())
+        self._guard_queue.put_nowait((at, values))
 
     def _drop_guard(self) -> None:
         if self._guard and self._guard.on:
-            self._release_guard()
+            self._queue_guard(time.monotonic(), dict(IDENTITY))
         self._guard = None
 
     async def _run_guard(self) -> None:
-        """Gives mpv the guard's decay rates, each at its time."""
+        """Gives the highlight shader each frame's roll-off, at its time."""
         while True:
-            at, decay = await self._guard_queue.get()
+            at, values = await self._guard_queue.get()
             if (wait := at - time.monotonic()) > 0:
                 await asyncio.sleep(wait)
-            mpv = self._mpv
-            if mpv and mpv.client.connected:
-                with contextlib.suppress(MpvError):
-                    await mpv.client.set("hdr-peak-decay-rate", decay)
+            self._roll_off = values
+            with contextlib.suppress(MpvError):
+                await self._apply_shader_opts()
 
     def _guard_status(self) -> dict[str, Any]:
         guard = self._guard
@@ -1245,7 +1241,9 @@ class Processor:
         finished output. None while game mode skips them."""
         if self.game.skips(NO_OWN_SHADERS):
             return []
-        own = [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else []
+        guard = self._guard_enabled and not self.game.on  # never in game mode, whatever it keeps
+        own = [HIGHLIGHT_SHADER_PATH] if guard else []  # before NLS: it reads the frame as it came
+        own += [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else []
         return own + ([str(geometry.SHADER)] if self.geometry.active else [])
 
     async def _apply_shader_opts(self) -> None:
@@ -1253,7 +1251,7 @@ class Processor:
         if not self._own_shaders() or not (self._mpv and self._mpv.client.connected):
             return
         seg = self._segment
-        values: dict[str, float] = {}
+        values = dict(self._roll_off) if HIGHLIGHT_SHADER_PATH in self._own_shaders() else {}
         if nls.needs_shader(self._nls, self._widen):
             values |= nls.params(self._nls, self._framing, seg.width if seg else 0)
         if self.geometry.active:

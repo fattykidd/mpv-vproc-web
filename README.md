@@ -237,11 +237,12 @@ count with a longer look-ahead, the card has run short and a shorter one is the 
 **Guard highlights** (System settings → Input, or `VPROC_HIGHLIGHT_GUARD`) uses that lead. In HDR10, each frame's
 peak goes through a model of the tone mapping's peak detection, kept in step with what mpv reports 20 times a
 second. When a frame is coming that the smoothed curve won't have caught up to (more than 10 % over it, and over
-the display's peak), the Peak decay rate goes to 0 a frame before it, so the curve follows each frame's own peak
-and meets the bright one where it is. Once frames fit under the curve the preset's rate would give them, the rate
-goes back, and the curve eases down from there as after any bright scene. It needs a Look-ahead of 2 or more to
-act in time; *Highlights over the curve* still counts mpv's real curve, so it shows how well it works, and says how
-often the guard stepped in. Never in game mode.
+the display's peak), vproc's highlight shader rolls off just that frame's brightest part, from half the curve's
+light up, so its peak lands on the curve's peak instead of past it. Everything below that is left exactly as it
+is, so a lamp or an explosion keeps its detail without the rest of the picture dimming, and since mpv measures the
+frame after the roll-off, its curve doesn't jump either. It needs a Look-ahead of 2 or more to act in time;
+*Highlights over the curve* still counts mpv's real curve, so it shows how well it works, and says how often the
+guard stepped in. Never in game mode.
 
 **Cuts between shots** counts the cuts the capture program finds by comparing each frame, as it arrives, with the
 one before, on a 32 × 18 grid that leaves out the black bars: a cut is a sudden change of at least 3.5 %, and at
