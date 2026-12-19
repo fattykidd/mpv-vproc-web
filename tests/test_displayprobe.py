@@ -40,3 +40,19 @@ def test_modes_are_read_in_millihertz():
         parse_mode("4k")
     with pytest.raises(ValueError):
         fit_refresh([1.0, 2.0], 24)
+
+
+def test_a_list_call_that_returns_nothing_is_not_mistaken_for_a_failure():
+    import ctypes
+
+    from vproc.displayprobe import QueueFamily, Vulkan
+
+    def families(gpu, count, items):  # like vkGetPhysicalDeviceQueueFamilyProperties: no result
+        count._obj.value = 2
+        if items is not None:
+            ctypes.cast(items, ctypes.POINTER(QueueFamily))[1].queueFlags = 1
+
+    vk = Vulkan.__new__(Vulkan)
+    vk.lib = type("Lib", (), {"vkGetPhysicalDeviceQueueFamilyProperties": staticmethod(families)})()
+    listed = vk.listed("vkGetPhysicalDeviceQueueFamilyProperties", QueueFamily, None, returns_result=False)
+    assert [f.queueFlags for f in listed] == [0, 1]

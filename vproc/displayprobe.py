@@ -229,12 +229,14 @@ class Vulkan:
             raise VulkanError(f"{name} failed: {RESULTS.get(result, result)}")
         return result
 
-    def listed(self, name: str, kind, *args) -> list:
+    def listed(self, name: str, kind, *args, returns_result: bool = True) -> list:
+        """A Vulkan list, asked for twice: how many, then the items. A few of these calls return nothing."""
+        call = self if returns_result else lambda n, *a, **_: getattr(self.lib, n)(*a)
         count = u32()
-        self(name, *args, C.byref(count), None, ok=(SUCCESS, 5))
+        call(name, *args, C.byref(count), None, ok=(SUCCESS, 5))
         items = (kind * count.value)()
         if count.value:
-            self(name, *args, C.byref(count), items, ok=(SUCCESS, 5))
+            call(name, *args, C.byref(count), items, ok=(SUCCESS, 5))
         return list(items)[: count.value]
 
 
@@ -293,7 +295,7 @@ def time_refreshes(display: Display, mode: int, width: int, height: int, seconds
                               1, 1.0, 1, Extent(width, height))  # identity transform, opaque
     vk("vkCreateDisplayPlaneSurfaceKHR", display.instance, C.byref(info), None, C.byref(surface))
 
-    families = vk.listed("vkGetPhysicalDeviceQueueFamilyProperties", QueueFamily, gpu)
+    families = vk.listed("vkGetPhysicalDeviceQueueFamilyProperties", QueueFamily, gpu, returns_result=False)
     family = None
     for i, f in enumerate(families):
         supported = u32()
