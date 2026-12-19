@@ -439,7 +439,8 @@ function projectorText(p) {
     const scene = d.scene_peak != null ? ` · scene peak ${Math.round(d.scene_peak)} of ${Math.round(d.full_peak)} nits` : "";
     dim = (d.output !== p.hdr ? ` · dimmed, ${Math.round((1 - d.share) * 100)} % less light` : " · not dimmed") + scene;
   }
-  return `Light output ${p.light ?? "—"} (SDR: ${level(p.sdr)} · HDR: ${level(p.hdr)})${dim}`;
+  const answer = p.answer_ms != null ? ` · answers in ${p.answer_ms} ms` : "";
+  return `Light output ${p.light ?? "—"} (SDR: ${level(p.sdr)} · HDR: ${level(p.hdr)})${dim}${answer}`;
 }
 
 function clock(seconds) {

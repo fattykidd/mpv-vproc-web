@@ -18,6 +18,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   up when *Auto* turns game mode on; a new *Game mode setting* select chooses *Off*, *On* or *Auto*, and a *Game mode
   status* sensor shows what it's doing and why.
 
+### Changed
+- **Dim for dark scenes brings the laser up sooner**: it now takes each frame's peak the moment dlcap measures it,
+  rather than from the batch a few times a second, and raises the laser as soon as a frame needs more light instead
+  of on its next step. With a Look-ahead, that's before the frame is on screen. The Output panel's Projector line
+  shows how long the projector takes to answer an Output command.
+
 ## [0.8.0] - 2026-12-17
 
 ### Added

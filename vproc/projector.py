@@ -24,6 +24,8 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import time
+from collections import deque
 from typing import Any
 
 log = logging.getLogger("vproc.projector")
@@ -109,6 +111,9 @@ class Adcp:
         return raw.decode(errors="replace").strip()
 
 
+ANSWERS_KEPT = 20  # Output commands timed, for how quickly the projector takes one
+
+
 class Projector:
     """The laser's Output for what's playing, and what vproc last heard from the projector."""
 
@@ -118,6 +123,7 @@ class Projector:
         self.power: str | None = None
         self.light: int | None = None
         self.error: str | None = None
+        self._answers: deque[float] = deque(maxlen=ANSWERS_KEPT)  # seconds each Output command took
         self.hdr_signal = False  # what's playing, as last told
         self.configure(host, password, sdr, hdr)
 
@@ -159,13 +165,23 @@ class Projector:
         if not self.adcp:
             return False
         value = max(LIGHT_MIN, min(LIGHT_MAX, int(value)))
+        started = time.monotonic()
         try:
             await self.adcp.run(f"{LIGHT} {value * LIGHT_SCALE}")
         except AdcpError as exc:
             self._failed(exc)
             return False
+        self._answers.append(time.monotonic() - started)
         self.light, self.error = value, None
         return True
+
+    def answer_ms(self) -> int | None:
+        """How long the projector usually takes to answer an Output command (the median of the last
+        few), from sending it to its "ok": how much sooner than a bright frame the laser must be asked."""
+        if not self._answers:
+            return None
+        answers = sorted(self._answers)
+        return round(1000 * answers[len(answers) // 2])
 
     async def nudge(self, by: int) -> None:
         """Moves the Output by steps from where it is now (the Picture menu)."""
@@ -200,4 +216,4 @@ class Projector:
             return None
         return {"host": self.adcp.host, "power": self.power, "light": self.light, "error": self.error,
                 "sdr": self.sdr, "hdr": self.hdr, "playing": "hdr" if self.hdr_signal else "sdr",
-                "range": [LIGHT_MIN, LIGHT_MAX]}
+                "range": [LIGHT_MIN, LIGHT_MAX], "answer_ms": self.answer_ms()}

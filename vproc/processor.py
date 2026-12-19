@@ -172,6 +172,7 @@ class Processor:
         self._guard_queue: asyncio.Queue[tuple[float, dict[str, float]]] = asyncio.Queue()  # (when, roll-off)
         self._roll_off = dict(IDENTITY)  # the highlight shader's values now
         self._guard_last_at = 0.0
+        self._dim_wake = asyncio.Event()  # set when a frame on its way needs more light than the laser gives
         self._stall_since: float | None = None
         self._last_stall_restart = 0.0
         self._output_since = 0.0
@@ -1168,6 +1169,7 @@ class Processor:
     def _start_dimming(self) -> None:
         if self._dimmable() and not (self._dimming_task and not self._dimming_task.done()):
             self.dimming.reset()
+            self._dim_wake.clear()
             self._dim_output = self.projector.hdr
             self._dimming_task = asyncio.create_task(self._dim(), name="dimming")
 
@@ -1184,16 +1186,35 @@ class Processor:
             self._dim_share = 1.0
             await self._apply_settings()
 
+    def _dim_frame(self, frame: Any) -> None:
+        """A frame dlcap just measured, ahead of the picture: dimming takes its peak, and if it needs more
+        light than the laser gives now, wakes at once to bring it up before the frame is on screen."""
+        if not (self._dimming_task and self._highlights and isinstance(frame, dict)):
+            return
+        full_range = bool(self._segment and self._segment.is_rgb and self.config.rgb_range == "full")
+        if (found := frame_peak(frame, self._percentile, full_range)) is None:
+            return
+        self.dimming.add_peak(found[1])
+        full, current = self.projector.hdr, self._dim_output
+        if full is not None and current is not None and self.dimming.wanted(full, self._full_peak()) > current:
+            self._dim_wake.set()
+
     async def _dim(self) -> None:
-        """Follows the scene's peak: the laser up at once or down a step at a time, target-peak with it."""
+        """Follows the scene's peak: the laser up as soon as a frame needs it, or down a step at a time
+        every STEP_EVERY seconds, target-peak with it."""
         while True:
-            await asyncio.sleep(STEP_EVERY)
+            try:
+                await asyncio.wait_for(self._dim_wake.wait(), STEP_EVERY)
+                early = True  # a frame on its way needs more light
+            except TimeoutError:
+                early = False
+            self._dim_wake.clear()
             full, current = self.projector.hdr, self._dim_output
             if full is None or current is None or not self._dimmable():
                 continue
             target = self.dimming.next_output(current, self.dimming.wanted(full, self._full_peak()))
-            if target == current:
-                continue
+            if target == current or (early and target < current):
+                continue  # woken early only to go up; down keeps its steady pace
             if not await self.projector.set_output(target):
                 continue  # not reached this time; the next step tries again
             self._dim_output = target
@@ -1752,6 +1773,7 @@ class Processor:
             self._lead.add(event.get("segment"), event.get("frame"), event.get("at"), arrived)
             if event.get("segment") == self._loaded_segment:
                 self._guard_frame(event.get("frame"), arrived)
+                self._dim_frame(event.get("frame"))
         elif name == "rows":
             if event.get("segment") != self._loaded_segment:
                 return
@@ -1761,11 +1783,6 @@ class Processor:
                               held=event.get("held") or [])
             if self._highlights:
                 self._highlights.add_frames(event.get("frames") or [], self._percentile)
-                if self._dimming_task:
-                    full_range = bool(self._segment and self._segment.is_rgb and self.config.rgb_range == "full")
-                    for frame in event.get("frames") or []:
-                        if (found := frame_peak(frame, self._percentile, full_range)) is not None:
-                            self.dimming.add_peak(found[1])
                 self.recorder.add_frames(event.get("frames") or [])
             if self._cuts:
                 self._cuts.add_frames(event.get("frames") or [])
