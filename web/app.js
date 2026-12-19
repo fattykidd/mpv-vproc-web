@@ -85,6 +85,7 @@ const state = {
   presetsKey: "",
   gameKey: "",           // so the game-mode markers are redrawn after the settings are rebuilt
   inputsKey: "",
+  generator: null,       // the pattern generator's last status, for its controls
 };
 
 // ------------------------------------------------------------------ helpers
@@ -268,7 +269,7 @@ function renderStatus(s) {
   renderInputs(cap);
   renderPresets(s.presets);
   renderLive(s);
-  if (s.pattern) renderPattern(s.pattern);
+  if (s.pattern) { renderPattern(s.pattern); renderGenerator(s.pattern.generator); }
   if (s.game) renderGame(s.game);
   renderIntegrations(s.integrations || {});
 }
@@ -567,6 +568,41 @@ function renderPattern(pattern) {
   $("#pattern-hint").textContent = active ? active.hint : PATTERN_INTRO;
 }
 
+// The pattern generator: connected to calibration software or waiting for it, and the patch it's showing.
+function renderGenerator(g) {
+  if (!g) return;
+  state.generator = g;
+  const on = g.state !== "off";
+  $("#pgen-connect").textContent = on ? "Disconnect" : "Connect";
+  const host = $("#pgen-host"), port = $("#pgen-port");
+  if (g.host && document.activeElement !== host && !host.value) host.value = g.host;
+  if (on && document.activeElement !== port) port.value = g.port;
+  for (const chip of document.querySelectorAll(".pgen [data-hdr]")) {
+    chip.setAttribute("aria-pressed", String(chip.dataset.hdr === String(g.hdr)));
+  }
+  $("#pgen-skip-lut").checked = g.skip_lut;
+  const status = $("#pgen-status");
+  status.hidden = !on;
+  status.className = `pgen-status ${g.state === "connected" ? "on" : ""}`;
+  if (g.state === "connecting") {
+    status.textContent = `Waiting for the calibration software at ${g.host}:${g.port}. Start measuring in it.`;
+  } else if (g.state === "connected") {
+    const last = g.last;
+    const [, , w, h] = last ? last.window : [0, 0, 1, 1];
+    const field = w >= 0.999 && h >= 0.999 ? "full field" : `${Math.round(w * h * 100)} % window`;
+    status.textContent = `Connected to ${g.host}:${g.port}` + (last
+      ? ` · patch ${g.patches} · RGB ${last.rgb.join(" ")} (${last.bits}-bit) · ${field}`
+      : " · waiting for its first patch");
+  }
+}
+
+function sendGenerator(changes) {
+  const g = state.generator || {};
+  const body = { connect: (g.state || "off") !== "off", host: $("#pgen-host").value.trim(),
+    port: Number($("#pgen-port").value) || 20002, hdr: Boolean(g.hdr), skip_lut: g.skip_lut ?? true, ...changes };
+  return run(() => api("PUT", "/api/pattern-generator", body));
+}
+
 // ------------------------------------------------------------------ game mode
 
 function renderGame(game) {
@@ -712,6 +748,15 @@ function bindIntegrations() {
   const curve = $("#live-curve");
   curve.addEventListener("click", () => run(() =>
     api("PATCH", "/api/settings", { values: { "tone-mapping-visualize": !curve.dataset.on } })));
+
+  $("#pgen-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendGenerator({ connect: ((state.generator || {}).state || "off") === "off" });
+  });
+  for (const chip of document.querySelectorAll(".pgen [data-hdr]")) {
+    chip.addEventListener("click", () => sendGenerator({ hdr: chip.dataset.hdr === "true" }));
+  }
+  $("#pgen-skip-lut").addEventListener("change", (event) => sendGenerator({ skip_lut: event.target.checked }));
 
   for (const chip of $("#game-mode").querySelectorAll("button")) {
     chip.addEventListener("click", () => run(() => api("PUT", "/api/game-mode", { mode: chip.dataset.mode }),

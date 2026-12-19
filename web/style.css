@@ -153,6 +153,16 @@ button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--a
   .live-facts dd { grid-row: auto; }
 }
 
+.pgen { margin: 16px 0; padding: 14px 0 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.pgen-label { font-size: 13px; font-weight: 550; margin-bottom: 4px; }
+.pgen .tool-row { align-items: center; margin-top: 10px; }
+.pgen-field { font-size: 13px; display: flex; gap: 8px; align-items: center; }
+.pgen-colon { color: var(--muted); }
+#pgen-host { width: 160px; }
+#pgen-port { width: 80px; }
+.pgen-lut { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 8px; }
+.pgen-status { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.pgen-status.on { color: var(--ok); }
 .game-modes { display: flex; gap: 6px; flex-shrink: 0; }
 .game-state { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
 .game-state.on { color: var(--ok); }

@@ -57,8 +57,10 @@ from .simple import Control
 from .simple import controls as simple_controls
 from .live import pq_to_nits, scene_sample
 from .patterns import BY_NAME as PATTERNS_BY_NAME
+from .patterns import HDR_LOAD_OPTIONS
 from .patterns import LOAD_OPTIONS as PATTERN_OPTIONS
-from .patterns import PATTERNS, pattern_file
+from .patterns import PATTERNS, patch_file, pattern_file
+from .pgen import Patch, PatternClient
 from .integrations import RemoteIntegration
 from .source import Colorimetry, Segment, UnsupportedSignal, describe, display_mode_for, load_options, video_filter
 from .timing import STARTUP_GRACE, FrameAccount, QueueAverage, source_clock
@@ -118,6 +120,7 @@ VIDEO_INFO_AFTER = 3.0  # seconds after a new signal starts before On-screen inf
 # latency readings (one per capture stats event, every 2 s) are averaged into the delay.
 LIPSYNC_SETTLE = 10.0
 HIGHLIGHT_SHADER_PATH = str(HIGHLIGHT_SHADER)
+GENERATOR = "generator"  # the test pattern that is the pattern generator's latest patch
 GUARD_EARLY = 0.005  # seconds of slack on top of the guard's half frame early (for mpv to take the change)
 LIPSYNC_READINGS = 5
 # dlcap exit codes that mean "fix the setup", not "try again right away".
@@ -253,7 +256,13 @@ class Processor:
         self._placement = WHOLE_FRAME  # mpv's video-scale-x, video-scale-y and video-align-y right now
         self._reframing: asyncio.Task | None = None  # easing the picture to a new size
         self._previewing: asyncio.Task | None = None  # showing the whole picture with what a new size keeps
-        self._pattern: str | None = None  # the test pattern asked for
+        self._pattern: str | None = None  # the test pattern asked for (GENERATOR: the pattern generator's patch)
+        self.pgen = PatternClient(self._on_patch, self._on_pgen_change)  # calibration software's patches
+        self._pgen_hdr = False  # patches as HDR10 (PQ, BT.2020) rather than SDR
+        self._pgen_skip_lut = True  # leave the preset's calibration LUT out while measuring
+        self._patch: Patch | None = None  # the latest patch asked for
+        self._patch_number = 0  # patches drawn, so each new one has its own file
+        self._patch_wake = asyncio.Event()
         self._pattern_shown: str | None = None  # the one mpv is showing
 
         self._errors: deque[dict[str, Any]] = deque(maxlen=20)
@@ -273,6 +282,7 @@ class Processor:
             asyncio.create_task(self._sample_picture(), name="picture"),
             asyncio.create_task(self._watch_highlights(), name="highlights"),
             asyncio.create_task(self._run_guard(), name="highlight guard"),
+            asyncio.create_task(self._show_patches(), name="patches"),
         ]
         if self._ddc:
             self._tasks.append(asyncio.create_task(self._watch_hdmi_link(), name="hdmi-link"))
@@ -289,6 +299,7 @@ class Processor:
             await self.projector.set_output(full)  # not left dimmed with nothing to follow the picture
         await self.hyperion.stop()
         await self.game_watch.stop()
+        await self.pgen.stop()
         await self.announcer.stop()
         await self.remote.stop()
         if self._capture:
@@ -361,7 +372,9 @@ class Processor:
             },
             "presets": self.store.state.to_dict(),
             "pattern": {
-                "active": self._pattern,
+                "active": None if self._pattern == GENERATOR else self._pattern,
+                "generator": {**self.pgen.status(), "hdr": self._pgen_hdr, "skip_lut": self._pgen_skip_lut,
+                              "showing": self._pattern == GENERATOR},
                 "available": [{"name": p.name, "label": p.label, "hint": p.hint} for p in PATTERNS],
             },
             "alignment": self.alignment.to_dict(),
@@ -951,6 +964,8 @@ class Processor:
             values["target-peak"] = max(10, round(self._full_peak() * self._dim_share))
         if self._own_shaders():
             values.setdefault("glsl-shaders", "off")  # so vproc's shaders are loaded with or without another
+        if self._pattern == GENERATOR and self._pgen_skip_lut and values.get("target-lut"):
+            values["target-lut"] = ""  # calibration software measuring for a new LUT: the preset's left out
         return values
 
     async def set_screen_colour(self, colour: str) -> None:
@@ -1091,14 +1106,23 @@ class Processor:
             log.info("playing segment %d: %s", seg.id, describe(seg, self._colorimetry))
             self._notify()
 
-    async def _load_pattern(self, client) -> None:
-        """Puts the asked-for test pattern on screen, at the display mode's size."""
-        if self._pattern_shown == self._pattern:
-            return
+    def _pattern_size(self) -> tuple[int, int]:
+        """The size patterns are drawn at: the display mode's."""
         size = self._display_mode.partition("@")[0]
         if not re.fullmatch(r"\d+x\d+", size):
             size = self.config.output_size or "1920x1080"
         width, height = (int(n) for n in size.split("x"))
+        return width, height
+
+    async def _load_pattern(self, client) -> None:
+        """Puts the asked-for test pattern on screen, at the display mode's size."""
+        if self._pattern == GENERATOR:
+            await self._load_patch(client)
+            return
+        if self._pattern_shown == self._pattern:
+            return
+        width, height = self._pattern_size()
+        size = f"{width}x{height}"
         path = await asyncio.to_thread(pattern_file, self._pattern, width, height, self.config.run_dir)
         await self._end_preview()
         await self._set_framing(None, ease=False)
@@ -1116,6 +1140,79 @@ class Processor:
             pattern = PATTERNS_BY_NAME[self._pattern]
             await client.command("show-text", f"{pattern.label}: {pattern.hint}", 8000)
         log.info("showing test pattern %s at %s", self._pattern, size)
+
+    async def _load_patch(self, client) -> None:
+        """Puts the pattern generator's latest patch on screen."""
+        patch, number = self._patch, self._patch_number
+        shown = f"{GENERATOR}-{number}"
+        if patch is None or self._pattern_shown == shown:
+            return
+        width, height = self._pattern_size()
+        path = await asyncio.to_thread(patch_file, patch.colour, patch.background, patch.window, width, height,
+                                       self.config.run_dir, number)
+        if not (self._pattern_shown or "").startswith(GENERATOR):  # from the source: as for a test pattern
+            await self._end_preview()
+            await self._set_framing(None, ease=False)
+            self._forget_picture()
+        try:
+            await client.command_named("loadfile", url=str(path), flags="replace",
+                                       options=HDR_LOAD_OPTIONS if self._pgen_hdr else PATTERN_OPTIONS)
+        except MpvError as exc:
+            self._error("output", f"could not show the calibration software's patch: {exc}")
+            return
+        self._loaded_segment = None
+        self._loaded_entry = None
+        self._pattern_shown = shown
+        await self._set_overlay(None)
+
+    async def set_pattern_generator(self, host: str, port: int, connect: bool, hdr: bool, skip_lut: bool) -> None:
+        """Connects to calibration software (or stops), and how its patches are shown."""
+        redraw = (hdr != self._pgen_hdr or skip_lut != self._pgen_skip_lut) and self._pattern == GENERATOR
+        self._pgen_hdr, self._pgen_skip_lut = hdr, skip_lut
+        if not connect:
+            await self.pgen.stop()
+            await self._end_generator()
+        elif (host.strip(), port) != (self.pgen.host, self.pgen.port) or not self.pgen.running:
+            await self.pgen.stop()
+            self.pgen.start(host, port)
+        if redraw:
+            await self._apply_settings()  # the LUT in or out
+            self._patch_number += 1  # drawn again, tagged anew
+            await self._sync_output()
+        self._notify()
+
+    def _on_patch(self, patch: Patch) -> None:
+        self._patch = patch
+        self._patch_wake.set()
+
+    def _on_pgen_change(self) -> None:
+        """The calibration software connected or let go: when it lets go, back to the source."""
+        self._notify()
+        if not self.pgen.connected and self._pattern == GENERATOR:
+            self._in_background(self._end_generator())
+
+    async def _end_generator(self) -> None:
+        if self._pattern == GENERATOR:
+            self._pattern = None
+            await self._apply_settings()  # the LUT back
+            await self._sync_output()
+            self._notify()
+
+    async def _show_patches(self) -> None:
+        """Shows each patch the calibration software asks for; while one is being drawn, only the
+        latest of those asked for meanwhile is shown next."""
+        while True:
+            await self._patch_wake.wait()
+            self._patch_wake.clear()
+            if not self.pgen.connected or self._patch is None:
+                continue
+            starting = self._pattern != GENERATOR
+            self._pattern = GENERATOR
+            self._patch_number += 1
+            if starting:
+                await self._apply_settings()  # the LUT out, if asked
+                self._notify()
+            await self._sync_output()
 
     async def _show_video_info(self, segment: int) -> None:
         """Shows a new signal in On-screen info once the display has had time to sync to it."""

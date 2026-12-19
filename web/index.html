@@ -197,13 +197,28 @@ replay with other settings can be trusted."></p>
       </div>
       <p class="hint" id="pattern-hint">Shows a pattern in place of the source, through the same processing, to set
         up your display: black and white level, gamma, colour, and a white field to measure peak brightness.</p>
-      <div class="tool-row">
-        <label class="pattern-pick">Test pattern
-          <select id="pattern-select"><option value="">Off</option></select>
-        </label>
+      <div class="pgen">
+        <div class="pgen-label">Pattern generator</div>
+        <p class="hint">Lets calibration software show its patches through vproc, the way a source would. vproc
+          connects to the software: choose Resolve as its display in DisplayCAL, DaVinci Resolve in Calman, or
+          Network Server in ColourSpace, then start measuring.</p>
+        <form class="tool-row" id="pgen-form">
+          <label class="pgen-field">Calibration software
+            <input id="pgen-host" type="text" placeholder="192.168.1.20" autocomplete="off" spellcheck="false">
+          </label>
+          <span class="pgen-colon">:</span>
+          <input id="pgen-port" type="number" min="1" max="65535" value="20002" aria-label="Port">
+          <button type="submit" id="pgen-connect">Connect</button>
+        </form>
+        <div class="tool-row" role="group" aria-label="Patches as">
+          <span class="pgen-field">Patches as</span>
+          <button type="button" class="chip" data-hdr="false" aria-pressed="true">SDR · BT.709</button>
+          <button type="button" class="chip" data-hdr="true" aria-pressed="false">HDR10 · PQ</button>
+        </div>
+        <label class="pgen-lut"><input type="checkbox" id="pgen-skip-lut" checked> Leave out the preset's calibration
+          LUT, to measure for a new one</label>
+        <p class="pgen-status" id="pgen-status" hidden></p>
       </div>
-      <p class="hint" id="pattern-hint">Shows a pattern in place of the source, through the same processing, to set
-        up your display: black and white level, gamma, colour, and a white field to measure peak brightness.</p>
       <div class="tool-row">
         <select id="grab-kind" aria-label="What to grab">
           <option value="display">As displayed</option>

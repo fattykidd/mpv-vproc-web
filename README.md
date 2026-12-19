@@ -177,6 +177,17 @@ of the source: black level, white level, a grey ramp, colour bars and a full whi
 brightness. They pass through the same processing as a source, like a test disc would, and a note on screen says
 what to look for. Choose *Off* to go back to the source. They work without a source connected too.
 
+**Pattern generator.** Calibration software can show its own patches through vproc, the way it would through a
+source, so a meter reads the projector exactly as vproc drives it. vproc connects to the software on port 20002:
+in the software, choose *Resolve* as the display (DisplayCAL), *DaVinci Resolve* as the source (Calman) or
+*Network Server* (ColourSpace) and start it listening, then enter that computer's address under Tools ›
+*Pattern generator* and press *Connect*. vproc keeps waiting until the software is ready, shows each patch as it
+arrives (any colour, window size and background), and goes back to the source when the software finishes. Patches
+go out as *SDR · BT.709* or *HDR10 · PQ* (BT.2020), through the active preset's settings. *Leave out the preset's
+calibration LUT* (on to start with) measures the projector without it, to make a new LUT; turn it off to measure
+through the LUT and check it. To try it without a meter, run `python3 scripts/pattern-test.py` on any computer
+and connect to it: it shows a greyscale, the primaries and secondaries, and a white field.
+
 **Presets.** Three presets are created to start with:
 * **SDR** for SDR sources.
 * **HDR to SDR** for HDR10 and HLG: `spline` tone mapping, dynamic peak detection (99.995th percentile),
@@ -417,6 +428,7 @@ the menu's rows included. Off by default: nothing is announced.
 | PUT | `/api/luts/{name}` | Uploads a `.cube` 3D LUT; the request body is the file |
 | DELETE | `/api/luts/{name}` | Deletes a LUT no preset uses |
 | PUT | `/api/pattern` | `{"name": "black"}` shows a test pattern (`black`, `white`, `ramp`, `bars`, `white-field`); `{"name": null}` goes back to the source |
+| PUT | `/api/pattern-generator` | `{"connect": true, "host": "192.168.1.20", "port": 20002, "hdr": false, "skip_lut": true}` connects to calibration software and shows its patches; `{"connect": false}` stops and goes back to the source |
 | PUT | `/api/game-mode` | `{"on": true}`, and/or `{"changes": {"no_deband": false}}` to choose what it changes |
 | GET | `/api/describe` | What vproc is and what it can be asked: its version, every endpoint, the picture settings with their ranges, the Simple controls and the menu's rows |
 | GET | `/api/menu` | The on-screen menu's rows: id, label, value, and options or position with its range |

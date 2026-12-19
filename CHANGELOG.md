@@ -17,12 +17,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   switches away. The panel says what it's doing and why. The remote's switch still sets *On* or *Off*, and lights
   up when *Auto* turns game mode on; a new *Game mode setting* select chooses *Off*, *On* or *Auto*, and a *Game mode
   status* sensor shows what it's doing and why.
+- **Pattern generator**: calibration software (DisplayCAL, Calman, ColourSpace and others that drive a Resolve
+  display) can show its patches through vproc, so a meter measures the projector as vproc drives it. Set it up under
+  Tools: the software's address, patches as SDR (BT.709) or HDR10 (PQ, BT.2020), and whether to leave out the
+  preset's calibration LUT while measuring for a new one. vproc waits for the software, follows it patch by patch,
+  and goes back to the source when it's done. `scripts/pattern-test.py` plays the software's part, to try it
+  without a meter.
 
 ### Changed
 - **Dim for dark scenes brings the laser up sooner**: it now takes each frame's peak the moment dlcap measures it,
   rather than from the batch a few times a second, and raises the laser as soon as a frame needs more light instead
   of on its next step. With a Look-ahead, that's before the frame is on screen. The Output panel's Projector line
   shows how long the projector takes to answer an Output command.
+
+### Fixed
+- The Test pattern row under Tools appeared twice; the second copy did nothing.
 
 ## [0.8.0] - 2026-12-17
 

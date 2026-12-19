@@ -63,6 +63,14 @@ class PatternSelect(Strict):
     name: str | None = Field(max_length=40)
 
 
+class PatternGenerator(Strict):
+    connect: bool  # connect to the calibration software (and keep trying), or stop
+    host: str = Field(default="", max_length=253)
+    port: int = Field(default=20002, ge=1, le=65535)
+    hdr: bool = False  # patches as HDR10 (PQ, BT.2020) rather than SDR
+    skip_lut: bool = True  # leave the preset's calibration LUT out while measuring
+
+
 class SizeSelect(Strict):
     size: str | None = Field(max_length=20)
 
@@ -280,6 +288,14 @@ def create_app(
         except KeyError:
             raise HTTPException(404, f"no test pattern called {body.name!r}") from None
         return processor.status()["pattern"]
+
+    @app.put("/api/pattern-generator", dependencies=api)
+    async def set_pattern_generator(body: PatternGenerator) -> dict[str, Any]:
+        """Lets calibration software show its patches through vproc (see vproc/pgen.py), or stops it."""
+        if body.connect and not body.host.strip():
+            raise HTTPException(400, "the calibration software's address is needed to connect")
+        await processor.set_pattern_generator(body.host, body.port, body.connect, body.hdr, body.skip_lut)
+        return processor.status()["pattern"]["generator"]
 
     @app.put("/api/picture-size", dependencies=api)
     async def set_picture_size(body: SizeSelect) -> dict[str, Any]:

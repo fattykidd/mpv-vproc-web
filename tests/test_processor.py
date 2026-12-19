@@ -834,6 +834,66 @@ def test_a_preset_lut_reaches_mpv_as_its_file(tmp_path, monkeypatch):
     run(scenario())
 
 
+def test_calibration_software_shows_its_patches_and_gives_the_source_back(tmp_path, monkeypatch):
+    from test_luts import cube
+    from test_pgen import FakeSoftware, message
+
+    from vproc import pgen
+
+    monkeypatch.setattr(pgen, "RETRY", 0.05)
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+    loads = lambda: h.entries(event="loadfile")  # noqa: E731
+    lut = lambda: h.entries(event="set", name="target-lut")[-1]["value"]  # noqa: E731
+
+    async def scenario():
+        software = FakeSoftware()
+        port = await software.start()
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.entries(event="frames", frames=10), what="playback")
+            h.processor.luts.save("cal.cube", cube(2))
+            await h.processor.update_settings({"target-lut": "cal.cube"})
+            assert lut().endswith("cal.cube")
+
+            await h.processor.set_pattern_generator("127.0.0.1", port, True, False, True)
+            await h.until(lambda: h.processor.pgen.connected, what="the software connected")
+            assert h.processor.status()["output"]["playing"]  # nothing changes until a patch comes
+
+            await software.send(message(1023, 1023, 1023, cx=0.1, cy=0.1))
+            await h.until(lambda: "patch-" in loads()[-1]["url"], what="a patch on screen")
+            await h.until(lambda: not h.processor.status()["output"]["playing"], what="the source set aside")
+            shown = loads()[-1]
+            assert shown["options"]["vf"] == "format=primaries=bt.709:gamma=bt.1886"
+            assert lut() == ""  # measuring for a new LUT: the preset's is left out
+            generator = h.processor.status()["pattern"]["generator"]
+            assert generator["showing"] and generator["last"]["rgb"] == [1023, 1023, 1023]
+            assert h.processor.status()["pattern"]["active"] is None
+
+            # Each patch gets its own file; HDR patches go out as PQ, BT.2020.
+            await h.processor.set_pattern_generator("127.0.0.1", port, True, True, False)
+            await h.until(lambda: loads()[-1]["options"]["vf"] == "format=primaries=bt.2020:gamma=pq",
+                          what="the patch again as HDR")
+            assert lut().endswith("cal.cube")  # measuring through the LUT, to check it
+            before = loads()[-1]["url"]
+            await software.send(message(0, 512, 0, bits=10))
+            await h.until(lambda: loads()[-1]["url"] != before, what="the next patch")
+
+            # The software finishing its run gives the source back, and the LUT with it.
+            software.let_go()
+            await h.until(lambda: h.processor.status()["output"]["playing"], what="the source back")
+            assert "rawvideo" in str(loads()[-1]["options"])
+            assert not h.processor.status()["pattern"]["generator"]["showing"]
+
+            # Disconnecting stops it trying again.
+            await h.processor.set_pattern_generator("127.0.0.1", port, False, True, True)
+            assert h.processor.status()["pattern"]["generator"]["state"] == "off"
+        finally:
+            await h.processor.stop()
+            await software.stop()
+
+    run(scenario())
+
+
 def scale(h):
     """mpv's video-scale-x and -y as last set."""
     last = lambda name: (h.entries(event="set", name=name) or [{"value": 1.0}])[-1]["value"]  # noqa: E731

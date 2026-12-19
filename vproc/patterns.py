@@ -29,6 +29,9 @@ FILTER = "format=primaries=bt.709:gamma=bt.1886"
 # pattern is timed, and held open on its one frame until something replaces it.
 LOAD_OPTIONS = {"vf": FILTER, "untimed": "no", "keep-open": "always", "image-display-duration": "inf",
                 "video-crop": ""}
+# The pattern generator's HDR10 patches: read as PQ in BT.2020, so they're tone-mapped like an HDR source.
+HDR_FILTER = "format=primaries=bt.2020:gamma=pq"
+HDR_LOAD_OPTIONS = {**LOAD_OPTIONS, "vf": HDR_FILTER}
 
 
 @dataclass(frozen=True)
@@ -131,4 +134,22 @@ def pattern_file(name: str, width: int, height: int, directory: Path) -> Path:
         tmp = path.with_suffix(".tmp")
         tmp.write_bytes(render(pattern, width, height))
         tmp.replace(path)
+    return path
+
+
+def patch_file(colour: Colour, background: Colour, window: tuple[float, float, float, float], width: int,
+               height: int, directory: Path, number: int) -> Path:
+    """A pattern generator's patch (colours 0 to 1, window as left, top, width, height) as a PNG at
+    this size. Each gets its own name, so mpv never reads one while the next is written; the one
+    before last is removed."""
+    left, top, box_width, box_height = window
+    pattern = Pattern(f"patch-{number}", "", "", tuple(c * 100 for c in background),
+                      ((left, top, left + box_width, top + box_height, tuple(c * 100 for c in colour)),))
+    folder = directory / "patches"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"patch-{number}.png"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(render(pattern, width, height))
+    tmp.replace(path)
+    (folder / f"patch-{number - 2}.png").unlink(missing_ok=True)
     return path

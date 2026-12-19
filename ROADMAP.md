@@ -7,10 +7,9 @@ direction, not a promise. What has already shipped is in `CHANGELOG.md`.
 
 Dimming a Sony projector's laser for dark scenes, with the tone mapping told how much light is gone, arrived in
 0.7.1. Look-ahead (holding a few frames so each frame's peak is known before it's shown) and Guard highlights
-(rolling off only the highlights of a frame the tone curve hasn't caught up to) are in the next release.
+(rolling off only the highlights of a frame the tone curve hasn't caught up to) arrived in 0.8.0, and the next
+release brings the laser up as soon as a bright frame is measured, ahead of it with a Look-ahead.
 
-- **Laser up ahead of a bright frame**: with Dim for dark scenes on, use the look-ahead to start bringing the
-  laser back up before a bright frame reaches the screen, rather than once it's there.
 - **Tuning the highlight guard**: where its roll-off starts, and whether a large bright area wants different
   handling from a small hot spot, from what it does on real films.
 - **Subtitle-aware peak detection**: bright subtitles burned in by the player raise the measured peak and dim
@@ -20,10 +19,13 @@ Dimming a Sony projector's laser for dark scenes, with the tone mapping told how
 
 ## Calibration
 
-The calibration LUT per preset, test patterns and the screen's measured peak and contrast arrived in 0.3.0.
+The calibration LUT per preset, test patterns and the screen's measured peak and contrast arrived in 0.3.0. The
+next release lets calibration software show its patches through vproc (DisplayCAL, Calman, ColourSpace and others
+that drive a Resolve display).
 
-- **Test-pattern generator**: let calibration software show its patterns through vproc, so the whole chain is
-  measured, not just the display.
+- **HCFR as a pattern source**: the same for HCFR, which drives its patterns another way.
+- **Calibration sets**: measurements and the LUT made from them kept together per projector mode, to choose from
+  rather than re-upload.
 
 ## Smoother playback
 
@@ -64,9 +66,11 @@ Small corrections done on the graphics card, for setups the projector's own adju
 
 ## Automation
 
+Game mode following an AudioControl Hyperion's input (and a source asking for low latency) is in the next release.
+
 - **Home Assistant**: vproc's status and controls (presets, game mode, test patterns, the picture's shape) as
   Home Assistant entities.
-- **Automatic game mode**: switch it from the AV processor's selected input, where the processor can say.
+- **Automatic game mode for other AV processors**: the same from other processors that can say which input is on.
 
 ## Security and platforms
 
