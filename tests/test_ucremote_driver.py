@@ -170,7 +170,9 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             by_id = {x["entity_id"]: x for x in available}
             assert set(by_id) == {e.PRESET, e.INPUT, e.OUTPUT, e.AUTO_SWITCH, e.SHOW_INFO, e.STATS, e.RESTART_OUTPUT,
                                   e.CAPTURE_INPUT, e.DROPPED, e.LATENCY, e.LIPSYNC, e.LIPSYNC_UP, e.LIPSYNC_DOWN,
-                                  e.GAME_MODE, e.PATTERN, e.PICTURE_SIZE, e.MENU}
+                                  e.GAME_MODE, e.GAME_STATUS, e.GAME_SETTING, e.PATTERN, e.PICTURE_SIZE, e.MENU}
+            assert by_id[e.GAME_SETTING]["entity_type"] == "select"
+            assert by_id[e.GAME_STATUS]["entity_type"] == "sensor"
             assert by_id[e.CAPTURE_INPUT]["entity_type"] == "select"
             assert by_id[e.PRESET]["entity_type"] == "select"
             menu = by_id[e.MENU]
@@ -221,6 +223,13 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             assert fake.calls[-1] == ("PUT", "/api/game-mode", {"on": True})
             await remote.request("entity_command", {"entity_id": e.GAME_MODE, "cmd_id": "toggle"})
             assert fake.calls[-1] == ("PUT", "/api/game-mode", {"on": True})  # it's off, so toggle turns it on
+            # The setting: Off, On or Auto, so an activity can put game mode back on Auto.
+            await remote.request("entity_command", {"entity_id": e.GAME_SETTING, "cmd_id": "select_option",
+                                                    "params": {"option": "Auto"}})
+            assert fake.calls[-1] == ("PUT", "/api/game-mode", {"mode": "auto"})
+            await remote.request("entity_command", {"entity_id": e.GAME_SETTING, "cmd_id": "select_option",
+                                                    "params": {"option": "Sometimes"}})
+            assert fake.calls[-1] == ("PUT", "/api/game-mode", {"mode": "auto"})  # refused: nothing sent
 
             # Test patterns: by label, stepping through them, and Off.
             assert state[e.PATTERN] == {"state": "ON", "options": ["Off", "Black level", "Grey ramp"],

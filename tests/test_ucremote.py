@@ -87,3 +87,20 @@ def test_lipsync_sensor():
     assert e.lipsync_text({"lipsync": {"enabled": True, "delay_ms": None, "offset_ms": -20}}) == "-20 ms"
     assert e.lipsync_text({"lipsync": {"enabled": False, "offset_ms": 0}}) == "+0 ms · not sending"
     assert e.lipsync_text({}) == "+0 ms · not sending"
+
+
+def test_game_mode_status_and_setting():
+    def attrs(game):
+        a = e.attributes_for({**STATUS, "game": game})
+        return a[e.GAME_STATUS]["value"], a[e.GAME_SETTING]["current_option"], a[e.GAME_MODE]["state"]
+
+    hyperion = {"hyperion": True, "reachable": True, "input_name": "HDMI 3 · PS5"}
+    assert attrs({"mode": "off", "on": False}) == ("Off", "Off", "OFF")
+    assert attrs({"mode": "on", "on": True}) == ("On", "On", "ON")
+    assert attrs({"mode": "auto", "on": True, "auto": hyperion}) == ("Auto · on · HDMI 3 · PS5", "Auto", "ON")
+    assert attrs({"mode": "auto", "on": False, "auto": hyperion})[0] == "Auto · off"
+    assert attrs({"mode": "auto", "on": True, "auto": {**hyperion, "reachable": False}})[0] == \
+        "Auto · on · Hyperion out of reach"
+    assert attrs({"mode": "auto", "on": False, "auto": {"hyperion": False}})[0] == "Auto · no Hyperion set"
+    assert attrs({"on": True})[:2] == ("On", "")  # an older vproc, with only the switch
+    assert e.attributes_for(STATUS)[e.GAME_SETTING]["options"] == ["Off", "On", "Auto"]

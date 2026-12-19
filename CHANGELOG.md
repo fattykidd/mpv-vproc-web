@@ -14,7 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Game mode Auto**: game mode is now *Off*, *On* or *Auto*. With *Auto*, vproc follows an AudioControl Hyperion:
   game mode is on while it's on an input ticked as a *Game input* (names come from the Hyperion), or while the
   source on it asks for low latency (ALLM, which the Hyperion reads and the capture card can't), and off when it
-  switches away. The panel says what it's doing and why. The remote's switch still sets *On* or *Off*.
+  switches away. The panel says what it's doing and why. The remote's switch still sets *On* or *Off*, and lights
+  up when *Auto* turns game mode on; a new *Game mode setting* select chooses *Off*, *On* or *Auto*, and a *Game mode
+  status* sensor shows what it's doing and why.
 
 ## [0.8.0] - 2026-12-17
 

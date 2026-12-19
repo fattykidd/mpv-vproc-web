@@ -82,6 +82,11 @@ class Driver:
             ucapi.Switch(e.GAME_MODE, e.NAMES[e.GAME_MODE],
                          [switch.Features.ON_OFF, switch.Features.TOGGLE], initial[e.GAME_MODE],
                          device_class=switch.DeviceClasses.SWITCH, cmd_handler=self._on_game_mode),
+            ucapi.Sensor(e.GAME_STATUS, e.NAMES[e.GAME_STATUS], [], {**initial[e.GAME_STATUS], e.VALUE: ""},
+                         device_class=sensor.DeviceClasses.CUSTOM),
+            ucapi.Select(e.GAME_SETTING, e.NAMES[e.GAME_SETTING],
+                         {**initial[e.GAME_SETTING], e.OPTIONS: [], e.CURRENT_OPTION: ""},
+                         cmd_handler=self._on_game_setting),
             ucapi.Select(e.PATTERN, e.NAMES[e.PATTERN], {**initial[e.PATTERN], e.OPTIONS: [], e.CURRENT_OPTION: ""},
                          cmd_handler=self._on_pattern),
             ucapi.Select(e.PICTURE_SIZE, e.NAMES[e.PICTURE_SIZE],
@@ -224,6 +229,18 @@ class Driver:
         if on is None:
             return ucapi.StatusCodes.BAD_REQUEST
         return await self._send("PUT", "/api/game-mode", {"on": on})
+
+    async def _on_game_setting(self, entity: ucapi.Entity, cmd_id: str,
+                               params: dict[str, Any] | None) -> ucapi.StatusCodes:
+        """Off, On or Auto, chosen by name or stepped through; an activity can put it back on Auto."""
+        options = list(e.GAME_SETTINGS)
+        if cmd_id == select.Commands.SELECT_OPTION:
+            label = (params or {}).get("option")
+        else:
+            label = e.step_option(options, self._sent.get(e.GAME_SETTING, {}).get(e.CURRENT_OPTION, ""), cmd_id)
+        if label not in e.GAME_SETTINGS:
+            return ucapi.StatusCodes.BAD_REQUEST
+        return await self._send("PUT", "/api/game-mode", {"mode": e.GAME_SETTINGS[label]})
 
     async def _on_button(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
         if cmd_id != button.Commands.PUSH:

@@ -24,6 +24,8 @@ LIPSYNC = "lipsync_offset"
 LIPSYNC_UP = "lipsync_offset_up"
 LIPSYNC_DOWN = "lipsync_offset_down"
 GAME_MODE = "game_mode"
+GAME_STATUS = "game_mode_status"
+GAME_SETTING = "game_mode_setting"
 PATTERN = "test_pattern"
 PICTURE_SIZE = "picture_size"
 MENU = "osd_menu"
@@ -31,6 +33,7 @@ MENU = "osd_menu"
 PATTERN_OFF = "Off"
 
 LIPSYNC_STEP = 10  # ms per button press
+GAME_SETTINGS: dict[str, str] = {"Off": "off", "On": "on", "Auto": "auto"}  # the select's options: the mode each sets
 
 NAMES: dict[str, str] = {
     PRESET: "Picture preset",
@@ -47,6 +50,8 @@ NAMES: dict[str, str] = {
     LIPSYNC_UP: f"Lip-sync offset +{LIPSYNC_STEP} ms",
     LIPSYNC_DOWN: f"Lip-sync offset −{LIPSYNC_STEP} ms",
     GAME_MODE: "Game mode",
+    GAME_STATUS: "Game mode status",
+    GAME_SETTING: "Game mode setting",
     PATTERN: "Test pattern",
     PICTURE_SIZE: "Picture size",
     MENU: "Picture menu",
@@ -169,6 +174,27 @@ def frames_text(status: dict[str, Any]) -> str:
     return f"{dropped} dropped · {skipped} skipped · {missed} missed"
 
 
+def game_text(status: dict[str, Any]) -> str:
+    """Game mode as it is, and with Auto, why: "Auto · on · HDMI 3 · PS5"."""
+    game = status.get("game") or {}
+    mode = game.get("mode") or ("on" if game.get("on") else "off")
+    if mode != "auto":
+        return "On" if mode == "on" else "Off"
+    auto = game.get("auto") or {}
+    now = "on" if game.get("on") else "off"
+    if not auto.get("hyperion"):
+        return "Auto · no Hyperion set"
+    if not auto.get("reachable"):
+        return f"Auto · {now} · Hyperion out of reach"
+    return f"Auto · on · {auto.get('input_name') or 'game input'}" if game.get("on") else "Auto · off"
+
+
+def game_setting(status: dict[str, Any]) -> str:
+    """The select's option for game mode's mode."""
+    mode = (status.get("game") or {}).get("mode", "")
+    return next((label for label, value in GAME_SETTINGS.items() if value == mode), "")
+
+
 def latency_text(status: dict[str, Any]) -> str:
     latency = (status.get("output") or {}).get("latency_ms")
     return f"≈ {latency} ms" if latency is not None else "Not playing"
@@ -234,6 +260,8 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
         LATENCY: {STATE: ON, VALUE: latency_text(status)},
         LIPSYNC: {STATE: ON, VALUE: lipsync_text(status)},
         GAME_MODE: {STATE: ON if (status.get("game") or {}).get("on") else OFF},
+        GAME_STATUS: {STATE: ON, VALUE: game_text(status)},
+        GAME_SETTING: {STATE: ON, OPTIONS: list(GAME_SETTINGS), CURRENT_OPTION: game_setting(status)},
         PATTERN: {STATE: ON, OPTIONS: [PATTERN_OFF, *pattern_labels(status)], CURRENT_OPTION: current_pattern(status)},
         PICTURE_SIZE: {STATE: ON, OPTIONS: list(size.get("options") or []), CURRENT_OPTION: size.get("current", "")},
         MENU: {STATE: ON},
