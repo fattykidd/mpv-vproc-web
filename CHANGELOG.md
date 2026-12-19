@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-19
+
 ### Added
 - **Game mode Auto**: game mode is now *Off*, *On* or *Auto*. With *Auto*, vproc follows an AudioControl Hyperion:
   game mode is on while it's on an input ticked as a *Game input* (names come from the Hyperion), or while the
@@ -442,7 +444,8 @@ The first public release.
 - A hardware-free simulation (`compose.sim.yml`) for trying it without a capture card.
 - Container images built and published on GitHub.
 
-[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/fattykidd/mpv-vproc-web/compare/v0.6.0...v0.7.0
