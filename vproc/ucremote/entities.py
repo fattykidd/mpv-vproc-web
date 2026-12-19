@@ -225,21 +225,8 @@ def output_text(status: dict[str, Any]) -> str:
 
 def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
     """Entity attributes for a vproc status snapshot (None = vproc unreachable)."""
-    if status is None:
-        return {
-            PRESET: {STATE: UNAVAILABLE},
-            INPUT: {STATE: UNAVAILABLE},
-            OUTPUT: {STATE: UNAVAILABLE},
-            AUTO_SWITCH: {STATE: UNAVAILABLE},
-            CAPTURE_INPUT: {STATE: UNAVAILABLE},
-            DROPPED: {STATE: UNAVAILABLE},
-            LATENCY: {STATE: UNAVAILABLE},
-            LIPSYNC: {STATE: UNAVAILABLE},
-            GAME_MODE: {STATE: UNAVAILABLE},
-            PATTERN: {STATE: UNAVAILABLE},
-            PICTURE_SIZE: {STATE: UNAVAILABLE},
-            MENU: {STATE: UNAVAILABLE},
-        }
+    if status is None:  # every entity with a state, unavailable: the same ones as below, so none is missed
+        return {key: {STATE: UNAVAILABLE} for key in attributes_for({})}
     presets = status.get("presets") or {}
     size = status.get("size") or {}
     return {

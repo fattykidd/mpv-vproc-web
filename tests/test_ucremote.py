@@ -39,6 +39,8 @@ def test_attributes_when_idle_or_unreachable():
     assert attrs[e.OUTPUT]["value"] == "Display default @ 60 Hz"
     assert attrs[e.AUTO_SWITCH]["state"] == "OFF"
     assert all(a == {"state": "UNAVAILABLE"} for a in e.attributes_for(None).values())
+    # Every entity the driver builds with a state has a starting value, or the driver can't start.
+    assert set(e.attributes_for(None)) == set(e.attributes_for(STATUS)) >= {e.GAME_STATUS, e.GAME_SETTING}
 
 
 def test_changed_and_stepping():
