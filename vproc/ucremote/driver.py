@@ -84,8 +84,8 @@ class Driver:
                          device_class=switch.DeviceClasses.SWITCH, cmd_handler=self._on_game_mode),
             ucapi.Sensor(e.GAME_STATUS, e.NAMES[e.GAME_STATUS], [], {**initial[e.GAME_STATUS], e.VALUE: ""},
                          device_class=sensor.DeviceClasses.CUSTOM),
-            ucapi.Select(e.GAME_SETTING, e.NAMES[e.GAME_SETTING],
-                         {**initial[e.GAME_SETTING], e.OPTIONS: [], e.CURRENT_OPTION: ""},
+            ucapi.Select(e.GAME_SETTING, e.NAMES[e.GAME_SETTING],  # its options never change, so they're here
+                         {**initial[e.GAME_SETTING], e.OPTIONS: list(e.GAME_SETTINGS), e.CURRENT_OPTION: ""},
                          cmd_handler=self._on_game_setting),
             ucapi.Select(e.PATTERN, e.NAMES[e.PATTERN], {**initial[e.PATTERN], e.OPTIONS: [], e.CURRENT_OPTION: ""},
                          cmd_handler=self._on_pattern),
