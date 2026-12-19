@@ -33,7 +33,7 @@ from .bars import parse as parse_bars
 from .config import Config
 from .mpv import MpvError, MpvProcess, build_args
 from .settings import LIBPLACEBO_OPTIONS, OPTIONS, PresetStore, Value, libplacebo_opts, to_mpv
-from .displays import DisplayMode, find_mode, probe_vulkan_modes
+from .displays import DisplayMode, find_mode, probe_vulkan_modes, wider_mode
 from .ddc import DdcBus, is_real_device, link_locked
 from .diagnostics import GRAB_KINDS, grab_path, prune_grabs
 from .game import AS_IT_COMES, LASER_ALONE, NO_OWN_SHADERS, GameMode
@@ -254,6 +254,7 @@ class Processor:
         self._picture: Box | None = None  # where it is, once known
         self._framing: Framing | None = None  # how it's being shown: enlarged, and maybe stretched
         self._placement = WHOLE_FRAME  # mpv's video-scale-x, video-scale-y and video-align-y right now
+        self._sent_stretch = 1.0  # how much wider than the placement says video-scale-x went to mpv
         self._reframing: asyncio.Task | None = None  # easing the picture to a new size
         self._previewing: asyncio.Task | None = None  # showing the whole picture with what a new size keeps
         self._pattern: str | None = None  # the test pattern asked for (GENERATOR: the pattern generator's patch)
@@ -337,6 +338,7 @@ class Processor:
                 "running": mpv_up,
                 "playing": mpv_up and self._loaded_segment is not None,
                 "display_mode": self._display_mode if self._switches_modes else None,
+                "stretch": round(self._stretch(), 4),
                 "unsupported_modes": sorted(self._bad_modes),
                 "display_fps": self._props.get("display-fps"),
                 "estimated_fps": self._props.get("estimated-vf-fps"),
@@ -770,7 +772,22 @@ class Processor:
             # Keep whatever is showing, to avoid needless mode switches; unless it turned out not to work.
             return self._home_mode if self._display_mode in self._bad_modes else self._display_mode
         mode = display_mode_for(self._segment, self.config.output_size, self.config.refresh_map, self._home_mode)
+        if self.config.wide_modes and self.config.gpu_context == "displayvk" and self._vulkan_modes:
+            wider = wider_mode(self._vulkan_modes, mode)
+            if wider and wider.label not in self._bad_modes:
+                mode = wider.label
         return self._home_mode if mode in self._bad_modes else mode
+
+    def _stretch(self) -> float:
+        """How much wider than the output size the display mode is, when that's a wider mode chosen for its
+        rate: the picture is stretched across it by that much, and the projector squeezes it back."""
+        if not self.config.wide_modes:
+            return 1.0
+        mode = re.fullmatch(r"(\d+)x(\d+)", self._display_mode.partition("@")[0])
+        size = re.fullmatch(r"(\d+)x(\d+)", self.config.output_size or "")
+        if not (mode and size) or mode[2] != size[2] or int(mode[1]) <= int(size[1]):
+            return 1.0
+        return int(mode[1]) / int(size[1])
 
     async def _vulkan_mode_index(self, mode: str) -> int | None:
         """Index of a mode in the display's list; None means mpv's default.
@@ -850,6 +867,7 @@ class Processor:
                 self._previewing.cancel()
                 self._previewing = None
             self._placement = WHOLE_FRAME
+            self._sent_stretch = 1.0
             self._aligned = None
             self._shader_opts = None
             try:
@@ -870,6 +888,7 @@ class Processor:
                 continue
 
             self._display_mode = mode
+            await self._apply_placement(self._placement)  # stretched across a wider mode, if this is one
             self._swapchain_depth = depth
             self._output_ready = True
             self._output_since = time.monotonic()
@@ -1107,12 +1126,8 @@ class Processor:
             self._notify()
 
     def _pattern_size(self) -> tuple[int, int]:
-        """The size patterns are drawn at: the display mode's."""
-        size = self._display_mode.partition("@")[0]
-        if not re.fullmatch(r"\d+x\d+", size):
-            size = self.config.output_size or "1920x1080"
-        width, height = (int(n) for n in size.split("x"))
-        return width, height
+        """The size patterns are drawn at: the display mode's (as the screen gets it, across a wider mode)."""
+        return self._output_pixels()
 
     async def _load_pattern(self, client) -> None:
         """Puts the asked-for test pattern on screen, at the display mode's size."""
@@ -1374,10 +1389,11 @@ class Processor:
                     "osd-overlay", id=overlay, format="ass-events", data=ass, res_x=0, res_y=720)
 
     def _output_pixels(self) -> tuple[int, int]:
-        """The display's size in pixels: from its mode, else the output size, else 1080p."""
+        """The display's size in pixels: from its mode, else the output size, else 1080p. A wider mode the
+        picture is stretched across counts as the output size, which is what reaches the screen."""
         for text in (self._display_mode.partition("@")[0], self.config.output_size):
             if m := re.fullmatch(r"(\d+)x(\d+)", text or ""):
-                return int(m[1]), int(m[2])
+                return round(int(m[1]) / self._stretch()), int(m[2])
         return 1920, 1080
 
     async def _apply_alignment(self) -> None:
@@ -2111,19 +2127,25 @@ class Processor:
             await asyncio.sleep(REFRAME_STEP)
 
     async def _apply_placement(self, placement: Placement) -> bool:
-        if placement == self._placement:
+        """Sends the picture's size and position to mpv. Across a wider mode chosen for its rate, mpv fits
+        the picture to the height and the width is stretched by as much as the mode is wider: everything
+        else works as on the output size, which is what the projector squeezes it back to."""
+        stretch = self._stretch()
+        if placement == self._placement and stretch == self._sent_stretch:
             return True
         if not (self._mpv and self._mpv.client.connected):
-            self._placement = WHOLE_FRAME  # a new mpv starts at full frame
+            self._placement, self._sent_stretch = WHOLE_FRAME, 1.0  # a new mpv starts at full frame
             return False
         try:
             for name, value, current in zip(PLACEMENT_OPTIONS, placement, self._placement):
+                if name == "video-scale-x":
+                    value, current = round(value * stretch, 6), round(current * self._sent_stretch, 6)
                 if value != current:
                     await self._mpv.client.set(name, value)
         except MpvError as exc:
             self._error("output", f"could not resize the picture: {exc}")
             return False
-        self._placement = placement
+        self._placement, self._sent_stretch = placement, stretch
         await self._apply_alignment()  # pan counts in parts of the picture, so it follows its size
         await self._apply_shader_opts()
         return True

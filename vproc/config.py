@@ -142,6 +142,7 @@ class Config:
     drm_format: str = "xrgb8888"
     output_size: str = ""  # e.g. 3840x2160; required for refresh-rate matching
     match_refresh: bool = True
+    wide_modes: bool = False  # a wider mode for a rate the output size lacks, the picture stretched across it
     refresh_map: dict[float, float] = field(default_factory=lambda: dict(DEFAULT_REFRESH_MAP))
     rgb_range: str = "full"  # how to treat RGB input: full | limited
     # Treat SDR-flagged BT.2020 input as LLDV (player-led Dolby Vision without an HDR
@@ -270,6 +271,8 @@ class Config:
                 kw[attr] = _bool(v, f"VPROC_{key}")
         if (v := get("MATCH_REFRESH")) is not None:
             kw["match_refresh"] = _bool(v, "VPROC_MATCH_REFRESH")
+        if (v := get("WIDE_MODES")) is not None:
+            kw["wide_modes"] = _bool(v, "VPROC_WIDE_MODES")
         if (v := get("FILL_WINDOWBOX")) is not None:
             kw["fill_windowbox"] = _bool(v, "VPROC_FILL_WINDOWBOX")
         if (v := get("REFRAME_SHOTS")) is not None:

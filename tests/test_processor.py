@@ -127,6 +127,43 @@ def test_nearest_rate_stands_in(tmp_path, monkeypatch):
     run(scenario())
 
 
+def test_a_wider_mode_with_the_exact_rate_is_used_with_the_picture_stretched_across_it(tmp_path, monkeypatch):
+    # The same projector, set to fill its panel with a 4096x2160 signal: 24 fps plays at 24.000 Hz in
+    # 4096x2160, the picture stretched 4096/3840 wide for the projector to squeeze back.
+    monkeypatch.setenv("FAKE_MPV_MODES", "4096x2160@24,3840x2160@23.976,3840x2160@59.94")
+    h = Harness(tmp_path, "2160p24:yuv10:sdr:600;2160p23976:yuv10:sdr:100000", monkeypatch, wide_modes=True)
+    scale_x = lambda: h.entries(event="set", name="video-scale-x")[-1]["value"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: any(e["mode"] == "4096x2160@24" for e in h.entries(event="start")),
+                          what="the 4096x2160 mode at 24 Hz")
+            await h.until(lambda: h.processor.status()["output"]["playing"], what="playback")
+            status = h.processor.status()["output"]
+            assert status["display_mode"] == "4096x2160@24" and status["stretch"] == pytest.approx(4096 / 3840, abs=1e-4)
+            assert scale_x() == pytest.approx(4096 / 3840, abs=1e-6)
+            assert not [e for e in h.processor.status()["errors"] if "nearest" in e["message"]]
+            assert h.processor._output_pixels() == (3840, 2160)  # what reaches the screen, for alignment
+
+            # A test pattern is drawn at the size that reaches the screen, and stretched like the picture.
+            await h.processor.show_pattern("bars")
+            await h.until(lambda: "bars-3840x2160" in h.entries(event="loadfile")[-1]["url"], what="the pattern")
+            await h.processor.show_pattern(None)
+
+            # A 23.976 source goes back to 3840x2160, unstretched.
+            await h.until(lambda: h.entries(event="start")[-1]["mode"] == "3840x2160@23.976", what="23.976",
+                          timeout=40)
+            await h.until(lambda: h.processor.status()["output"]["playing"], what="playback at 23.976")
+            assert h.processor.status()["output"]["stretch"] == 1.0
+            pid = h.entries(event="start")[-1]["pid"]  # the new mpv starts unstretched, and is left so
+            assert all(e["value"] == 1.0 for e in h.entries(event="set", name="video-scale-x", pid=pid))
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_drm_mode_that_fails_falls_back(tmp_path, monkeypatch):
     h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch, bad_modes="3840x2160@23.976",
                 gpu_api="opengl", gpu_context="drm")

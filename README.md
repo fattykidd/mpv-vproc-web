@@ -299,6 +299,15 @@ than the gap between drops (or the time frames wait before it). Where frames nev
 the pace of the drops, learned from the first few. The Capture panel counts these as **Dropped at cuts**, apart
 from **Skipped**. A source slower than the display (repeats, not drops) isn't helped.
 
+**True 24 Hz in a wider mode.** Some projectors offer 24.000 Hz only at 4096×2160 (the Sony VPL-XW5000ES
+does), so a 24.000 fps source would otherwise play at 23.976 Hz with a frame dropped every 42 s. Turn on
+*Wider mode for an exact rate* (Settings › Display, `VPROC_WIDE_MODES=true`) and vproc uses the wider mode
+instead, with the picture stretched 6.7 % wider to fill it. Set the projector to fill its panel with that signal,
+squeezing it back to the right shape: on a Sony, choose *Aspect › Full 2* while the 4096×2160 signal is showing
+(the projector remembers it for that signal). Picture alignment, framing, geometry, test patterns and the pattern
+generator all work as they do at 3840×2160. vproc's own on-screen text is drawn at the wider mode's size, so it
+looks a little narrower. The Output panel's Mode row says when the picture is stretched.
+
 **Inputs.** 8-, 10- and 12-bit YCbCr 4:2:2 and RGB 4:4:4 are supported, progressive and interlaced (bwdif
 deinterlacing). With a card that has several inputs, such as the Quad HDMI Recorder, pick the
 input in the web UI (the menu next to **Input**); the choice is kept across restarts. `VPROC_DEVICE` sets the

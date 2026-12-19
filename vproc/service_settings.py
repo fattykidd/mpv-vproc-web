@@ -51,6 +51,12 @@ FIELDS: tuple[Field, ...] = (
           placeholder="3840x2160", caution="A size the display doesn't offer can leave the screen black."),
     Field("MATCH_REFRESH", "match_refresh", "Match refresh rate", "Display",
           "Switch the display's refresh rate to suit the source (e.g. 23.976 Hz for films).", kind="toggle"),
+    Field("WIDE_MODES", "wide_modes", "Wider mode for an exact rate", "Display",
+          "When the display has a source's rate only in a wider mode (e.g. 24.000 Hz only at 4096x2160), use "
+          "that mode and stretch the picture across it, instead of the nearest rate (23.976 Hz, a frame repeated "
+          "every 42 s). For a projector that fills its panel with that mode, squeezing it back: on a Sony, "
+          "Aspect › Full 2 for the 4096x2160 signal.", kind="toggle",
+          caution="With the projector keeping that mode's shape instead, the picture looks 6 % too narrow."),
     Field("REFRESH_MAP", "refresh_map", "Refresh-rate map", "Display",
           "Which display rate each source rate uses, e.g. 25=50 shows 25 fps at 50 Hz.",
           placeholder="23.976=23.976,24=24,25=50,29.97=59.94,30=60,50=50,59.94=59.94,60=60"),

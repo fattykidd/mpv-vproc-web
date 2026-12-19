@@ -48,3 +48,25 @@ def test_find_mode():
     assert find_mode(projector, "3840x2160@25", near=True) is None   # 50 Hz is not a stand-in for 25
     assert find_mode(projector, "3840x2160@23.976", near=True).index == 1
     assert DisplayMode(1, 3840, 2160, 23.976).label == "3840x2160@23.976"
+
+
+# The first modes of a Sony VPL-XW5000ES's list, as the display probe read them.
+HELP_WIDE = """
+Display 0: HDMI-0
+    Modes:
+      Mode 00: 4096x2160 (24.000 Hz)
+      Mode 01: 3840x2160 (23.976 Hz)
+      Mode 02: 3840x2160 (25.000 Hz)
+      Mode 03: 3840x2160 (29.970 Hz)
+      Mode 06: 3840x2160 (59.940 Hz)
+"""
+
+
+def test_a_wider_mode_offers_a_rate_the_output_size_lacks():
+    from vproc.displays import wider_mode
+
+    modes = parse_vulkan_modes(HELP_WIDE)
+    assert wider_mode(modes, "3840x2160@24").label == "4096x2160@24"
+    assert wider_mode(modes, "3840x2160@23.976") is None  # the size has it: no need
+    assert wider_mode(modes, "3840x2160@60") is None  # no mode has it at that height
+    assert wider_mode(modes, "3840x2160") is None

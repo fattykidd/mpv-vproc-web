@@ -17,6 +17,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   switches away. The panel says what it's doing and why. The remote's switch still sets *On* or *Off*, and lights
   up when *Auto* turns game mode on; a new *Game mode setting* select chooses *Off*, *On* or *Auto*, and a *Game mode
   status* sensor shows what it's doing and why.
+- **True 24 Hz in a wider mode**: with *Wider mode for an exact rate* on (Settings › Display), a source whose
+  rate the output size lacks plays in a wider mode that has it, such as 24.000 fps at 4096×2160, 24 Hz, on a
+  projector that offers 24.000 Hz only there. The picture is stretched across the mode for the projector to squeeze
+  back (on a Sony, Aspect › Full 2), instead of playing at 23.976 Hz with a frame dropped every 42 s.
 - **Display probe** (`python3 -m vproc.displayprobe`): times the display's real refresh rate against the server's
   clock (the one the source's rate is measured with), and asks the driver whether it will make a mode to order,
   such as 23.976 Hz exactly. Its answers decide how vproc can keep the output in step with the source.

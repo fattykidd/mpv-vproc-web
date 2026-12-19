@@ -36,7 +36,8 @@ const STATUS_TIPS = {
     + "in view: the picture moves up or down, or is enlarged less, so they stay on screen.",
   "Mastering": "The brightness range of the display the film was graded on.",
   "State": "Playing: the picture is on screen. Ready: the output is up and waiting for a signal.",
-  "Mode": "The resolution and refresh rate the display is driven at.",
+  "Mode": "The resolution and refresh rate the display is driven at. With Wider mode for an exact rate on, a "
+    + "source's rate the output size lacks can play in a wider mode, the picture stretched across it.",
   "Refresh": "The display's refresh rate.",
   "Rendering": "The rate frames are handed to the renderer.",
   "Target": "What the picture is prepared for: the display's gamut, gamma and peak brightness.",
@@ -219,7 +220,9 @@ function renderStatus(s) {
   const drops = (o.dropped_frames ?? 0) + (o.decoder_dropped_frames ?? 0);
   facts($("#output-facts"), [
     ["State", o.playing ? "Playing" : o.running ? "Ready" : "Stopped", !o.running],
-    o.display_mode && ["Mode", o.display_mode],
+    o.display_mode && ["Mode", o.stretch > 1
+      ? `${o.display_mode} · picture stretched ${((o.stretch - 1) * 100).toFixed(1)} % wide, for the projector to squeeze back`
+      : o.display_mode],
     ["Refresh", o.display_fps ? `${fmt(o.display_fps)} Hz` : null],
     ["Rendering", o.estimated_fps ? `${fmt(o.estimated_fps, 2)} fps` : null],
     ["Target", target.primaries ? `${target.primaries} · ${target.gamma}${target["max-luma"] ? ` · ${fmt(target["max-luma"], 0)} nits` : ""}` : null],

@@ -30,10 +30,9 @@ that drive a Resolve display).
 ## Smoother playback
 
 The source and the display each run on their own clock. vproc now measures the source's (the **Source clock**
-reading); these close the remaining gap on the display side.
+reading). True 24 Hz in a wider mode (4096×2160 at 24.000 Hz, for projectors that offer it only there) is in
+the next release; these close the remaining gap on the display side.
 
-- **True 24 fps on more projectors**: some projectors offer 24.000 Hz only at 4096×2160. vproc would use that
-  mode for 24 fps films, scaled to the 16:9 area, instead of the nearest 23.976 Hz.
 - **Frame-queue tuning**: expose libplacebo's frame-queue settings that absorb small timing differences.
 - **Frame blending for repeats**: when the clocks drift a frame apart, blend neighbouring frames instead of
   showing one twice, so the correction can't be seen.

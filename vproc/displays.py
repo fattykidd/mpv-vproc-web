@@ -70,6 +70,17 @@ def find_mode(modes: list[DisplayMode], spec: str, near: bool = False) -> Displa
     return min(close, key=lambda d: abs(d.refresh - rate), default=None)
 
 
+def wider_mode(modes: list[DisplayMode], spec: str) -> DisplayMode | None:
+    """A wider mode of the same height with exactly the rate in "WIDTHxHEIGHT@RATE", for when the display
+    lacks that rate at that size: a projector may offer 24.000 Hz only at 4096x2160, not 3840x2160."""
+    m = _SPEC.match(spec.strip())
+    if not (m and m.group(3)) or find_mode(modes, spec):
+        return None
+    width, height, rate = int(m.group(1)), int(m.group(2)), float(m.group(3))
+    wider = [d for d in modes if d.height == height and d.width > width and abs(d.refresh - rate) < RATE_TOLERANCE]
+    return min(wider, key=lambda d: d.width, default=None)
+
+
 async def probe_vulkan_modes(mpv_bin: str, gpu_api: str, display: int = 0, timeout: float = 15.0) -> list[DisplayMode]:
     """Asks mpv which modes the display offers. Needs the display to be free."""
     args = [
