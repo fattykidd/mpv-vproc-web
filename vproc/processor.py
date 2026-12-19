@@ -16,6 +16,7 @@ import math
 import re
 import time
 from collections import deque
+from collections.abc import Coroutine
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ from .displays import DisplayMode, find_mode, probe_vulkan_modes
 from .ddc import DdcBus, is_real_device, link_locked
 from .diagnostics import GRAB_KINDS, grab_path, prune_grabs
 from .game import AS_IT_COMES, LASER_ALONE, NO_OWN_SHADERS, GameMode
+from .game_auto import InputWatch
 from .inputs import InputChoice, check_spec, matches
 from .lipsync import LipSync
 from .luts import LutStore
@@ -184,6 +186,8 @@ class Processor:
                                 area=self._picture_on_screen, corner=config.osd_corner,
                                 bounds=self._screen_on_output)
         self.hyperion = HyperionWatch(config.hyperion_host, self.osd_info)
+        self.game_watch = InputWatch(config.hyperion_host, self._on_game_auto)  # for game mode's Auto
+        self._background: set[asyncio.Task[None]] = set()  # short tasks started from callbacks
         self.projector = Projector(config.projector_host, config.projector_password, config.light_sdr,
                                    config.light_hdr)
         self._dim_enabled = config.light_dimming  # dim the laser for dark HDR scenes (see dimming.py)
@@ -272,6 +276,7 @@ class Processor:
         if self._ddc:
             self._tasks.append(asyncio.create_task(self._watch_hdmi_link(), name="hdmi-link"))
         self.hyperion.start()
+        self._watch_for_games()
         await self.announcer.set(self.config.announce)
         await self.remote.start()
 
@@ -282,6 +287,7 @@ class Processor:
         if dimmed is not None and full is not None and dimmed != full:
             await self.projector.set_output(full)  # not left dimmed with nothing to follow the picture
         await self.hyperion.stop()
+        await self.game_watch.stop()
         await self.announcer.stop()
         await self.remote.stop()
         if self._capture:
@@ -366,7 +372,7 @@ class Processor:
                      "screen": {"shape": self._screen_choice[0], "lens": self._screen_choice[1]},
                      "subtitles": self._subtitles},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
-                     "render_ahead": self._swapchain_depth},
+                     "render_ahead": self._swapchain_depth, "auto": self._game_auto_status()},
             "integrations": {"uc_remote": self.remote.status()},
             "errors": list(self._errors),
         }
@@ -480,16 +486,30 @@ class Processor:
         framing = self._framing_for(None)
         await self._set_framing(framing)
 
-    async def set_game_mode(self, on: bool | None = None, changes: dict[str, bool] | None = None) -> None:
-        """Turns game mode on or off, or changes what it does, and applies it straight away."""
+    async def set_game_mode(self, on: bool | None = None, changes: dict[str, bool] | None = None,
+                            mode: str | None = None, inputs: list[int] | None = None,
+                            auto: bool | None = None) -> None:
+        """Turns game mode on or off, sets it to Auto or chooses its game inputs, or changes what it
+        does, and applies it straight away. auto is what Auto found on the Hyperion."""
         was_on = self.game.on
-        self.game.update(on, changes)
+        if auto is not None:
+            self.game.follow(auto)
+        else:
+            self.game.update(on, changes, mode, inputs)
+            if self.game.mode == "auto":
+                self.game.follow(self._game_wanted(self.game.on))
+        self._watch_for_games()
+        if self.game.on == was_on and not changes:
+            self._notify()
+            return  # nothing to apply: only Auto's choices changed, or it found what was already so
         await self._stop_dimming()
         await self._apply_settings()
         await self._load_own_shaders()  # vproc's shaders and the framing, with game mode's changes
         await self.projector.signal(self._hdr_signal())  # back to the signal's light, if it was dimmed
         self._start_dimming()
         message = ("Game mode on" if self.game.on else "Game mode off") if self.game.on != was_on else None
+        if message and auto is not None and self.game_watch.input is not None:
+            message += f" · {self.game_watch.name(self.game_watch.input)}"
         restart = bool(self._mpv and self.game.swapchain_depth(self.config.swapchain_depth) != self._swapchain_depth)
         await self._apply_hold(new_segment=not restart)  # no look-ahead in game mode; a restart starts a segment
         if restart:
@@ -498,6 +518,37 @@ class Processor:
         elif message:
             with contextlib.suppress(MpvError):
                 await self.show_message(message, 2000)
+
+    def _watch_for_games(self) -> None:
+        """Game mode's Auto watches the Hyperion only while it's chosen."""
+        if self.game.mode == "auto":
+            self.game_watch.start()
+        elif self.game_watch.running:
+            self._in_background(self.game_watch.stop())
+
+    def _game_wanted(self, otherwise: bool) -> bool:
+        """Whether Auto wants game mode on: the Hyperion is on a game input, or its source asks for
+        low latency. While the Hyperion can't be reached, game mode stays as it is (otherwise)."""
+        watch = self.game_watch
+        if not watch.reachable:
+            return otherwise
+        return watch.input in self.game.inputs or watch.allm
+
+    def _on_game_auto(self) -> None:
+        """The Hyperion's input or its source's request changed."""
+        self._notify()
+        if self.game.mode == "auto" and self._game_wanted(self.game.on) != self.game.on:
+            self._in_background(self.set_game_mode(auto=self._game_wanted(self.game.on)))
+
+    def _in_background(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.create_task(work)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    def _game_auto_status(self) -> dict[str, Any]:
+        watch = self.game_watch
+        return {**watch.status(), "hyperion": bool(watch.host), "watching": watch.running,
+                "input_name": watch.name(watch.input)}
 
     async def set_highlight_guard(self, enabled: bool) -> None:
         """Turns the highlight guard on or off (see guard.py): loads or drops its shader."""
@@ -1381,6 +1432,9 @@ class Processor:
             await self.hyperion.stop()
             self.hyperion = HyperionWatch(host, self.osd_info)
             self.hyperion.start()
+            await self.game_watch.stop()
+            self.game_watch = InputWatch(host, self._on_game_auto)
+            self._watch_for_games()
         self._notify()
 
     async def _set_overlay(self, text: str | None) -> None:

@@ -597,6 +597,52 @@ def test_the_delay_sent_counts_the_frames_waiting_in_mpv(tmp_path, monkeypatch):
         avp.close()
 
 
+def test_game_mode_auto_follows_the_hyperion(tmp_path, monkeypatch):
+    from test_game_auto import FakeHyperion
+
+    from vproc import game_auto
+    from vproc.game_auto import InputWatch
+
+    monkeypatch.setattr(game_auto, "POLL", 0.05)
+    h = Harness(tmp_path, "1080p60:yuv10:sdr:100000", monkeypatch)
+    hyperion = FakeHyperion()
+    hyperion.allm = {}  # no console asking: only the game input counts
+    game = lambda: h.processor.status()["game"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        h.processor.game_watch = InputWatch("192.168.1.9", h.processor._on_game_auto, fetch=hyperion)
+        try:
+            await h.until(lambda: h.entries(event="loadfile"), what="playing")
+            await h.processor.set_game_mode(mode="auto", inputs=[3])
+            await h.until(lambda: game()["auto"]["input"] == 1, what="the Hyperion read")
+            assert game()["on"] is False and game()["auto"]["input_name"] == "HDMI 1 · CoreELEC"
+
+            hyperion.active = 3  # the PS5
+            await h.until(lambda: game()["on"], what="game mode on with the game input")
+            assert game()["overrides"]["deband"] is False
+            await h.until(lambda: game()["render_ahead"] == 1, what="render-ahead 1 after the restart")
+
+            hyperion.down = True  # out of reach: it stays as it is
+            await h.until(lambda: not game()["auto"]["reachable"], what="the Hyperion out of reach")
+            assert game()["on"] is True
+            hyperion.down = False
+
+            hyperion.active, hyperion.allm = 2, {2: "Enabled"}  # not a game input, but asking for low latency
+            await h.until(lambda: game()["auto"]["allm"], what="the ALLM request read")
+            assert game()["on"] is True
+            hyperion.allm = {}
+            await h.until(lambda: not game()["on"], what="game mode off once nothing asks")
+
+            await h.processor.set_game_mode(on=True)  # the remote's switch: On, and Auto stops looking
+            await asyncio.sleep(0.2)
+            assert game()["mode"] == "on" and not h.processor.game_watch.running
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_game_mode_lays_over_the_preset_and_restarts_for_render_ahead(tmp_path, monkeypatch):
     h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
     starts = lambda: h.entries(event="start")  # noqa: E731

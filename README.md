@@ -185,12 +185,19 @@ what to look for. Choose *Off* to go back to the source. They work without a sou
   down with the highlights (Knee adaptation 0.75): a calmer picture, closer to how films are graded. Choose it
   for HDR10 under *Switch preset by signal type* if you prefer it.
 
-**Game mode.** Turn it on for games, from the web page or a remote activity. It lays a few changes over the
-active preset (render one frame ahead, lighter scaling, no chroma shader or debanding, quick HDR adaptation) and
-never edits the preset itself. Choose which changes it makes under *What game mode changes*; settings it is
-overriding are marked *game mode*. Render-ahead is fixed when the output starts, so switching game mode restarts
-the output, about a second of black. A console's own "game" flag doesn't reach the capture card, so vproc can't
-switch by itself.
+**Game mode.** *Off*, *On* or *Auto*, from the web page; a remote activity's switch sets *On* or *Off*. It lays a
+few changes over the active preset (render one frame ahead, lighter scaling, no chroma shader or debanding, quick
+HDR adaptation) and never edits the preset itself. Choose which changes it makes under *What game mode changes*;
+settings it is overriding are marked *game mode*. Render-ahead is fixed when the output starts, so switching game
+mode restarts the output, about a second of black.
+
+A console's own "game" flag (ALLM) doesn't reach the capture card, but an AudioControl Hyperion in front of vproc
+knows which input it's on and reads that flag on it. With *Auto*, vproc asks the Hyperion every two seconds (it
+needs its address under System settings → On-screen info) and turns game mode on while it's on one of the inputs
+you tick as *Game inputs*, or while the source on it asks for low latency, and off again when it switches away.
+Ticking the console's input is what works everywhere: a console only sends ALLM when the screen's EDID says it
+understands it, and the one a Hyperion gives its inputs may not. If the Hyperion can't be reached, game mode stays
+as it is.
 
 By default game mode also shows the picture as it comes (no enlarging, filling, widening or subtitle moving), turns
 off vproc's own shaders (NLS, widening, 8-point geometry) and leaves the laser alone (no dimming), so nothing is
@@ -322,7 +329,7 @@ by default**: while off, nothing is announced on your network and no port is ope
 | Auto preset by signal | Switch | Turns automatic SDR/HDR preset switching on or off |
 | Test pattern | Select | Shows a test pattern, or *Off* for the source |
 | Picture size | Select | How much a letterboxed picture is enlarged: *Off*, *Small*, *Medium*, *Large* or *Fill*, shown on screen as it changes. Stepping goes round from *Fill* back to *Off*. It lasts until the signal changes, then goes back to System settings |
-| Game mode | Switch | Turns game mode on or off. Put *on* in your game activities' start sequence and *off* in the others |
+| Game mode | Switch | Turns game mode on or off (sets it to *On* or *Off*). Put *on* in your game activities' start sequence and *off* in the others, or leave it on *Auto* in the web page to follow the Hyperion |
 | Show signal info | Button | Shows the input signal on screen for 5 seconds |
 | Stats overlay | Button | Toggles mpv's statistics overlay |
 | Restart video output | Button | Restarts mpv |

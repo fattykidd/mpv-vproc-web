@@ -53,7 +53,9 @@ class AutoSwitch(Strict):
 
 
 class GameModeUpdate(Strict):
-    on: bool | None = None
+    on: bool | None = None  # the switch: sets the mode to On or Off
+    mode: Literal["off", "on", "auto"] | None = None
+    inputs: list[int] | None = Field(default=None, max_length=7)  # the Hyperion inputs that turn on Auto
     changes: dict[str, bool] = Field(default_factory=dict)
 
 
@@ -263,9 +265,9 @@ def create_app(
 
     @app.put("/api/game-mode", dependencies=api)
     async def set_game_mode(body: GameModeUpdate) -> dict[str, Any]:
-        """Turns game mode on or off, or chooses what it changes."""
+        """Turns game mode on or off or to Auto, chooses Auto's game inputs, or chooses what it changes."""
         try:
-            await processor.set_game_mode(body.on, body.changes)
+            await processor.set_game_mode(body.on, body.changes, body.mode, body.inputs)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
         return processor.status()["game"]

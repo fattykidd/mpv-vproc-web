@@ -153,6 +153,15 @@ button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--a
   .live-facts dd { grid-row: auto; }
 }
 
+.game-modes { display: flex; gap: 6px; flex-shrink: 0; }
+.game-state { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.game-state.on { color: var(--ok); }
+.game-state.warn { color: var(--warn); }
+.game-auto { margin-top: 12px; }
+.game-inputs-label { font-size: 13px; font-weight: 550; margin-bottom: 6px; }
+.game-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 16px; margin-bottom: 8px; }
+.game-inputs label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.game-note { margin: 0; color: var(--muted); font-size: 12px; }
 .game-changes { margin-top: 12px; }
 .game-changes summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .game-change { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }

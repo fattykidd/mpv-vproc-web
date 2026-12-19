@@ -65,3 +65,43 @@ def test_the_passthrough_changes_start_as_chosen_and_say_what_the_processor_skip
     assert overrides["hdr-compute-peak"] == "no"
     assert validate_values(overrides) == overrides
     assert not game.skips(LASER_ALONE)
+
+
+def test_auto_is_on_only_while_the_av_processor_says_so(tmp_path):
+    game = GameMode(tmp_path / "game.json")
+    game.update(mode="auto", inputs=[4, 3, 3])
+    assert game.inputs == [3, 4] and not game.on  # nothing found yet
+    assert game.follow(True) and game.on and game.overrides()
+    assert not game.follow(False) and game.overrides() == {}
+    game.follow(True)
+    game.update(on=False)  # the switch (the remote's) still wins: Off is Off
+    assert game.mode == "off" and not game.on
+    assert not game.follow(True)  # and Auto's findings don't count outside Auto
+
+
+def test_the_mode_and_game_inputs_are_kept_but_not_what_auto_found(tmp_path):
+    path = tmp_path / "game.json"
+    game = GameMode(path)
+    game.update(mode="auto", inputs=[3])
+    game.follow(True)
+    again = GameMode(path)
+    assert (again.mode, again.inputs, again.on) == ("auto", [3], False)  # Auto looks again after a restart
+    assert json.loads(path.read_text()) == {"mode": "auto", "inputs": [3], "changes": game.enabled}
+
+
+def test_a_file_from_before_auto_keeps_its_switch(tmp_path):
+    path = tmp_path / "game.json"
+    path.write_text(json.dumps({"on": True, "changes": {}}))
+    game = GameMode(path)
+    assert (game.mode, game.on, game.inputs) == ("on", True, [])
+    path.write_text(json.dumps({"mode": "auto", "inputs": [3, 9, "x"]}))
+    assert GameMode(path).inputs == [3]  # only a Hyperion's HDMI inputs
+
+
+def test_an_unknown_mode_or_input_is_refused(tmp_path):
+    game = GameMode(tmp_path / "game.json")
+    with pytest.raises(ValueError, match="one of off, on, auto"):
+        game.update(mode="sometimes")
+    with pytest.raises(ValueError, match="1 to 7"):
+        game.update(inputs=[8])
+    assert game.mode == "off"

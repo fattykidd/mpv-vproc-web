@@ -573,10 +573,26 @@ function renderGame(game) {
   if (key === state.gameKey) return;
   state.gameKey = key;
 
-  const toggle = $("#game-enabled");
-  if (!toggle.disabled) toggle.checked = game.on;
-  $("#game-state").textContent = !game.on ? "Off"
-    : `On · render-ahead ${game.render_ahead} frame${game.render_ahead === 1 ? "" : "s"}`;
+  for (const chip of $("#game-mode").querySelectorAll("button")) {
+    chip.setAttribute("aria-pressed", String(chip.dataset.mode === game.mode));
+  }
+  const status = $("#game-state");
+  const [text, tone] = gameStateText(game);
+  status.textContent = text;
+  status.className = `game-state ${tone}`;
+
+  const auto = game.auto || {};
+  $("#game-auto").hidden = game.mode !== "auto";
+  $("#game-inputs").replaceChildren(...[1, 2, 3, 4, 5, 6, 7].map((number) => {
+    const box = el("input", { type: "checkbox", checked: game.inputs.includes(number) });
+    box.addEventListener("change", () => {
+      const inputs = new Set(game.inputs);
+      if (box.checked) inputs.add(number); else inputs.delete(number);
+      run(() => api("PUT", "/api/game-mode", { inputs: [...inputs] }));
+    });
+    const name = (auto.names || {})[number];
+    return el("label", {}, box, el("span", { textContent: name ? `HDMI ${number} · ${name}` : `HDMI ${number}` }));
+  }));
 
   $("#game-changes").replaceChildren(...game.changes.map((change) => {
     const box = el("input", { type: "checkbox", checked: change.enabled });
@@ -593,6 +609,24 @@ function renderGame(game) {
     row.classList.toggle("game-override", value !== undefined);
     row.title = value !== undefined ? `Game mode is using ${value === false ? "off" : value} for this` : "";
   }
+}
+
+// What game mode is doing, and with Auto, why; and a tone for the line: "on", "warn" or "".
+function gameStateText(game) {
+  const ahead = `render-ahead ${game.render_ahead} frame${game.render_ahead === 1 ? "" : "s"}`;
+  if (game.mode === "on") return [`On · ${ahead}`, "on"];
+  if (game.mode === "off") return ["Off", ""];
+  const auto = game.auto || {};
+  if (!auto.hyperion) return ["Auto needs the Hyperion's address, under System settings → On-screen info.", "warn"];
+  if (!auto.reachable) {
+    return [auto.input == null ? "Auto: looking for the Hyperion…"
+      : `Auto: can't reach the Hyperion, so game mode stays ${game.on ? "on" : "off"}.`, "warn"];
+  }
+  const where = auto.input_name || "no input";
+  if (!game.on) return [`Auto: off, the Hyperion is on ${where}.`, ""];
+  return [auto.allm && !game.inputs.includes(auto.input)
+    ? `On now: ${where} is asking for low latency · ${ahead}`
+    : `On now: the Hyperion is on ${where}, a game input · ${ahead}`, "on"];
 }
 
 function peakLeadText(lead) {
@@ -678,20 +712,10 @@ function bindIntegrations() {
   curve.addEventListener("click", () => run(() =>
     api("PATCH", "/api/settings", { values: { "tone-mapping-visualize": !curve.dataset.on } })));
 
-  const game = $("#game-enabled");
-  game.addEventListener("change", async () => {
-    const on = game.checked;
-    game.disabled = true;
-    try {
-      await api("PUT", "/api/game-mode", { on });
-      toast(on ? "Game mode on" : "Game mode off");
-    } catch (err) {
-      game.checked = !on;
-      toast(err.message, true);
-    } finally {
-      game.disabled = false;
-    }
-  });
+  for (const chip of $("#game-mode").querySelectorAll("button")) {
+    chip.addEventListener("click", () => run(() => api("PUT", "/api/game-mode", { mode: chip.dataset.mode }),
+      { off: "Game mode off", on: "Game mode on", auto: "Game mode follows the Hyperion" }[chip.dataset.mode]));
+  }
 
   const toggle = $("#uc-remote-enabled");
   toggle.addEventListener("change", async () => {

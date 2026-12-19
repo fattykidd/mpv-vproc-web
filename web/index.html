@@ -116,15 +116,23 @@ replay with other settings can be trusted."></p>
       <div class="integration">
         <div>
           <div class="panel-label">Game mode</div>
-          <div class="help">Less delay for games. Turn it on here, or from your remote's game activities. It lays the
-            changes below over the active preset and never edits the preset itself, so turning it off puts your
-            picture back exactly.</div>
+          <div class="help">Less delay for games. Turn it on here or from your remote's game activities, or choose Auto
+            to follow your AudioControl Hyperion: on while it's on a game input below, or while a console asks for low
+            latency. It lays the changes below over the active preset and never edits the preset itself, so turning
+            it off puts your picture back exactly.</div>
         </div>
-        <label class="switch">
-          <input type="checkbox" id="game-enabled">
-          <span class="track" aria-hidden="true"></span>
-          <span id="game-state">Off</span>
-        </label>
+        <div class="game-modes" id="game-mode" role="group" aria-label="Game mode">
+          <button type="button" class="chip" data-mode="off" aria-pressed="false">Off</button>
+          <button type="button" class="chip" data-mode="on" aria-pressed="false">On</button>
+          <button type="button" class="chip" data-mode="auto" aria-pressed="false">Auto</button>
+        </div>
+      </div>
+      <p class="game-state" id="game-state"></p>
+      <div class="game-auto" id="game-auto" hidden>
+        <div class="game-inputs-label">Game inputs</div>
+        <div class="game-inputs" id="game-inputs"></div>
+        <p class="game-note">Names come from the Hyperion. Auto needs its address under System settings → On-screen
+          info.</p>
       </div>
       <details class="game-changes">
         <summary>What game mode changes</summary>
