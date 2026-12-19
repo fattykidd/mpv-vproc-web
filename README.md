@@ -544,6 +544,17 @@ the newest 20 are kept.
   **Dropped at cuts** are frames let go on purpose at a cut, and aren't seen.
   **Source clock** shows how far the source runs from its nominal frame rate, measured against the server's
   clock. Hover over (or tap) any row for an explanation.
+* **How often a frame repeats or skips**: the source and the display each run on their own clock, so even at the
+  same nominal rate one gains on the other, and a frame repeats or is skipped every so often. The display probe
+  times the display against the server's clock, to compare with the Source clock row:
+  ```
+  docker compose stop vproc
+  docker compose run --rm --name vproc-probe vproc python3 -m vproc.displayprobe 3840x2160@23.976
+  docker compose start vproc
+  ```
+  It lists the display's modes, shows black for two minutes while it times the display, and gives its real
+  rate. When the display doesn't list that exact rate, it asks the driver to make the mode, which also tells
+  whether the display could be run at a rate chosen to follow the source. `--list` only lists the modes.
 
 ## Development
 

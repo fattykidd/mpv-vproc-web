@@ -39,7 +39,8 @@ reading); these close the remaining gap on the display side.
   showing one twice, so the correction can't be seen.
 - **Output refresh trimming**: run the display at a custom refresh rate that matches the source's measured rate
   exactly, so the clocks never drift apart. The most involved item: it depends on custom display modes through
-  Vulkan on NVIDIA.
+  Vulkan on NVIDIA. The display probe (`python3 -m vproc.displayprobe`, in the next release) measures the
+  display's real rate and asks the driver for such a mode, to find out whether this can work.
 
 ## Output
 

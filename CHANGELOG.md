@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   switches away. The panel says what it's doing and why. The remote's switch still sets *On* or *Off*, and lights
   up when *Auto* turns game mode on; a new *Game mode setting* select chooses *Off*, *On* or *Auto*, and a *Game mode
   status* sensor shows what it's doing and why.
+- **Display probe** (`python3 -m vproc.displayprobe`): times the display's real refresh rate against the server's
+  clock (the one the source's rate is measured with), and asks the driver whether it will make a mode to order,
+  such as 23.976 Hz exactly. Its answers decide how vproc can keep the output in step with the source.
 - **Pattern generator**: calibration software (DisplayCAL, Calman, ColourSpace and others that drive a Resolve
   display) can show its patches through vproc, so a meter measures the projector as vproc drives it. Set it up under
   Tools: the software's address, patches as SDR (BT.709) or HDR10 (PQ, BT.2020), and whether to leave out the
