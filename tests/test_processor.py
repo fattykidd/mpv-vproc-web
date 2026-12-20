@@ -1579,7 +1579,8 @@ def test_the_projectors_light_is_set_for_each_settled_signal(tmp_path, monkeypat
         await h.processor.start()
         try:
             await h.until(lambda: fake.light == 40, what="SDR's light output")
-            assert h.processor.status()["projector"]["light"] == 40
+            # vproc takes the new light once the projector answers, a moment after the projector has it.
+            await h.until(lambda: h.processor.status()["projector"]["light"] == 40, what="vproc told the light")
             backend = h.processor.osd_menu._backend
             assert backend.light() == (40, None)
             await h.processor.osd_menu.step("light_output", 1)  # the Picture menu's row, a press right
