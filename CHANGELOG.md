@@ -10,6 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Dimming on the remote**: a *Dimming* select (Off, Gentle, Normal, Strong) for the Unfolded Circle remote, to
+  change *Dim for dark scenes* from the couch, saved as on the Settings page. The projector's status now says the
+  strength too.
+
 ### Fixed
 - **Dim for dark scenes no longer brightens the end of a dark scene**: with a Look-ahead, the laser came back up as
   soon as a bright frame was measured, up to a few frames before it was on screen, so the last dark frames before a

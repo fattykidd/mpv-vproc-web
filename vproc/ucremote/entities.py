@@ -26,6 +26,7 @@ LIPSYNC_DOWN = "lipsync_offset_down"
 GAME_MODE = "game_mode"
 GAME_STATUS = "game_mode_status"
 GAME_SETTING = "game_mode_setting"
+DIMMING = "dimming_setting"
 PATTERN = "test_pattern"
 PICTURE_SIZE = "picture_size"
 MENU = "osd_menu"
@@ -34,6 +35,8 @@ PATTERN_OFF = "Off"
 
 LIPSYNC_STEP = 10  # ms per button press
 GAME_SETTINGS: dict[str, str] = {"Off": "off", "On": "on", "Auto": "auto"}  # the select's options: the mode each sets
+# Dim for dark scenes: off, or on at a strength. The select's options, and the strength each sets (None: off).
+DIMMING_SETTINGS: dict[str, str | None] = {"Off": None, "Gentle": "gentle", "Normal": "normal", "Strong": "strong"}
 
 NAMES: dict[str, str] = {
     PRESET: "Picture preset",
@@ -52,6 +55,7 @@ NAMES: dict[str, str] = {
     GAME_MODE: "Game mode",
     GAME_STATUS: "Game mode status",
     GAME_SETTING: "Game mode setting",
+    DIMMING: "Dimming",
     PATTERN: "Test pattern",
     PICTURE_SIZE: "Picture size",
     MENU: "Picture menu",
@@ -195,6 +199,25 @@ def game_setting(status: dict[str, Any]) -> str:
     return next((label for label, value in GAME_SETTINGS.items() if value == mode), "")
 
 
+def dimming_setting(status: dict[str, Any]) -> str:
+    """The select's option for Dim for dark scenes: Off, or its strength. Empty without a projector set."""
+    dimming = (status.get("projector") or {}).get("dimming")
+    if not dimming:
+        return ""
+    if not dimming.get("enabled"):
+        return "Off"
+    strength = dimming.get("strength")  # missing from an older vproc: on, at a strength it doesn't say
+    return next((label for label, value in DIMMING_SETTINGS.items() if value and value == strength), "")
+
+
+def dimming_changes(label: str) -> dict[str, str] | None:
+    """The saved settings an option of the select changes, or None for one that isn't an option."""
+    if label not in DIMMING_SETTINGS:
+        return None
+    strength = DIMMING_SETTINGS[label]
+    return {"LIGHT_DIMMING": "false"} if strength is None else {"LIGHT_DIMMING": "true", "DIMMING_STRENGTH": strength}
+
+
 def latency_text(status: dict[str, Any]) -> str:
     latency = (status.get("output") or {}).get("latency_ms")
     return f"≈ {latency} ms" if latency is not None else "Not playing"
@@ -249,6 +272,7 @@ def attributes_for(status: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
         GAME_MODE: {STATE: ON if (status.get("game") or {}).get("on") else OFF},
         GAME_STATUS: {STATE: ON, VALUE: game_text(status)},
         GAME_SETTING: {STATE: ON, OPTIONS: list(GAME_SETTINGS), CURRENT_OPTION: game_setting(status)},
+        DIMMING: {STATE: ON, OPTIONS: list(DIMMING_SETTINGS), CURRENT_OPTION: dimming_setting(status)},
         PATTERN: {STATE: ON, OPTIONS: [PATTERN_OFF, *pattern_labels(status)], CURRENT_OPTION: current_pattern(status)},
         PICTURE_SIZE: {STATE: ON, OPTIONS: list(size.get("options") or []), CURRENT_OPTION: size.get("current", "")},
         MENU: {STATE: ON},

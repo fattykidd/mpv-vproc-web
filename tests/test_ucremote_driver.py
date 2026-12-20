@@ -170,7 +170,8 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             by_id = {x["entity_id"]: x for x in available}
             assert set(by_id) == {e.PRESET, e.INPUT, e.OUTPUT, e.AUTO_SWITCH, e.SHOW_INFO, e.STATS, e.RESTART_OUTPUT,
                                   e.CAPTURE_INPUT, e.DROPPED, e.LATENCY, e.LIPSYNC, e.LIPSYNC_UP, e.LIPSYNC_DOWN,
-                                  e.GAME_MODE, e.GAME_STATUS, e.GAME_SETTING, e.PATTERN, e.PICTURE_SIZE, e.MENU}
+                                  e.GAME_MODE, e.GAME_STATUS, e.GAME_SETTING, e.DIMMING, e.PATTERN, e.PICTURE_SIZE,
+                                  e.MENU}
             assert by_id[e.GAME_SETTING]["entity_type"] == "select"
             assert by_id[e.GAME_STATUS]["entity_type"] == "sensor"
             assert by_id[e.CAPTURE_INPUT]["entity_type"] == "select"
@@ -230,6 +231,17 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             await remote.request("entity_command", {"entity_id": e.GAME_SETTING, "cmd_id": "select_option",
                                                     "params": {"option": "Sometimes"}})
             assert fake.calls[-1] == ("PUT", "/api/game-mode", {"mode": "auto"})  # refused: nothing sent
+            # Dimming: off, or on at a strength, saved like the Settings page does.
+            await remote.request("entity_command", {"entity_id": e.DIMMING, "cmd_id": "select_option",
+                                                    "params": {"option": "Gentle"}})
+            assert fake.calls[-1] == ("PUT", "/api/service-settings",
+                                      {"changes": {"LIGHT_DIMMING": "true", "DIMMING_STRENGTH": "gentle"}})
+            await remote.request("entity_command", {"entity_id": e.DIMMING, "cmd_id": "select_option",
+                                                    "params": {"option": "Off"}})
+            assert fake.calls[-1] == ("PUT", "/api/service-settings", {"changes": {"LIGHT_DIMMING": "false"}})
+            bad = await remote.request("entity_command", {"entity_id": e.DIMMING, "cmd_id": "select_option",
+                                                          "params": {"option": "Max"}})
+            assert bad["code"] == 400
 
             # Test patterns: by label, stepping through them, and Off.
             assert state[e.PATTERN] == {"state": "ON", "options": ["Off", "Black level", "Grey ramp"],

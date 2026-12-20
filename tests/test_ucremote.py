@@ -40,7 +40,7 @@ def test_attributes_when_idle_or_unreachable():
     assert attrs[e.AUTO_SWITCH]["state"] == "OFF"
     assert all(a == {"state": "UNAVAILABLE"} for a in e.attributes_for(None).values())
     # Every entity the driver builds with a state has a starting value, or the driver can't start.
-    assert set(e.attributes_for(None)) == set(e.attributes_for(STATUS)) >= {e.GAME_STATUS, e.GAME_SETTING}
+    assert set(e.attributes_for(None)) == set(e.attributes_for(STATUS)) >= {e.GAME_STATUS, e.GAME_SETTING, e.DIMMING}
 
 
 def test_changed_and_stepping():
@@ -106,3 +106,17 @@ def test_game_mode_status_and_setting():
     assert attrs({"mode": "auto", "on": False, "auto": {"hyperion": False}})[0] == "Auto · no Hyperion set"
     assert attrs({"on": True})[:2] == ("On", "")  # an older vproc, with only the switch
     assert e.attributes_for(STATUS)[e.GAME_SETTING]["options"] == ["Off", "On", "Auto"]
+
+
+def test_dimming_setting():
+    def current(dimming):
+        return e.attributes_for({**STATUS, "projector": {"dimming": dimming}})[e.DIMMING]["current_option"]
+
+    assert current({"enabled": False, "strength": "strong"}) == "Off"
+    assert current({"enabled": True, "strength": "gentle"}) == "Gentle"
+    assert current({"enabled": True}) == ""  # an older vproc, which doesn't say its strength
+    assert e.attributes_for({**STATUS, "projector": None})[e.DIMMING]["current_option"] == ""  # no projector
+    assert e.attributes_for(STATUS)[e.DIMMING]["options"] == ["Off", "Gentle", "Normal", "Strong"]
+    assert e.dimming_changes("Off") == {"LIGHT_DIMMING": "false"}
+    assert e.dimming_changes("Strong") == {"LIGHT_DIMMING": "true", "DIMMING_STRENGTH": "strong"}
+    assert e.dimming_changes("Max") is None

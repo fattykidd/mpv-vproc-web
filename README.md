@@ -351,6 +351,7 @@ by default**: while off, nothing is announced on your network and no port is ope
 | Picture size | Select | How much a letterboxed picture is enlarged: *Off*, *Small*, *Medium*, *Large* or *Fill*, shown on screen as it changes. Stepping goes round from *Fill* back to *Off*. It lasts until the signal changes, then goes back to System settings |
 | Game mode | Switch | Turns game mode on or off (sets it to *On* or *Off*). Put *on* in your game activities' start sequence and *off* in the others, or leave it on *Auto* to follow the Hyperion. Its state is game mode's, so it lights up when *Auto* turns it on |
 | Game mode setting | Select | *Off*, *On* or *Auto*, for an activity that should put game mode back on *Auto* |
+| Dimming | Select | *Dim for dark scenes*: *Off*, *Gentle*, *Normal* or *Strong*, saved as on the Settings page |
 | Game mode status | Sensor | What game mode is doing, and with *Auto*, why: *Auto · on · HDMI 3 · PS5* |
 | Show signal info | Button | Shows the input signal on screen for 5 seconds |
 | Stats overlay | Button | Toggles mpv's statistics overlay |

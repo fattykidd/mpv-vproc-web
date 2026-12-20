@@ -87,6 +87,9 @@ class Driver:
             ucapi.Select(e.GAME_SETTING, e.NAMES[e.GAME_SETTING],  # its options never change, so they're here
                          {**initial[e.GAME_SETTING], e.OPTIONS: list(e.GAME_SETTINGS), e.CURRENT_OPTION: ""},
                          cmd_handler=self._on_game_setting),
+            ucapi.Select(e.DIMMING, e.NAMES[e.DIMMING],  # its options never change either
+                         {**initial[e.DIMMING], e.OPTIONS: list(e.DIMMING_SETTINGS), e.CURRENT_OPTION: ""},
+                         cmd_handler=self._on_dimming),
             ucapi.Select(e.PATTERN, e.NAMES[e.PATTERN], {**initial[e.PATTERN], e.OPTIONS: [], e.CURRENT_OPTION: ""},
                          cmd_handler=self._on_pattern),
             ucapi.Select(e.PICTURE_SIZE, e.NAMES[e.PICTURE_SIZE],
@@ -241,6 +244,18 @@ class Driver:
         if label not in e.GAME_SETTINGS:
             return ucapi.StatusCodes.BAD_REQUEST
         return await self._send("PUT", "/api/game-mode", {"mode": e.GAME_SETTINGS[label]})
+
+    async def _on_dimming(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
+        """Dim for dark scenes off, or on at a strength: saved, as on the Settings page, so it stays."""
+        if cmd_id == select.Commands.SELECT_OPTION:
+            label = (params or {}).get("option")
+        else:
+            label = e.step_option(list(e.DIMMING_SETTINGS), self._sent.get(e.DIMMING, {}).get(e.CURRENT_OPTION, ""),
+                                  cmd_id)
+        changes = e.dimming_changes(label) if isinstance(label, str) else None
+        if changes is None:
+            return ucapi.StatusCodes.BAD_REQUEST
+        return await self._send("PUT", "/api/service-settings", {"changes": changes})
 
     async def _on_button(self, entity: ucapi.Entity, cmd_id: str, params: dict[str, Any] | None) -> ucapi.StatusCodes:
         if cmd_id != button.Commands.PUSH:
