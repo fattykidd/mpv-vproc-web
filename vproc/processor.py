@@ -176,6 +176,7 @@ class Processor:
         self._roll_off = dict(IDENTITY)  # the highlight shader's values now
         self._guard_last_at = 0.0
         self._dim_wake = asyncio.Event()  # set when a frame on its way needs more light than the laser gives
+        self._dim_due: float | None = None  # when to bring the laser up: as that frame reaches the screen
         self._stall_since: float | None = None
         self._last_stall_restart = 0.0
         self._output_since = 0.0
@@ -1282,6 +1283,7 @@ class Processor:
         if self._dimmable() and not (self._dimming_task and not self._dimming_task.done()):
             self.dimming.reset()
             self._dim_wake.clear()
+            self._dim_due = None
             self._dim_output = self.projector.hdr
             self._dimming_task = asyncio.create_task(self._dim(), name="dimming")
 
@@ -1309,6 +1311,13 @@ class Processor:
         self.dimming.add_peak(found[1])
         full, current = self.projector.hdr, self._dim_output
         if full is not None and current is not None and self.dimming.wanted(full, self._full_peak()) > current:
+            # Up as the frame reaches the screen, not before: while it's on its way, the frames before it
+            # (often a dark scene before a cut) are still showing, and brighter light on them is seen.
+            # The command goes out the projector's answer time ahead, so the light changes with the frame.
+            now = time.monotonic()
+            lead, answer = self._lead.seconds(), (self.projector.answer_ms() or 0) / 1000
+            due = now + max(0.0, (lead or 0.0) - answer)
+            self._dim_due = due if self._dim_due is None else min(self._dim_due, due)
             self._dim_wake.set()
 
     async def _dim(self) -> None:
@@ -1327,6 +1336,11 @@ class Processor:
             target = self.dimming.next_output(current, self.dimming.wanted(full, self._full_peak()))
             if target == current or (early and target < current):
                 continue  # woken early only to go up; down keeps its steady pace
+            if target > current and self._dim_due is not None:
+                if (wait := self._dim_due - time.monotonic()) > 0:
+                    await asyncio.sleep(wait)  # until the bright frame is about to be on screen
+                self._dim_due = None
+                target = self.dimming.next_output(current, self.dimming.wanted(full, self._full_peak()))
             if not await self.projector.set_output(target):
                 continue  # not reached this time; the next step tries again
             self._dim_output = target

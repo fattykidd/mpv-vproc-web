@@ -1664,6 +1664,44 @@ def test_a_bright_frame_on_its_way_brings_the_laser_up_at_once(tmp_path, monkeyp
     run(scenario())
 
 
+def test_the_laser_comes_up_as_the_bright_frame_reaches_the_screen_not_before(tmp_path, monkeypatch):
+    # A bright frame measured 300 ms before it's shown, a projector that answers in about 20 ms: the
+    # laser comes up about 280 ms later, with the frame, not over the darker frames still showing.
+    from test_guard import frame
+    from test_projector import FakeProjector
+
+    from vproc import dimming
+    from vproc import processor as processor_module
+
+    monkeypatch.setattr(processor_module, "VIDEO_INFO_AFTER", 0.2)
+    monkeypatch.setattr(dimming, "STEP_EVERY", 0.02)
+    monkeypatch.setattr(processor_module, "STEP_EVERY", 0.02)
+
+    async def scenario():
+        fake = FakeProjector(light=100)
+        port = await fake.start()
+        h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch, projector_host=f"127.0.0.1:{port}",
+                    light_hdr=100, light_dimming=True, dimming_strength="strong")
+        await h.processor.start()
+        try:
+            await h.until(lambda: fake.light == 0, what="the laser dimmed for the black picture")
+            monkeypatch.setattr(processor_module, "STEP_EVERY", 5.0)
+            monkeypatch.setattr(h.processor._lead, "seconds", lambda: 0.3)
+            monkeypatch.setattr(h.processor.projector, "answer_ms", lambda: 20)
+            await asyncio.sleep(0.1)
+            started = time.monotonic()
+            h.processor._dim_frame(frame(10**6, 1000))
+            await asyncio.sleep(0.15)
+            assert fake.light == 0  # the frame is still on its way: the dark frames keep their light
+            await h.until(lambda: fake.light == 100, what="the laser up with the frame", timeout=2)
+            assert 0.25 < time.monotonic() - started < 0.6
+        finally:
+            await h.processor.stop()
+            await fake.stop()
+
+    run(scenario())
+
+
 def test_game_mode_shows_the_picture_as_it_comes_without_vprocs_shaders(tmp_path, monkeypatch):
     from vproc import bars
 

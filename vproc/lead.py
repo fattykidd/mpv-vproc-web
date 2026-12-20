@@ -51,6 +51,13 @@ class PeakLead:
         if arrived is not None:
             self._leads.append(at - arrived - frame_seconds / 2)
 
+    def seconds(self) -> float | None:
+        """How long a frame's report comes before the frame is on show (the median reading), or None
+        before mpv has been asked."""
+        if not self._leads:
+            return None
+        return sorted(self._leads)[len(self._leads) // 2]
+
     def to_dict(self) -> dict[str, Any] | None:
         if not self._leads:
             return None

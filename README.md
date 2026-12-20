@@ -383,9 +383,10 @@ password in `VPROC_PROJECTOR_PASSWORD` in `.env`. The Output panel shows the pro
 through, so in a dark scene, whose brightest part is well under the screen's peak, vproc turns the laser down and
 tells the tone mapping the screen's peak is that much lower. HDR is mapped in nits, so everything in the scene looks
 as it did, and only the black gets deeper. The laser goes down gradually once a scene has stayed dark, a few steps
-of Output at a time, and back up as soon as a brighter frame is measured. With a *Look-ahead* (System settings →
-Input) that's before the frame is on screen, so the projector has that long to answer; the Output panel shows how
-quickly it does. A highlight that still arrives first is tone-mapped down for a moment, never clipped. How much light each Output gives comes from a curve measured on a VPL-XW5000ES
+of Output at a time, and back up for a brighter frame as that frame reaches the screen. With a *Look-ahead*
+(System settings → Input) a frame is measured before it's shown, so vproc asks the projector just ahead of it, by
+the projector's answer time (the Output panel shows it), and the light rises with the frame rather than over the
+darker frames before it, such as the end of a dark scene before a cut. A highlight that still arrives first is tone-mapped down for a moment, never clipped. How much light each Output gives comes from a curve measured on a VPL-XW5000ES
 with a colorimeter: there Output 0 still gives about two thirds of Output 100's light, so blacks go up to a third
 deeper, no more. *Dimming strength* sets how far and fast: *Gentle* keeps half again the scene's peak in hand,
 *Normal* a quarter, *Strong* almost none and steps down twice as fast, so a highlight right at the top of a scene

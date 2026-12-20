@@ -10,6 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- **Dim for dark scenes no longer brightens the end of a dark scene**: with a Look-ahead, the laser came back up as
+  soon as a bright frame was measured, up to a few frames before it was on screen, so the last dark frames before a
+  cut got brighter. It now comes up as the bright frame reaches the screen, asked just ahead of it by the projector's
+  answer time.
+
 ## [0.8.1] - 2026-12-19
 
 ### Added
