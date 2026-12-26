@@ -1074,7 +1074,8 @@ class Processor:
             self._compare_task.cancel()
             self._compare_task = None
         self._compare_until = None  # the right half is the curve, whatever Compare live was showing
-        directory = self.config.run_dir / "split"
+        # On the data volume, as frame grabs are: two 4K grabs and the joined frame don't fit the run folder.
+        directory = self.config.data_dir / "split"
         directory.mkdir(parents=True, exist_ok=True)
         grabs = (directory / "curve.png", directory / "unmapped.png")
         # mpv's own screenshot settings, put back after (as vproc starts it, if mpv doesn't say).
@@ -1093,6 +1094,7 @@ class Processor:
                 await self._load_own_shaders()
                 await asyncio.sleep(SPLIT_SETTLE)
                 await client.command("screenshot-to-file", str(path), "window", timeout=20.0)
+            await client.set("pause", False)  # grabbed: the source runs on while they're joined, skipping less
             self._split_number += 1
             joined = directory / f"split-{self._split_number}.png"
             await asyncio.to_thread(_write_split, grabs, joined, directory / f"split-{self._split_number - 1}.png")

@@ -1752,6 +1752,7 @@ def test_freeze_and_split_shows_the_frame_without_and_with_tone_mapping(tmp_path
             # The joined frame: the grab without tone mapping (red) on the left, the curve's (blue) on the right.
             shown = h.entries(event="loadfile")[-1]
             assert "split-1.png" in shown["url"] and "gamma=" in shown["options"]["vf"]
+            assert Path(shown["url"]).parent == tmp_path / "data" / "split"  # not the small run folder
             _, _, _, _, rows = _read(Path(shown["url"]).read_bytes())
             assert rows[1:1 + 24] == b"\xff\x00\x00" * 4 + b"\x00\x00\xff" * 4
             # Shown as grabbed: the curve back, nothing applied twice, labels on screen, the laser held.
