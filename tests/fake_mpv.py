@@ -17,6 +17,7 @@ import os
 import struct
 import sys
 import threading
+import zlib
 
 LOG = os.environ.get("FAKE_MPV_LOG")
 _log_lock = threading.Lock()
@@ -144,6 +145,19 @@ class FakeMpv:
             msg["file_error"] = "misaligned frames"
         self.loop.call_soon_threadsafe(self.broadcast, msg)
 
+    def screenshot(self) -> bytes:
+        """A small real PNG, 8x2 RGB, unfiltered when screenshot-png-filter is 0: red with the curve
+        clipped (no tone mapping), blue otherwise, so a joined frame shows which grab each half came from."""
+        colour = b"\xff\x00\x00" if self.props.get("tone-mapping") == "clip" else b"\x00\x00\xff"
+        row_filter = 0 if str(self.props.get("screenshot-png-filter", 5)) == "0" else 1
+        rows = (bytes([row_filter]) + colour * 8) * 2
+
+        def chunk(kind, body):
+            return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 2, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
     def handle(self, cmd):
         if isinstance(cmd, dict):
             name = cmd["name"]
@@ -205,8 +219,9 @@ class FakeMpv:
             return "success", None
         if name == "screenshot-to-file":
             with open(args[0], "wb") as f:
-                f.write(b"\x89PNG\r\n\x1a\n fake frame")
-            record(event="screenshot", path=args[0], mode=args[1])
+                f.write(self.screenshot())
+            record(event="screenshot", path=args[0], mode=args[1], tone_mapping=self.props.get("tone-mapping"),
+                   paused=self.props.get("pause"))
             return "success", None
         if name in {"show-text", "script-binding"}:
             record(event=name, args=args)

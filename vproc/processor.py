@@ -32,6 +32,7 @@ from .bars import screen_for
 from .bars import parse as parse_bars
 from .config import Config
 from .mpv import MpvError, MpvProcess, build_args
+from .split import SplitError, join_halves
 from .settings import LIBPLACEBO_OPTIONS, OPTIONS, PresetStore, Value, libplacebo_opts, to_mpv
 from .displays import DisplayMode, find_mode, probe_vulkan_modes, wider_mode
 from .ddc import DdcBus, is_real_device, link_locked
@@ -126,6 +127,12 @@ VIDEO_INFO_AFTER = 3.0  # seconds after a new signal starts before On-screen inf
 LIPSYNC_SETTLE = 10.0
 HIGHLIGHT_SHADER_PATH = str(HIGHLIGHT_SHADER)
 GENERATOR = "generator"  # the test pattern that is the pattern generator's latest patch
+FROZEN = "frozen-split"  # the test pattern that is Freeze & split's joined frame
+SPLIT_OVERLAY_ID = 3  # Freeze & split's labels and dividing line
+SPLIT_SETTLE = 0.25  # seconds for mpv to draw the paused frame again after a change, before it's grabbed
+# The joined frame is already the finished picture, as grabbed: shown again, nothing may change it a second time.
+AS_GRABBED = {"target-lut": "", "deband": False, "brightness": 0, "contrast": 0, "saturation": 0, "gamma": 0,
+              "hue": 0, "tone-mapping-visualize": False}
 GUARD_EARLY = 0.005  # seconds of slack on top of the guard's half frame early (for mpv to take the change)
 LIPSYNC_READINGS = 5
 # dlcap exit codes that mean "fix the setup", not "try again right away".
@@ -183,6 +190,10 @@ class Processor:
         self._dim_wake = asyncio.Event()  # set when a frame on its way needs more light than the laser gives
         self._compare_until: float | None = None  # showing the picture without tone mapping until then
         self._compare_task: asyncio.Task | None = None
+        self._unmapped_grab = False  # grabbing Freeze & split's left half, without tone mapping
+        self._split_path: Path | None = None  # Freeze & split's joined frame
+        self._split_number = 0
+        self._split_shown = False  # its labels are on screen and its settings in mpv
         self._dim_due: float | None = None  # when to bring the laser up: as that frame reaches the screen
         self._stall_since: float | None = None
         self._last_stall_restart = 0.0
@@ -385,7 +396,7 @@ class Processor:
             },
             "presets": self.store.state.to_dict(),
             "pattern": {
-                "active": None if self._pattern == GENERATOR else self._pattern,
+                "active": None if self._pattern in (GENERATOR, FROZEN) else self._pattern,
                 "generator": {**self.pgen.status(), "hdr": self._pgen_hdr, "skip_lut": self._pgen_skip_lut,
                               "showing": self._pattern == GENERATOR},
                 "available": [{"name": p.name, "label": p.label, "hint": p.hint} for p in PATTERNS],
@@ -398,7 +409,7 @@ class Processor:
                      "nls": self._nls, "widen": self._widen,
                      "screen": {"shape": self._screen_choice[0], "lens": self._screen_choice[1]},
                      "subtitles": self._subtitles},
-            "compare": {"live": self._comparing(), "seconds_left": self._compare_left(),
+            "compare": {"live": self._comparing(), "seconds_left": self._compare_left(), "split": self._pattern == FROZEN,
                         "available": bool(self._hdr_signal()), "curve": self.store.values().get("tone-mapping")},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth, "auto": self._game_auto_status()},
@@ -794,7 +805,7 @@ class Processor:
     def _stretch(self) -> float:
         """How much wider than the output size the display mode is, when that's a wider mode chosen for its
         rate: the picture is stretched across it by that much, and the projector squeezes it back."""
-        if not self.config.wide_modes:
+        if not self.config.wide_modes or self._pattern == FROZEN:  # the joined frame is the whole mode, as grabbed
             return 1.0
         mode = re.fullmatch(r"(\d+)x(\d+)", self._display_mode.partition("@")[0])
         size = re.fullmatch(r"(\d+)x(\d+)", self.config.output_size or "")
@@ -996,8 +1007,10 @@ class Processor:
             values["target-peak"] = max(10, round(self._full_peak() * self._dim_share))
         if self._own_shaders():
             values.setdefault("glsl-shaders", "off")  # so vproc's shaders are loaded with or without another
-        if self._comparing():
+        if self._comparing() or self._unmapped_grab:
             values.update(UNMAPPED)
+        if self._pattern == FROZEN:
+            values.update(AS_GRABBED)
         if self._pattern == GENERATOR and self._pgen_skip_lut and values.get("target-lut"):
             values["target-lut"] = ""  # calibration software measuring for a new LUT: the preset's left out
         return values
@@ -1018,6 +1031,7 @@ class Processor:
         It goes back by itself after COMPARE_FOR seconds, and when the signal stops being HDR.
         Raises ValueError for an SDR signal, which has nothing tone mapped to compare."""
         if on and not self._hdr_signal():
+            await self._say_needs_hdr()
             raise ValueError("the signal isn't HDR, so nothing is tone mapped to compare")
         if self._compare_task:
             self._compare_task.cancel()
@@ -1038,6 +1052,121 @@ class Processor:
         with contextlib.suppress(Exception):  # no output to show it on: the comparison still changed
             await self.show_message(text, int(COMPARE_FOR * 1000) if on else 2500)
         self._notify()
+
+    # ------------------------------------------------------------------ freeze & split (see split.py)
+
+    async def set_split(self, on: bool) -> None:
+        """Freezes the HDR picture and shows it split: without tone mapping on the left, with the curve on
+        the right; or goes back to the source. Raises ValueError when there's no HDR picture to freeze."""
+        if not on:
+            if self._pattern == FROZEN:
+                self._pattern = None
+                await self._sync_output()
+                self._notify()
+            return
+        if self._pattern == FROZEN:
+            return
+        if not self._hdr_signal() or self._loaded_segment is None or self._pattern:
+            await self._say_needs_hdr()
+            raise ValueError("Freeze & split needs an HDR picture playing")
+        client = self._client()
+        if self._compare_task:
+            self._compare_task.cancel()
+            self._compare_task = None
+        self._compare_until = None  # the right half is the curve, whatever Compare live was showing
+        directory = self.config.run_dir / "split"
+        directory.mkdir(parents=True, exist_ok=True)
+        grabs = (directory / "curve.png", directory / "unmapped.png")
+        # mpv's own screenshot settings, put back after (as vproc starts it, if mpv doesn't say).
+        before = {name: await client.get(name, default)
+                  for name, default in (("screenshot-png-filter", 5), ("screenshot-png-compression", 3))}
+        try:
+            await client.set("pause", True)
+            await client.set("screenshot-png-filter", 0)  # plain rows, to join quickly (split.py)
+            await client.set("screenshot-png-compression", 1)
+            with contextlib.suppress(MpvError):
+                await client.command("show-text", "", 1)  # nothing of vproc's own on the grabs
+            await self._set_overlay(None)
+            for path, unmapped in ((grabs[0], False), (grabs[1], True)):
+                self._unmapped_grab = unmapped
+                await self._apply_settings()
+                await self._load_own_shaders()
+                await asyncio.sleep(SPLIT_SETTLE)
+                await client.command("screenshot-to-file", str(path), "window", timeout=20.0)
+            self._split_number += 1
+            joined = directory / f"split-{self._split_number}.png"
+            await asyncio.to_thread(_write_split, grabs, joined, directory / f"split-{self._split_number - 1}.png")
+        except (MpvError, OSError, SplitError) as exc:
+            with contextlib.suppress(MpvError):
+                await client.set("pause", False)
+            raise ValueError(f"couldn't freeze the picture: {exc}") from None
+        finally:
+            self._unmapped_grab = False
+            for name, value in before.items():
+                if value is not None:
+                    with contextlib.suppress(MpvError):
+                        await client.set(name, value)
+            await self._apply_settings()
+            await self._load_own_shaders()
+        self._split_path = joined
+        self._pattern = FROZEN
+        await self._sync_output()
+        self._notify()
+
+    async def _say_needs_hdr(self) -> None:
+        """On screen, for a press from the remote, where a refusal would otherwise go unseen."""
+        with contextlib.suppress(Exception):
+            await self.show_message("Compare needs an HDR signal", 2500)
+
+    async def _load_split(self, client) -> None:
+        """Puts Freeze & split's joined frame on screen, shown as it was grabbed."""
+        shown = f"{FROZEN}-{self._split_number}"
+        if self._split_path is None or self._pattern_shown == shown:
+            return
+        await self._end_preview()
+        await self._set_framing(None, ease=False)
+        self._forget_picture()
+        self._split_shown = True
+        await self._apply_settings()  # nothing done to it twice: no LUT, picture controls or shaders
+        await self._load_own_shaders()
+        target = self._target_values()
+        prim, trc = target.get("target-prim"), target.get("target-trc")
+        prim = prim if prim and prim != "auto" else "bt.709"
+        trc = trc if trc and trc != "auto" else "bt.1886"
+        options = {**PATTERN_OPTIONS, "vf": f"format=primaries={prim}:gamma={trc}"}  # tagged as the display is
+        try:
+            await client.command_named("loadfile", url=str(self._split_path), flags="replace", options=options)
+            await client.set("pause", False)
+        except MpvError as exc:
+            self._error("output", f"could not show the frozen frame: {exc}")
+            return
+        self._loaded_segment = None
+        self._loaded_entry = None
+        self._pattern_shown = shown
+        await self._split_labels(True)
+
+    async def _split_labels(self, on: bool) -> None:
+        """Freeze & split's labels and dividing line, over the joined frame."""
+        if not (self._mpv and self._mpv.client.connected):
+            return
+        width, height = self._output_pixels()
+        res_x = round(720 * width / height)
+        curve = self.store.values().get("tone-mapping") or "the curve"
+        label = "{\\bord2}{\\shad0}{\\fs26}"
+        peak = round(self._full_peak())
+        line = f"{{\\an7}}{{\\pos({res_x // 2 - 1},0)}}{{\\bord0}}{{\\shad0}}{{\\1c&HFFFFFF&}}"
+        events = [
+            f"{{\\an7}}{{\\pos(24,24)}}{label}Without tone mapping\\N{{\\fs20}}cut off above {peak} nits",
+            f"{{\\an9}}{{\\pos({res_x - 24},24)}}{label}Tone mapped\\N{{\\fs20}}{curve}",
+            f"{{\\an2}}{{\\pos({res_x // 2},700)}}{label}{{\\fs20}}Frozen frame · press Freeze & split again",
+            line + "{\\p1}m 0 0 l 2 0 l 2 720 l 0 720{\\p0}",  # the dividing line, 2 px wide
+        ]
+        with contextlib.suppress(MpvError):
+            if on:
+                await self._mpv.client.command_named("osd-overlay", id=SPLIT_OVERLAY_ID, format="ass-events",
+                                                     data="\n".join(events), res_x=res_x, res_y=720)
+            else:
+                await self._mpv.client.command_named("osd-overlay", id=SPLIT_OVERLAY_ID, format="none", data="")
 
     async def _end_compare_later(self) -> None:
         while self._compare_until is not None:
@@ -1108,6 +1237,11 @@ class Processor:
 
     async def _sync_output(self) -> None:
         """Makes mpv show the current segment, or the no-signal screen."""
+        if self._split_shown and self._pattern != FROZEN:  # Freeze & split replaced or ended: its changes go
+            self._split_shown = False
+            await self._split_labels(False)
+            await self._apply_settings()
+            await self._load_own_shaders()
         async with self._output_lock:
             # While mpv is still starting, leave it alone; the output supervisor
             # calls this again as soon as the display is up.
@@ -1194,6 +1328,9 @@ class Processor:
         """Puts the asked-for test pattern on screen, at the display mode's size."""
         if self._pattern == GENERATOR:
             await self._load_patch(client)
+            return
+        if self._pattern == FROZEN:
+            await self._load_split(client)
             return
         if self._pattern_shown == self._pattern:
             return
@@ -1392,8 +1529,8 @@ class Processor:
                 early = False
             self._dim_wake.clear()
             full, current = self.projector.hdr, self._dim_output
-            if full is None or current is None or not self._dimmable():
-                continue
+            if full is None or current is None or not self._dimmable() or self._pattern == FROZEN:
+                continue  # (frozen: the laser stays as it was for the grabbed frame)
             target = self.dimming.next_output(current, self.dimming.wanted(full, self._full_peak()))
             if target == current or (early and target < current):
                 continue  # woken early only to go up; down keeps its steady pace
@@ -1505,7 +1642,9 @@ class Processor:
         if self.game.skips(NO_OWN_SHADERS):
             return []
         # Never in game mode, whatever it keeps; nor while comparing, which shows the picture untouched.
-        guard = self._guard_enabled and not self.game.on and not self._comparing()
+        if self._pattern == FROZEN:
+            return []  # the joined frame has been through them already
+        guard = self._guard_enabled and not self.game.on and not self._comparing() and not self._unmapped_grab
         own = [HIGHLIGHT_SHADER_PATH] if guard else []  # before NLS: it reads the frame as it came
         own += [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else []
         return own + ([str(geometry.SHADER)] if self.geometry.active else [])
@@ -2346,3 +2485,14 @@ class _MenuBackend:
     async def nudge_light(self, by: int) -> None:
         await self._p.projector.nudge(by)
         self._p._notify()
+
+
+def _write_split(grabs: tuple[Path, Path], joined: Path, previous: Path) -> None:
+    """Joins Freeze & split's two grabs, the one without tone mapping on the left, into `joined`."""
+    curve, unmapped = (path.read_bytes() for path in grabs)
+    temporary = joined.with_suffix(".tmp")
+    temporary.write_bytes(join_halves(unmapped, curve))
+    temporary.replace(joined)
+    previous.unlink(missing_ok=True)
+    for path in grabs:
+        path.unlink(missing_ok=True)

@@ -1731,6 +1731,46 @@ def test_compare_shows_the_hdr_picture_without_tone_mapping_for_a_while(tmp_path
     run(scenario())
 
 
+def test_freeze_and_split_shows_the_frame_without_and_with_tone_mapping(tmp_path, monkeypatch):
+    from vproc import processor as processor_module
+    from vproc.split import _read
+
+    monkeypatch.setattr(processor_module, "SPLIT_SETTLE", 0.01)
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+    last = lambda name: h.entries(event="set", name=name)[-1]["value"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.processor.status()["output"]["playing"], what="HDR playing")
+            await h.until(lambda: h.processor.status()["compare"]["available"], what="the HDR signal settled")
+            curve = h.processor.store.values()["tone-mapping"]
+            await h.processor.set_split(True)
+            grabs = h.entries(event="screenshot")
+            assert [g["tone_mapping"] for g in grabs] == [curve, "clip"] and all(g["paused"] for g in grabs)
+            assert all(g["mode"] == "window" for g in grabs)
+            # The joined frame: the grab without tone mapping (red) on the left, the curve's (blue) on the right.
+            shown = h.entries(event="loadfile")[-1]
+            assert "split-1.png" in shown["url"] and "gamma=" in shown["options"]["vf"]
+            _, _, _, _, rows = _read(Path(shown["url"]).read_bytes())
+            assert rows[1:1 + 24] == b"\xff\x00\x00" * 4 + b"\x00\x00\xff" * 4
+            # Shown as grabbed: the curve back, nothing applied twice, labels on screen, the laser held.
+            assert last("tone-mapping") == curve and last("target-lut") == "" and last("pause") is False
+            assert processor_module.HIGHLIGHT_SHADER_PATH not in h.processor._own_shaders()
+            assert "Without tone mapping" in h.entries(event="overlay")[-1]["data"]
+            assert h.processor.status()["compare"]["split"] and h.processor.status()["pattern"]["active"] is None
+            assert str(last("screenshot-png-filter")) != "0"  # mpv's own setting back
+            # Pressed again: the source again, the labels gone.
+            await h.processor.set_split(False)
+            await h.until(lambda: h.processor.status()["output"]["playing"], what="the source back")
+            assert h.entries(event="overlay")[-1]["format"] == "none"
+            assert not h.processor.status()["compare"]["split"]
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_compare_refuses_an_sdr_signal(tmp_path, monkeypatch):
     h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch)
 
@@ -1740,6 +1780,9 @@ def test_compare_refuses_an_sdr_signal(tmp_path, monkeypatch):
             await h.until(lambda: h.processor.status()["output"]["playing"], what="SDR playing")
             with pytest.raises(ValueError, match="isn't HDR"):
                 await h.processor.set_compare(True)
+            with pytest.raises(ValueError, match="needs an HDR picture"):
+                await h.processor.set_split(True)
+            assert any("needs an HDR signal" in str(e) for e in h.entries(event="show-text"))
             assert not h.processor.status()["compare"]["available"]
         finally:
             await h.processor.stop()

@@ -53,7 +53,8 @@ class AutoSwitch(Strict):
 
 
 class CompareUpdate(Strict):
-    live: bool  # the picture without tone mapping (for a minute), or back to the curve
+    live: bool | None = None  # the picture without tone mapping (for a minute), or back to the curve
+    split: bool | None = None  # Freeze & split: the frame frozen, half each way, or back to the source
 
 
 class GameModeUpdate(Strict):
@@ -286,9 +287,13 @@ def create_app(
 
     @app.put("/api/compare", dependencies=api)
     async def set_compare(body: CompareUpdate) -> dict[str, Any]:
-        """Shows the HDR picture without tone mapping, to compare with the curve, or goes back to it."""
+        """Compare live: the HDR picture without tone mapping, against the curve. Freeze & split: the
+        frame frozen, without tone mapping on the left and with it on the right."""
         try:
-            await processor.set_compare(body.live)
+            if body.split is not None:
+                await processor.set_split(body.split)
+            if body.live is not None:
+                await processor.set_compare(body.live)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
         return processor.status()["compare"]

@@ -239,6 +239,10 @@ the remote) shows the picture without tone mapping, to see what the curve is doi
 peak as mastered, anything brighter cut off, with contrast recovery and highlight protection off too. The light
 output and dimming stay as they are, so only the curve changes. It goes back to the curve when pressed again, after
 a minute, or when the signal stops being HDR; the page counts down, and a label on screen says which you're seeing.
+*Freeze & split* (also a remote button) freezes the frame and shows it split down the middle: without tone mapping
+on the left, tone mapped on the right, both rendered from the same frame with your settings, LUT and light, and
+labelled on screen. The laser holds still while it's frozen. Press it again to go back to the source. With an SDR
+signal, both say on screen that they need HDR.
 
 Under the graph, **Highlights over the curve** counts frames whose own peak was more than 10 % over the peak the
 tone mapping used for them, so their brightest highlights clipped. The measurement is smoothed over a few frames,
@@ -361,6 +365,7 @@ by default**: while off, nothing is announced on your network and no port is ope
 | Stats overlay | Button | Toggles mpv's statistics overlay |
 | Restart video output | Button | Restarts mpv |
 | Compare live | Button | Flips the HDR picture between its tone curve and none (back by itself after a minute) |
+| Freeze & split | Button | Freezes the frame split, without tone mapping on the left and with it on the right; again to go back |
 | Picture menu | Remote | The on-screen picture menu (below), with its own page on the remote's screen |
 
 **Picture menu.** Add the *Picture menu* entity to your watching activity and open its page on the remote's
@@ -445,7 +450,7 @@ the menu's rows included. Off by default: nothing is announced.
 | DELETE | `/api/luts/{name}` | Deletes a LUT no preset uses |
 | PUT | `/api/pattern` | `{"name": "black"}` shows a test pattern (`black`, `white`, `ramp`, `bars`, `white-field`); `{"name": null}` goes back to the source |
 | PUT | `/api/pattern-generator` | `{"connect": true, "host": "192.168.1.20", "port": 20002, "hdr": false, "skip_lut": true}` connects to calibration software and shows its patches; `{"connect": false}` stops and goes back to the source |
-| PUT | `/api/compare` | `{"live": true}` shows the HDR picture without tone mapping for a minute; `{"live": false}` goes back to the curve |
+| PUT | `/api/compare` | `{"live": true}` shows the HDR picture without tone mapping for a minute; `{"live": false}` goes back to the curve. `{"split": true}` freezes the frame split, without tone mapping on the left and with it on the right; `{"split": false}` goes back to the source |
 | PUT | `/api/game-mode` | `{"on": true}`, and/or `{"changes": {"no_deband": false}}` to choose what it changes |
 | GET | `/api/describe` | What vproc is and what it can be asked: its version, every endpoint, the picture settings with their ranges, the Simple controls and the menu's rows |
 | GET | `/api/menu` | The on-screen menu's rows: id, label, value, and options or position with its range |

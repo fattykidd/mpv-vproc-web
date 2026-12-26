@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Compare live**: on the Live view and as a remote button, shows the HDR picture without tone mapping, as
   mastered up to the screen's peak and cut off above it, to see what the curve does. It goes back by itself after a
   minute, with a countdown on the page and a label on screen.
+- **Freeze & split**: on the Live view and as a remote button, freezes the HDR frame and shows it split down the
+  middle, without tone mapping on the left and tone mapped on the right, rendered from the same frame with the same
+  settings and labelled on screen, until pressed again.
 - **Dimming on the remote**: a *Dimming* select (Off, Gentle, Normal, Strong) for the Unfolded Circle remote, to
   change *Dim for dark scenes* from the couch, saved as on the Settings page. The projector's status now says the
   strength too.

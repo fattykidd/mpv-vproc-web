@@ -608,13 +608,19 @@ function sendGenerator(changes) {
 }
 
 // The live comparison: the HDR picture without tone mapping for a minute, against the curve.
+// Freeze & split: the frame frozen, without tone mapping on the left and tone mapped on the right.
+// Both stay in view while something plays; with SDR, a press says there's nothing tone mapped to compare.
 function renderCompare(c, playing) {
-  const button = $("#live-compare"), note = $("#live-compare-note");
-  const live = Boolean(c && c.live);
-  button.hidden = !(playing && c && (c.available || live));
+  const button = $("#live-compare"), split = $("#live-split"), note = $("#live-compare-note");
+  const live = Boolean(c && c.live), frozen = Boolean(c && c.split);
+  button.hidden = !(c && (playing || live));
+  split.hidden = !(c && (playing || frozen));
   button.setAttribute("aria-pressed", String(live));
-  note.hidden = !live;
-  if (live) {
+  split.setAttribute("aria-pressed", String(frozen));
+  note.hidden = !(live || frozen);
+  if (frozen) {
+    note.textContent = "Frozen and split: without tone mapping on the left, tone mapped on the right";
+  } else if (live) {
     note.textContent = `Comparing live: showing without tone mapping · back to ${c.curve || "the curve"} in ${c.seconds_left} s`;
   }
 }
@@ -764,6 +770,9 @@ function bindIntegrations() {
   const compare = $("#live-compare");
   compare.addEventListener("click", () => run(() =>
     api("PUT", "/api/compare", { live: compare.getAttribute("aria-pressed") !== "true" })));
+  const split = $("#live-split");
+  split.addEventListener("click", () => run(() =>
+    api("PUT", "/api/compare", { split: split.getAttribute("aria-pressed") !== "true" })));
 
   const curve = $("#live-curve");
   curve.addEventListener("click", () => run(() =>
