@@ -46,8 +46,14 @@
     <section class="panel live" aria-label="Live view">
       <div class="live-head">
         <div class="panel-label">Live view</div>
-        <button type="button" class="ghost small" id="live-curve" hidden>Show curve on screen</button>
+        <div class="live-actions">
+          <button type="button" class="ghost small" id="live-curve" hidden>Show curve on screen</button>
+          <button type="button" class="ghost small" id="live-compare" aria-pressed="false" hidden
+                  title="Shows the picture without tone mapping, as mastered up to the screen's peak and cut off
+above it, to see what the curve does. Goes back by itself after a minute.">Compare live</button>
+        </div>
       </div>
+      <p class="live-compare" id="live-compare-note" aria-live="polite" hidden></p>
       <dl class="live-facts" id="live-facts"></dl>
       <canvas id="live-graph" height="196" aria-label="Measured scene brightness over the last minute"></canvas>
       <p class="live-clips" id="live-clips" hidden

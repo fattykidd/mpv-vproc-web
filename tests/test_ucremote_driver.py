@@ -169,6 +169,7 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             available = (await remote.request("get_available_entities"))["msg_data"]["available_entities"]
             by_id = {x["entity_id"]: x for x in available}
             assert set(by_id) == {e.PRESET, e.INPUT, e.OUTPUT, e.AUTO_SWITCH, e.SHOW_INFO, e.STATS, e.RESTART_OUTPUT,
+                                  e.COMPARE_LIVE,
                                   e.CAPTURE_INPUT, e.DROPPED, e.LATENCY, e.LIPSYNC, e.LIPSYNC_UP, e.LIPSYNC_DOWN,
                                   e.GAME_MODE, e.GAME_STATUS, e.GAME_SETTING, e.DIMMING, e.PATTERN, e.PICTURE_SIZE,
                                   e.MENU}
@@ -268,6 +269,8 @@ def test_driver_end_to_end(tmp_path, monkeypatch):
             assert fake.calls[-1][:2] == ("POST", "/api/stats-overlay")
             await remote.request("entity_command", {"entity_id": e.RESTART_OUTPUT, "cmd_id": "push"})
             assert fake.calls[-1][:2] == ("POST", "/api/restart/output")
+            await remote.request("entity_command", {"entity_id": e.COMPARE_LIVE, "cmd_id": "push"})
+            assert fake.calls[-1] == ("PUT", "/api/compare", {"live": True})  # not comparing: starts
 
             # The picture menu: keys from its page (named directly), a mapped button, or a sequence.
             await remote.request("entity_command", {"entity_id": e.MENU, "cmd_id": "MENU"})

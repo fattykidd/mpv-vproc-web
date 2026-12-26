@@ -27,6 +27,7 @@ GAME_MODE = "game_mode"
 GAME_STATUS = "game_mode_status"
 GAME_SETTING = "game_mode_setting"
 DIMMING = "dimming_setting"
+COMPARE_LIVE = "compare_live"
 PATTERN = "test_pattern"
 PICTURE_SIZE = "picture_size"
 MENU = "osd_menu"
@@ -56,6 +57,7 @@ NAMES: dict[str, str] = {
     GAME_STATUS: "Game mode status",
     GAME_SETTING: "Game mode setting",
     DIMMING: "Dimming",
+    COMPARE_LIVE: "Compare live",
     PATTERN: "Test pattern",
     PICTURE_SIZE: "Picture size",
     MENU: "Picture menu",

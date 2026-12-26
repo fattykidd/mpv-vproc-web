@@ -1703,6 +1703,50 @@ def test_the_laser_comes_up_as_the_bright_frame_reaches_the_screen_not_before(tm
     run(scenario())
 
 
+def test_compare_shows_the_hdr_picture_without_tone_mapping_for_a_while(tmp_path, monkeypatch):
+    from vproc import processor as processor_module
+
+    monkeypatch.setattr(processor_module, "COMPARE_FOR", 1.0)
+    h = Harness(tmp_path, "2160p23976:yuv10:pq:100000:1000", monkeypatch)
+    last = lambda name: h.entries(event="set", name=name)[-1]["value"]  # noqa: E731
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.processor.status()["output"]["playing"], what="HDR playing")
+            await h.until(lambda: h.processor.status()["compare"]["available"], what="the HDR signal settled")
+            curve = h.processor.store.values()["tone-mapping"]
+            await h.processor.set_compare(True)
+            assert last("tone-mapping") == "clip" and float(last("hdr-contrast-recovery")) == 0
+            assert processor_module.HIGHLIGHT_SHADER_PATH not in h.processor._own_shaders()
+            status = h.processor.status()["compare"]
+            assert status["live"] and 0 < status["seconds_left"] <= 1 and status["curve"] == curve
+            assert any("Without tone mapping" in str(e) for e in h.entries(event="show-text"))
+            # It goes back to the curve by itself.
+            await h.until(lambda: not h.processor.status()["compare"]["live"], what="back to the curve", timeout=5)
+            assert last("tone-mapping") == curve
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
+def test_compare_refuses_an_sdr_signal(tmp_path, monkeypatch):
+    h = Harness(tmp_path, "2160p23976:yuv10:sdr:100000", monkeypatch)
+
+    async def scenario():
+        await h.processor.start()
+        try:
+            await h.until(lambda: h.processor.status()["output"]["playing"], what="SDR playing")
+            with pytest.raises(ValueError, match="isn't HDR"):
+                await h.processor.set_compare(True)
+            assert not h.processor.status()["compare"]["available"]
+        finally:
+            await h.processor.stop()
+
+    run(scenario())
+
+
 def test_game_mode_shows_the_picture_as_it_comes_without_vprocs_shaders(tmp_path, monkeypatch):
     from vproc import bars
 

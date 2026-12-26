@@ -114,6 +114,11 @@ SCREEN_TARGETS: dict[str, dict[str, Value]] = {
     "bt2020": {"target-prim": "bt.2020", "target-gamut": "auto"},
 }
 WAITING_READINGS = 5  # frames-waiting measurements kept, one per capture stats event (every 2 s)
+COMPARE_FOR = 60.0  # seconds the live comparison shows the picture without tone mapping before going back
+# The picture without tone mapping: everything up to the screen's peak as mastered, anything brighter cut off.
+# Contrast recovery and boost are part of the curve's work, so they go too. Only options mpv takes live:
+# changing libplacebo's own would restart the output.
+UNMAPPED = {"tone-mapping": "clip", "hdr-contrast-recovery": 0.0, "tone-mapping-max-boost": 1.0}
 VIDEO_INFO_AFTER = 3.0  # seconds after a new signal starts before On-screen info shows it, so the display has synced
 
 # Lip sync: how long a new signal plays before its delay counts as settled, and how many
@@ -176,6 +181,8 @@ class Processor:
         self._roll_off = dict(IDENTITY)  # the highlight shader's values now
         self._guard_last_at = 0.0
         self._dim_wake = asyncio.Event()  # set when a frame on its way needs more light than the laser gives
+        self._compare_until: float | None = None  # showing the picture without tone mapping until then
+        self._compare_task: asyncio.Task | None = None
         self._dim_due: float | None = None  # when to bring the laser up: as that frame reaches the screen
         self._stall_since: float | None = None
         self._last_stall_restart = 0.0
@@ -298,6 +305,8 @@ class Processor:
         self._stopping = True
         dimmed, full = self._dim_output, self.projector.hdr
         await self._stop_dimming()
+        if self._compare_task:
+            self._compare_task.cancel()
         if dimmed is not None and full is not None and dimmed != full:
             await self.projector.set_output(full)  # not left dimmed with nothing to follow the picture
         await self.hyperion.stop()
@@ -389,6 +398,8 @@ class Processor:
                      "nls": self._nls, "widen": self._widen,
                      "screen": {"shape": self._screen_choice[0], "lens": self._screen_choice[1]},
                      "subtitles": self._subtitles},
+            "compare": {"live": self._comparing(), "seconds_left": self._compare_left(),
+                        "available": bool(self._hdr_signal()), "curve": self.store.values().get("tone-mapping")},
             "game": {**self.game.to_dict(), "overrides": self.game.overrides(),
                      "render_ahead": self._swapchain_depth, "auto": self._game_auto_status()},
             "integrations": {"uc_remote": self.remote.status()},
@@ -985,9 +996,57 @@ class Processor:
             values["target-peak"] = max(10, round(self._full_peak() * self._dim_share))
         if self._own_shaders():
             values.setdefault("glsl-shaders", "off")  # so vproc's shaders are loaded with or without another
+        if self._comparing():
+            values.update(UNMAPPED)
         if self._pattern == GENERATOR and self._pgen_skip_lut and values.get("target-lut"):
             values["target-lut"] = ""  # calibration software measuring for a new LUT: the preset's left out
         return values
+
+    # ------------------------------------------------------------------ live comparison
+
+    def _comparing(self) -> bool:
+        """Whether the picture is shown without tone mapping now (the live comparison)."""
+        return self._compare_until is not None
+
+    def _compare_left(self) -> int | None:
+        if self._compare_until is None:
+            return None
+        return max(0, round(self._compare_until - time.monotonic()))
+
+    async def set_compare(self, on: bool) -> None:
+        """Shows the picture without tone mapping, to compare with the curve, or goes back to the curve.
+        It goes back by itself after COMPARE_FOR seconds, and when the signal stops being HDR.
+        Raises ValueError for an SDR signal, which has nothing tone mapped to compare."""
+        if on and not self._hdr_signal():
+            raise ValueError("the signal isn't HDR, so nothing is tone mapped to compare")
+        if self._compare_task:
+            self._compare_task.cancel()
+            self._compare_task = None
+        if on == self._comparing():
+            if on:  # pressed again while on: the minute starts over
+                self._compare_until = time.monotonic() + COMPARE_FOR
+                self._compare_task = asyncio.create_task(self._end_compare_later(), name="compare")
+            return
+        self._compare_until = time.monotonic() + COMPARE_FOR if on else None
+        await self._apply_settings()
+        await self._load_own_shaders()  # the highlight guard's shader out while comparing, back after
+        if on:
+            self._compare_task = asyncio.create_task(self._end_compare_later(), name="compare")
+        curve = self.store.values().get("tone-mapping") or "the curve"
+        text = (f"Without tone mapping · cut off above {round(self._full_peak())} nits" if on
+                else f"Tone mapped · {curve}")
+        with contextlib.suppress(Exception):  # no output to show it on: the comparison still changed
+            await self.show_message(text, int(COMPARE_FOR * 1000) if on else 2500)
+        self._notify()
+
+    async def _end_compare_later(self) -> None:
+        while self._compare_until is not None:
+            await asyncio.sleep(min(1.0, max(0.0, self._compare_until - time.monotonic())))
+            if not self._hdr_signal() or time.monotonic() >= self._compare_until:
+                self._compare_task = None
+                await self.set_compare(False)
+                return
+            self._notify()  # the countdown
 
     async def set_screen_colour(self, colour: str) -> None:
         """The screen has been set to another colour space: every preset's output follows."""
@@ -1445,7 +1504,8 @@ class Processor:
         finished output. None while game mode skips them."""
         if self.game.skips(NO_OWN_SHADERS):
             return []
-        guard = self._guard_enabled and not self.game.on  # never in game mode, whatever it keeps
+        # Never in game mode, whatever it keeps; nor while comparing, which shows the picture untouched.
+        guard = self._guard_enabled and not self.game.on and not self._comparing()
         own = [HIGHLIGHT_SHADER_PATH] if guard else []  # before NLS: it reads the frame as it came
         own += [str(nls.SHADER)] if nls.needs_shader(self._nls, self._widen) else []
         return own + ([str(geometry.SHADER)] if self.geometry.active else [])

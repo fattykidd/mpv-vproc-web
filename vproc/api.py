@@ -52,6 +52,10 @@ class AutoSwitch(Strict):
     enabled: bool | None = None
 
 
+class CompareUpdate(Strict):
+    live: bool  # the picture without tone mapping (for a minute), or back to the curve
+
+
 class GameModeUpdate(Strict):
     on: bool | None = None  # the switch: sets the mode to On or Off
     mode: Literal["off", "on", "auto"] | None = None
@@ -279,6 +283,15 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
         return processor.status()["game"]
+
+    @app.put("/api/compare", dependencies=api)
+    async def set_compare(body: CompareUpdate) -> dict[str, Any]:
+        """Shows the HDR picture without tone mapping, to compare with the curve, or goes back to it."""
+        try:
+            await processor.set_compare(body.live)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+        return processor.status()["compare"]
 
     @app.put("/api/pattern", dependencies=api)
     async def show_pattern(body: PatternSelect) -> dict[str, Any]:

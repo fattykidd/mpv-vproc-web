@@ -123,6 +123,7 @@ button.ghost:hover { background: var(--panel-2); }
 button.danger { color: var(--bad); }
 button.small { padding: 4px 8px; font-size: 12px; }
 button.chip { background: transparent; color: var(--muted); border-color: var(--line); padding: 4px 10px; font-size: 13px; font-weight: 500; }
+button.ghost[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-fill); border-color: transparent; }
 
 .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
@@ -153,6 +154,8 @@ button.chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--a
   .live-facts dd { grid-row: auto; }
 }
 
+.live-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.live-compare { margin: 6px 0 0; font-size: 13px; color: var(--accent); }
 .pgen { margin: 16px 0; padding: 14px 0 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .pgen-label { font-size: 13px; font-weight: 550; margin-bottom: 4px; }
 .pgen .tool-row { align-items: center; margin-top: 10px; }

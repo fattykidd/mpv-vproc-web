@@ -313,6 +313,7 @@ function renderLive(s) {
   curve.dataset.on = preset["tone-mapping-visualize"] ? "1" : "";
   curve.textContent = preset["tone-mapping-visualize"] ? "Hide curve on screen" : "Show curve on screen";
 
+  renderCompare(s.compare, o.playing);
   drawLive($("#live-graph"), state.live, now, displayPeak, sourcePeak);
   renderClips($("#live-clips"), o.highlights, o.guard);
   renderCuts($("#live-cuts"), o.cuts);
@@ -606,6 +607,18 @@ function sendGenerator(changes) {
   return run(() => api("PUT", "/api/pattern-generator", body));
 }
 
+// The live comparison: the HDR picture without tone mapping for a minute, against the curve.
+function renderCompare(c, playing) {
+  const button = $("#live-compare"), note = $("#live-compare-note");
+  const live = Boolean(c && c.live);
+  button.hidden = !(playing && c && (c.available || live));
+  button.setAttribute("aria-pressed", String(live));
+  note.hidden = !live;
+  if (live) {
+    note.textContent = `Comparing live: showing without tone mapping · back to ${c.curve || "the curve"} in ${c.seconds_left} s`;
+  }
+}
+
 // ------------------------------------------------------------------ game mode
 
 function renderGame(game) {
@@ -747,6 +760,10 @@ function bindIntegrations() {
   const pattern = $("#pattern-select");
   pattern.addEventListener("change", () =>
     run(() => api("PUT", "/api/pattern", { name: pattern.value || null })));
+
+  const compare = $("#live-compare");
+  compare.addEventListener("click", () => run(() =>
+    api("PUT", "/api/compare", { live: compare.getAttribute("aria-pressed") !== "true" })));
 
   const curve = $("#live-curve");
   curve.addEventListener("click", () => run(() =>

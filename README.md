@@ -234,7 +234,11 @@ else. *Visualize curve* draws the tone curve and the measured peak over the pict
 **Live view** graphs what the tone mapping measures over the last minute while an HDR source plays: each
 scene's peak (what it maps down to your display) and average, against your display's peak and the source's
 brightest pixel. It shows how a film's brightness moves and what Brightness, Highlights and Adaptation do to it.
-*Show curve on screen* turns on *Visualize curve* for the active preset.
+*Show curve on screen* turns on *Visualize curve* for the active preset. *Compare live* (HDR only, also a button on
+the remote) shows the picture without tone mapping, to see what the curve is doing: everything up to the screen's
+peak as mastered, anything brighter cut off, with contrast recovery and highlight protection off too. The light
+output and dimming stay as they are, so only the curve changes. It goes back to the curve when pressed again, after
+a minute, or when the signal stops being HDR; the page counts down, and a label on screen says which you're seeing.
 
 Under the graph, **Highlights over the curve** counts frames whose own peak was more than 10 % over the peak the
 tone mapping used for them, so their brightest highlights clipped. The measurement is smoothed over a few frames,
@@ -356,6 +360,7 @@ by default**: while off, nothing is announced on your network and no port is ope
 | Show signal info | Button | Shows the input signal on screen for 5 seconds |
 | Stats overlay | Button | Toggles mpv's statistics overlay |
 | Restart video output | Button | Restarts mpv |
+| Compare live | Button | Flips the HDR picture between its tone curve and none (back by itself after a minute) |
 | Picture menu | Remote | The on-screen picture menu (below), with its own page on the remote's screen |
 
 **Picture menu.** Add the *Picture menu* entity to your watching activity and open its page on the remote's
@@ -440,6 +445,7 @@ the menu's rows included. Off by default: nothing is announced.
 | DELETE | `/api/luts/{name}` | Deletes a LUT no preset uses |
 | PUT | `/api/pattern` | `{"name": "black"}` shows a test pattern (`black`, `white`, `ramp`, `bars`, `white-field`); `{"name": null}` goes back to the source |
 | PUT | `/api/pattern-generator` | `{"connect": true, "host": "192.168.1.20", "port": 20002, "hdr": false, "skip_lut": true}` connects to calibration software and shows its patches; `{"connect": false}` stops and goes back to the source |
+| PUT | `/api/compare` | `{"live": true}` shows the HDR picture without tone mapping for a minute; `{"live": false}` goes back to the curve |
 | PUT | `/api/game-mode` | `{"on": true}`, and/or `{"changes": {"no_deband": false}}` to choose what it changes |
 | GET | `/api/describe` | What vproc is and what it can be asked: its version, every endpoint, the picture settings with their ranges, the Simple controls and the menu's rows |
 | GET | `/api/menu` | The on-screen menu's rows: id, label, value, and options or position with its range |

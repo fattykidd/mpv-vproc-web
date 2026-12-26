@@ -97,6 +97,7 @@ class Driver:
             ucapi.Button(e.SHOW_INFO, e.NAMES[e.SHOW_INFO], cmd_handler=self._on_button),
             ucapi.Button(e.STATS, e.NAMES[e.STATS], cmd_handler=self._on_button),
             ucapi.Button(e.RESTART_OUTPUT, e.NAMES[e.RESTART_OUTPUT], cmd_handler=self._on_button),
+            ucapi.Button(e.COMPARE_LIVE, e.NAMES[e.COMPARE_LIVE], cmd_handler=self._on_button),
             ucapi.Sensor(e.DROPPED, e.NAMES[e.DROPPED], [], {**initial[e.DROPPED], e.VALUE: ""},
                          device_class=sensor.DeviceClasses.CUSTOM),
             ucapi.Sensor(e.LATENCY, e.NAMES[e.LATENCY], [], {**initial[e.LATENCY], e.VALUE: ""},
@@ -267,6 +268,9 @@ class Driver:
             return await self._send("POST", "/api/stats-overlay", {})
         if entity.id == e.RESTART_OUTPUT:
             return await self._send("POST", "/api/restart/output")
+        if entity.id == e.COMPARE_LIVE:  # each press flips between the curve and none
+            comparing = ((self.bridge.status or {}).get("compare") or {}).get("live", False)
+            return await self._send("PUT", "/api/compare", {"live": not comparing})
         if entity.id in (e.LIPSYNC_UP, e.LIPSYNC_DOWN):
             return await self._step_lipsync(e.LIPSYNC_STEP if entity.id == e.LIPSYNC_UP else -e.LIPSYNC_STEP)
         return ucapi.StatusCodes.NOT_FOUND
